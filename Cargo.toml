@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = ["crates/iris-core"]
+exclude = ["spikes"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+windows = "0.62"
+iris-core = { path = "crates/iris-core" }
+iris-media = { path = "crates/iris-media" }
+
+[profile.release]
+debug = 1
+
+# Test runs decode and encrypt real video, which is too slow unoptimized.
+[profile.dev.package."*"]
+opt-level = 2
