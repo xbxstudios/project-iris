@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type Camera, type Look, type Mode, type State, type Thumb } from './api'
-import { Group, Icon, Picture, Radios, Slider, Switch } from './controls'
+import { Fact, Group, Icon, Picture, Radios, Slider, Switch } from './controls'
 import { Framing } from './framing'
 import { FLAT, matches, PLAIN, TONES, type Preset } from './look'
 
@@ -85,19 +85,19 @@ export const tone = ({ brightness, contrast, saturation, temperature }: Preset) 
 const STATE = { missing: ['', 'Not installed'], outdated: ['warn', 'Needs an update'], working: ['', 'Working…'], ready: ['ok', 'Ready'] } as const
 export function WebcamPanel({ s }: PanelProps) {
   const w = s.webcam, live = s.phase === 'live' || s.phase === 'weak', [ask, setAsk] = useState(false)
-  const [dot, text] = w.status === 'ready' && w.inUse ? ['ok', live ? 'In use, showing your phone' : 'In use, showing the placeholder'] : STATE[w.status], set = w.status !== 'ready'
+  const [dot, text] = w.status === 'ready' && w.inUse ? ['ok', live ? 'In use' : 'In use, no picture'] : STATE[w.status], set = w.status !== 'ready'
   return <>
     <h2>Webcam</h2>
-    <div className="cam"><Icon name="Webcam" big /><div><b>{s.app}</b><span className="status"><i className={'dot ' + dot} />{text}</span></div></div>
+    <div className="cam"><Icon name="Webcam" big /><div><b>{w.status === 'missing' ? s.app : w.name}</b><span className="status"><i className={'dot ' + dot} />{text}</span></div></div>
     {w.problem && <p className="note bad" role="alert">{w.problem}</p>}
     {set ? <>
-      <p className="note">{w.status === 'outdated' ? 'This version brings a newer webcam. Windows asks for permission once. Close apps that use the camera first.' : `Lets Discord, OBS, Zoom and other apps use your phone as a camera. Windows asks for permission once.`}</p>
+      {w.status === 'outdated' ? <Fact icon="Warning">Close apps that use the camera first.</Fact> : <Fact icon="Webcam">Use your phone in Discord, OBS and Zoom.</Fact>}
       <button className="soft main" disabled={w.status === 'working'} onClick={() => api.send({ do: 'webcamSetUp' })}>{w.status === 'outdated' ? 'Update webcam' : 'Set up webcam'}</button>
+      <Fact icon="Locked">Windows asks for permission once.</Fact>
     </> : <>
-      <Group title="Use it"><p className="note">Choose the camera named <b>{s.app}</b> in the other app. Windows adds “Windows Virtual Camera” to the name, in your language.</p></Group>
-      <Group title="Good to know"><p className="note">It shows the same picture as the preview, in 1080p. Without a phone it shows a camera outline.</p><p className="note">Usually only one app can use it at a time.</p></Group>
+      <div className="facts"><Fact icon="Check">Choose <b>{w.name}</b> as the camera in the other app.</Fact><Fact icon="Info">One app at a time, in 1080p.</Fact></div>
       {ask ? <div className="btns"><button className="soft danger" autoFocus onClick={() => { setAsk(false); api.send({ do: 'webcamRemove' }) }}>Remove webcam</button><button className="soft" onClick={() => setAsk(false)}>Keep</button></div>
-        : <button className="soft" onClick={() => setAsk(true)}>Remove webcam…</button>}
+        : <button className="quiet" onClick={() => setAsk(true)}>Remove webcam…</button>}
     </>}
   </>
 }
