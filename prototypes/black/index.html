@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Iris: four black layouts</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="picker.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="lenses"></defs></svg>
+<div class="win" id="win">
+  <header class="title"><b>Iris</b><span class="status" role="status"><i class="dot"></i><span id="status"></span></span><button class="ib" id="tLeft" aria-label="Show or hide controls" title="Show or hide controls"></button>
+    <div class="tools" id="tools"></div><button class="ib" id="tRight" aria-label="Show or hide presets" title="Show or hide presets"></button>
+    <div class="wbtns" aria-hidden="true"><span><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></span><span><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.5"/></svg></span><span><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></span></div></header>
+  <nav class="rail" id="rail" aria-label="Controls"><span class="rail-thumb" aria-hidden="true"></span></nav>
+  <aside class="panel" id="panel" aria-label="Camera controls"><div class="panel-body" id="body"></div></aside>
+  <aside class="side" id="side" aria-label="Camera controls"></aside>
+  <section class="stage" id="stage" aria-label="Preview">
+    <div class="screen"></div>
+    <div class="frame" id="frame"><img class="cam" id="cam" src="scene.svg" alt="Live camera preview" draggable="false"><div class="tint" id="tint"></div></div>
+    <div class="veil"></div>
+    <div class="zooms" id="zooms" role="radiogroup" aria-label="Quick zoom"></div>
+    <div class="pill timer" id="timer"><i class="dot bad"></i><span id="clock">0:00</span></div>
+    <div class="pill toast" id="toast" role="status"></div>
+    <div class="msgs" id="msgs"></div>
+  </section>
+  <aside class="strip" id="strip" aria-label="Presets"></aside>
+  <footer class="dock" id="dock"><span class="stats" id="stats"></span>
+    <div class="actions" id="actions"><button class="act" id="snap" title="Snapshot (F10)"></button><button class="rec" id="rec" title="Record (F9)" aria-label="Record"><i></i><span id="recText">Record</span></button><button class="act" id="webcam" role="switch" title="Webcam (F8)"></button></div>
+  </footer>
+</div>
+<div class="harness"><label>State <select id="state"></select></label><button id="next">Play pairing</button></div>
+<nav class="proto-picker" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Studio</button>
+  <button class="proto-picker-item">Focus</button>
+  <button class="proto-picker-item">Theater</button>
+  <button class="proto-picker-item">Deck</button>
+</nav>
+<script src="qr.js"></script>
+<script src="app.js"></script>
+<script src="glass.js"></script>
+<script src="variants.js"></script>
+<script src="picker.js"></script>
+</body>
+</html>
