@@ -3,10 +3,10 @@
 use crate::store::Store;
 use anyhow::Result;
 use iris_core::{certs::*, net, pairing::*, phase::*, protocol::*, qr_svg, server::*, tailscale, unix_now, APP_NAME, CERT_PORT, HTTPS_PORT};
-use iris_media::{receive, Engine, Session, SessionEvent, Stats};
+use iris_media::{receive, webcam, Engine, Session, SessionEvent, Stats};
 use serde::{Deserialize, Serialize};
 use std::{net::{Ipv4Addr, SocketAddr}, sync::{Arc, Mutex}, time::{Duration, Instant}};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,10 +30,13 @@ pub enum Command {
     Mode { mode: Mode },
     Size { width: u32, height: u32, fps: u32 },
     Camera { lens: Option<String>, zoom: Option<f64>, torch: Option<bool>, white_balance_locked: Option<bool> },
+    /// Installs or updates the webcam. Windows asks for admin rights.
+    WebcamSetUp,
+    WebcamRemove,
     Retry,
 }
 
-pub enum Input { Ui(Command), Server(Event), Media { run: u64, event: SessionEvent }, Tailscale(tailscale::Status), Certificate(String, Result<rustls::sign::CertifiedKey>), Tick }
+pub enum Input { Ui(Command), Server(Event), Media { run: u64, event: SessionEvent }, Tailscale(tailscale::Status), Certificate(String, Result<rustls::sign::CertifiedKey>), Webcam(Result<Option<WebcamStatus>>), WebcamUse(bool), Tick }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -45,6 +48,13 @@ pub struct Code { url: String, qr: String, via: Via, expires: u64 }
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Steps { url: String, qr: String, name: String }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WebcamStatus { Missing, Outdated, Working, Ready }
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Webcam { status: WebcamStatus, in_use: bool, problem: Option<String> }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,10 +77,12 @@ pub struct UiState {
     tailscale: Option<tailscale::Status>,
     lan: Option<Ipv4Addr>,
     can_close_code: bool,
+    webcam: Webcam,
 }
+const NO_WEBCAM: Webcam = Webcam { status: WebcamStatus::Missing, in_use: false, problem: None };
 impl Default for UiState {
     fn default() -> Self {
-        Self { app: APP_NAME.into(), phase: Phase::Connecting, problem: None, code: None, steps: None, approval: None, devices: vec![], connected: None, camera: None, want: Default::default(), stats: None, picture: None, use_tailscale: false, use_local: false, prefer: None, tailscale: None, lan: None, can_close_code: false }
+        Self { app: APP_NAME.into(), phase: Phase::Connecting, problem: None, code: None, steps: None, approval: None, devices: vec![], connected: None, camera: None, want: Default::default(), stats: None, picture: None, use_tailscale: false, use_local: false, prefer: None, tailscale: None, lan: None, can_close_code: false, webcam: NO_WEBCAM }
     }
 }
 
@@ -88,6 +100,9 @@ pub struct Control {
     expecting: Option<Instant>,
     tailscale: Option<tailscale::Status>, asked_tailscale: Option<Instant>, certificate: Option<Instant>, fetching: bool,
     bound: Vec<SocketAddr>, lan: Option<Ipv4Addr>, issued_for: Option<Ipv4Addr>, issued: Option<Instant>, test: Option<u16>,
+    webcam: Webcam,
+    /// Settings changed since they were last written. Dragging a slider changes them many times per second.
+    dirty: bool,
 }
 
 impl Control {
@@ -103,7 +118,7 @@ impl Control {
         let test = std::env::var("IRIS_LOOPBACK_PORT").ok().and_then(|p| p.parse().ok());
         let mut c = Self {
             app, tx: tx.clone(), store, engine, latest, access, certs, ca, server, set, conn: None, lost: None, runs: 0, last_device: None, code: None, show_code: false,
-            steps: None, steps_open: false, problem: None, blocked: None, expecting: None, tailscale: None, asked_tailscale: None, certificate: None, fetching: false, bound: vec![], lan: None, issued_for: None, issued: None, test,
+            steps: None, steps_open: false, problem: None, blocked: None, expecting: None, tailscale: None, asked_tailscale: None, certificate: None, fetching: false, bound: vec![], lan: None, issued_for: None, issued: None, test, webcam: NO_WEBCAM, dirty: false,
         };
         let (ev, tick) = (tx.clone(), tx.clone());
         tauri::async_runtime::spawn(async move { while let Some(e) = erx.recv().await { if ev.send(Input::Server(e)).is_err() { break } } });
@@ -111,6 +126,24 @@ impl Control {
             let mut t = tokio::time::interval(Duration::from_secs(1));
             loop { t.tick().await; if tick.send(Input::Tick).is_err() { break } }
         });
+        // Test runs leave the real webcam alone unless told otherwise.
+        if test.is_none() || std::env::var_os("IRIS_WEBCAM").is_some() {
+            c.webcam.status = WebcamStatus::Working;
+            c.webcam_job(|| match webcam::installed() {
+                webcam::Installed::No => Ok(Some(WebcamStatus::Missing)),
+                webcam::Installed::Outdated => webcam::start(APP_NAME).map(|_| Some(WebcamStatus::Outdated)),
+                webcam::Installed::Yes => webcam::start(APP_NAME).map(|_| Some(WebcamStatus::Ready)),
+            });
+            let (tx, engine) = (tx.clone(), c.engine.clone());
+            std::thread::spawn(move || {
+                let mut was = false;
+                loop {
+                    let now = engine.webcam_beat();
+                    if now != was { was = now; if tx.send(Input::WebcamUse(now)).is_err() { break } }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            });
+        }
         tauri::async_runtime::spawn(async move {
             c.server.set_want(c.set.want.clone());
             while let Some(i) = rx.recv().await {
@@ -122,11 +155,13 @@ impl Control {
     }
 
     fn save(&mut self) { if let Err(e) = self.store.save("settings.json", &self.set) { self.problem = Some(format!("Settings could not be saved: {e}")); } }
+    /// `None` from the job means the user declined, so nothing changed.
+    fn webcam_job(&self, f: impl FnOnce() -> Result<Option<WebcamStatus>> + Send + 'static) { let tx = self.tx.clone(); std::thread::spawn(move || { let _ = tx.send(Input::Webcam(f())); }); }
     fn send(&self, m: ServerMsg) { if let Some(c) = &self.conn { let _ = c.out.send(m); } }
     fn want_changed(&mut self) {
         self.server.set_want(self.set.want.clone());
         self.send(ServerMsg::Want(self.set.want.clone()));
-        self.save();
+        self.dirty = true;
     }
 
     fn handle(&mut self, i: Input) {
@@ -142,7 +177,12 @@ impl Control {
                     Err(e) => self.blocked = Some(format!("Tailscale didn't provide a certificate. {e:#}")),
                 }
             }
-            Input::Tick => self.network(),
+            Input::Webcam(r) => {
+                let before = match webcam::installed() { webcam::Installed::No => WebcamStatus::Missing, webcam::Installed::Outdated => WebcamStatus::Outdated, webcam::Installed::Yes => WebcamStatus::Ready };
+                (self.webcam.status, self.webcam.problem) = match r { Ok(s) => (s.unwrap_or(before), None), Err(e) => (before, Some(format!("{e:#}"))) };
+            }
+            Input::WebcamUse(on) => self.webcam.in_use = on,
+            Input::Tick => { if std::mem::take(&mut self.dirty) { self.save() } self.network() }
         }
         if self.phase() == Phase::Waiting { self.lost = None; self.renew_code() } else if self.code.take().is_some() { self.access.cancel_token() }
     }
@@ -182,9 +222,22 @@ impl Control {
                 w.white_balance_locked = white_balance_locked.unwrap_or(w.white_balance_locked);
                 self.want_changed();
             }
+            Command::WebcamSetUp | Command::WebcamRemove if self.webcam.status == WebcamStatus::Working => {}
+            Command::WebcamSetUp => {
+                (self.webcam.status, self.webcam.problem) = (WebcamStatus::Working, None);
+                let w = self.window();
+                self.webcam_job(move || { if !webcam::elevate(true, w)? { return Ok(None) } webcam::start(APP_NAME)?; Ok(Some(WebcamStatus::Ready)) });
+            }
+            Command::WebcamRemove => {
+                (self.webcam.status, self.webcam.problem) = (WebcamStatus::Working, None);
+                let w = self.window();
+                // The camera itself goes first, while its DLL still exists. It comes back if the user declines.
+                self.webcam_job(move || { let _ = webcam::remove(APP_NAME); if !webcam::elevate(false, w)? { webcam::start(APP_NAME)?; return Ok(None) } Ok(Some(WebcamStatus::Missing)) });
+            }
             Command::Retry => { (self.problem, self.blocked) = (None, None); self.bound.clear(); self.asked_tailscale = None; let _ = self.server.listen(&[], &[]); self.network(); }
         }
     }
+    fn window(&self) -> isize { self.app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize) }
     fn note(&mut self, f: impl FnOnce(&Access) -> Result<()>) { if let Err(e) = f(&self.access) { self.problem = Some(format!("The list of phones could not be saved. {e:#}")); } }
 
     fn phone(&mut self, e: Event) {
@@ -214,8 +267,13 @@ impl Control {
                         }
                     }
                     ClientMsg::Camera(r) => {
-                        // The phone has its own lens switch, so the PC follows it.
-                        if r.lens.is_some() && r.lens != self.set.want.lens && r.status == CameraStatus::Live { self.set.want.lens = r.lens.clone(); self.set.want.zoom = r.zoom; self.server.set_want(self.set.want.clone()); self.save(); }
+                        // The phone has its own lens, zoom and torch controls, so the PC follows them.
+                        if r.status == CameraStatus::Live && r.lens.is_some() && (r.chosen_here || r.lens != self.set.want.lens) {
+                            let w = &mut self.set.want;
+                            (w.lens, w.zoom, w.torch) = (r.lens.clone(), r.zoom, r.torch);
+                            self.server.set_want(self.set.want.clone());
+                            self.dirty = true;
+                        }
                         self.conn.as_mut().unwrap().report = r;
                     }
                     ClientMsg::Hello { .. } | ClientMsg::Unknown => {}
@@ -329,12 +387,13 @@ impl Control {
     }
 
     fn publish(&mut self) {
+        self.engine.set_webcam(matches!(self.phase(), Phase::Live | Phase::Weak));
         let device = self.conn.as_ref().map(|c| &c.device).or(self.lost.as_ref().map(|l| &l.device));
         let s = UiState {
             app: APP_NAME.into(), phase: self.phase(), problem: self.blocked.clone().or(self.problem.clone()), code: self.code.clone(), steps: self.steps.clone(), approval: self.access.pending(unix_now()),
             devices: self.access.devices(), connected: device.map(|d| d.id.clone()), camera: self.conn.as_ref().map(|c| c.report.clone()), want: self.set.want.clone(),
             stats: self.conn.as_ref().and_then(|c| c.stats.clone()), picture: self.engine.size(), use_tailscale: self.set.tailscale, use_local: self.set.local, prefer: self.set.prefer,
-            tailscale: self.tailscale.clone(), lan: self.lan, can_close_code: self.conn.is_some() || self.lost.is_some(),
+            tailscale: self.tailscale.clone(), lan: self.lan, can_close_code: self.conn.is_some() || self.lost.is_some(), webcam: self.webcam.clone(),
         };
         let mut old = self.latest.lock().unwrap();
         if *old != s { *old = s.clone(); drop(old); let _ = self.app.emit("state", s); }
@@ -344,7 +403,7 @@ impl Control {
 fn same(a: &[SocketAddr], b: &[SocketAddr]) -> bool { a.len() == b.len() && a.iter().all(|x| b.contains(x)) }
 
 /// Style and script go into the document itself, so nothing has to be served to a phone that is not paired yet.
-fn phone_page() -> &'static str {
+fn phone_page() -> Page {
     let page = include_str!("../../../phone/index.html").replace("/*{{CSS}}*/", include_str!("../../../phone/phone.css")).replace("/*{{JS}}*/", include_str!("../../../phone/phone.js"));
-    Box::leak(page.into_boxed_str())
+    Page { html: Box::leak(page.into_boxed_str()), worker: include_str!("../../../phone/worker.js"), icon: include_bytes!("../../../phone/icon.png") }
 }

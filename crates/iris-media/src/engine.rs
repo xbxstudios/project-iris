@@ -1,6 +1,7 @@
 //! The GPU side. Every frame goes through one adjustment pass into `canvas`, and every output reads `canvas`.
 //! The preview is a DirectComposition layer under the transparent interface, so video never passes through it.
-use crate::{decode::{Color, Decoder, Frame}, look::{Look, View}};
+use crate::{decode::{Color, Decoder, Frame}, look::{Look, View}, webcam::Feed};
+use iris_camera::link::{H, W};
 use anyhow::{anyhow, Context, Result};
 use serde::Deserialize;
 use std::{sync::Mutex, time::Instant};
@@ -48,6 +49,9 @@ fn color_rows(c: Color) -> [[f32; 4]; 3] {
 struct Source { tex: ID3D11Texture2D, coded: (u32, u32), size: (u32, u32), views: [Option<ID3D11ShaderResourceView>; 2], color: Color }
 struct Canvas { target: ID3D11RenderTargetView, view: ID3D11ShaderResourceView, tex: ID3D11Texture2D, size: (u32, u32) }
 
+/// One plane of the webcam frame: drawn on the graphics card, then copied to normal memory.
+struct Plane { target: ID3D11RenderTargetView, tex: ID3D11Texture2D, stage: ID3D11Texture2D, shader: ID3D11PixelShader, w: u32, empty: [f32; 4] }
+
 struct Layer {
     dc: IDCompositionDevice, _target: IDCompositionTarget, root: IDCompositionVisual, black: IDCompositionVisual, clipped: IDCompositionVisual, video: IDCompositionVisual,
     clip: IDCompositionRectangleClip, scale: IDCompositionScaleTransform, surface: Option<(IDCompositionSurface, u32, u32)>, attached: bool,
@@ -58,6 +62,7 @@ struct Inner {
     dev: ID3D11Device, ctx: ID3D11DeviceContext, vs: ID3D11VertexShader, adjust: ID3D11PixelShader, show: ID3D11PixelShader, sampler: ID3D11SamplerState, consts: ID3D11Buffer,
     source: Option<Source>, canvas: Option<Canvas>, thumb: Option<(ID3D11RenderTargetView, ID3D11Texture2D, ID3D11Texture2D, u32, u32)>,
     look: Look, turned: i32, layer: Option<Layer>, visible: bool,
+    feed: Feed, planes: Option<[Plane; 2]>,
 }
 // The device is created thread-safe and everything else is behind the mutex.
 unsafe impl Send for Inner {}
@@ -143,7 +148,48 @@ impl Inner {
         let c = self.canvas.as_ref().unwrap();
         self.develop(&c.target, c.size, &v, &self.look, 1)?;
         unsafe { self.ctx.GenerateMips(&c.view); }
-        self.present()
+        let shown = self.present();
+        self.webcam()?;
+        shown
+    }
+
+    /// Hands the picture to the virtual webcam, centered on black when its shape differs from 16:9.
+    fn webcam(&mut self) -> Result<()> {
+        if !self.feed.live || self.feed.wanted().is_none() { return Ok(()) }
+        if self.planes.is_none() {
+            let make = |f, w, h, entry: &[u8], empty| -> Result<Plane> {
+                let tex = self.texture(w, h, f, D3D11_BIND_RENDER_TARGET.0, false, false)?;
+                let mut shader = None;
+                unsafe { self.dev.CreatePixelShader(bytes(&compile(entry, b"ps_5_0\0")?), None, Some(&mut shader))?; }
+                Ok(Plane { target: self.target(&tex)?, tex, stage: self.texture(w, h, f, 0, true, false)?, shader: shader.unwrap(), w, empty })
+            };
+            self.planes = Some([make(DXGI_FORMAT_R8_UNORM, W as u32, H as u32, b"webcamY\0", [16.0 / 255.0; 4])?, make(DXGI_FORMAT_R8G8_UNORM, W as u32 / 2, H as u32 / 2, b"webcamUV\0", [128.0 / 255.0; 4])?]);
+        }
+        let (Some(c), Some(planes)) = (&self.canvas, &self.planes) else { return Ok(()) };
+        let k = (W as f32 / c.size.0 as f32).min(H as f32 / c.size.1 as f32);
+        // Even sizes and positions, so both planes line up.
+        let even = |v: f32| (v / 2.0).round() * 2.0;
+        let (w, h) = (even(c.size.0 as f32 * k), even(c.size.1 as f32 * k));
+        let (x, y) = (even((W as f32 - w) / 2.0), even((H as f32 - h) / 2.0));
+        for p in planes {
+            let s = p.w as f32 / W as f32;
+            unsafe { self.ctx.ClearRenderTargetView(&p.target, &p.empty); }
+            self.draw(&p.target, [x * s, y * s, w * s, h * s], &p.shader, &[Some(c.view.clone())]);
+            unsafe { self.ctx.CopyResource(&p.stage, &p.tex); }
+        }
+        let Some(link) = self.feed.wanted() else { return Ok(()) };
+        link.write(|out| -> Result<()> {
+            let (y, uv) = out.split_at_mut(W * H);
+            for (p, out) in planes.iter().zip([y, uv]) {
+                unsafe {
+                    let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+                    self.ctx.Map(&p.stage, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+                    for (i, row) in out.chunks_exact_mut(W).enumerate() { row.copy_from_slice(std::slice::from_raw_parts((m.pData as *const u8).add(i * m.RowPitch as usize), W)); }
+                    self.ctx.Unmap(&p.stage, 0);
+                }
+            }
+            Ok(())
+        })
     }
 
     /// Draws the canvas at exactly the size it is shown, then hands picture and position to Windows in one step.
@@ -255,7 +301,7 @@ impl Engine {
             dev.CreateSamplerState(&D3D11_SAMPLER_DESC { Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR, AddressU: D3D11_TEXTURE_ADDRESS_CLAMP, AddressV: D3D11_TEXTURE_ADDRESS_CLAMP, AddressW: D3D11_TEXTURE_ADDRESS_CLAMP, MaxLOD: f32::MAX, ..Default::default() }, Some(&mut sampler))?;
             dev.CreateBuffer(&D3D11_BUFFER_DESC { ByteWidth: size_of::<Params>() as u32, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32, ..Default::default() }, None, Some(&mut consts))?;
             let layer = hwnd.map(|h| Layer::new(&dev, HWND(h as _))).transpose()?;
-            Ok(Self(Mutex::new(Inner { dev, ctx, vs: vs.unwrap(), adjust: adjust.unwrap(), show: show.unwrap(), sampler: sampler.unwrap(), consts: consts.unwrap(), source: None, canvas: None, thumb: None, look: Look::default(), turned: 0, layer, visible: false })))
+            Ok(Self(Mutex::new(Inner { dev, ctx, vs: vs.unwrap(), adjust: adjust.unwrap(), show: show.unwrap(), sampler: sampler.unwrap(), consts: consts.unwrap(), source: None, canvas: None, thumb: None, look: Look::default(), turned: 0, layer, visible: false, feed: Feed::default(), planes: None })))
         }
     }
 
@@ -288,6 +334,10 @@ impl Engine {
         i.present()
     }
     pub fn show(&self, on: bool) -> Result<()> { let mut i = self.0.lock().unwrap(); i.visible = on; i.present() }
+    /// Whether the webcam shows the phone or its placeholder.
+    pub fn set_webcam(&self, live: bool) { let mut i = self.0.lock().unwrap(); if i.feed.live != live { i.feed.live = live; if live { let _ = i.webcam(); } } }
+    /// Call a few times per second. Tells whether another app is using the webcam.
+    pub fn webcam_beat(&self) -> bool { let mut i = self.0.lock().unwrap(); i.feed.hold(); i.feed.wanted().is_some() }
     /// Forgets the last picture, so a new phone never starts on somebody else's.
     pub fn clear(&self) { let mut i = self.0.lock().unwrap(); i.source = None; i.visible = false; let _ = i.present(); i.canvas = None; }
     /// Size of the finished picture.
@@ -388,6 +438,75 @@ mod tests {
         assert_eq!((t.width, t.height), (240, 120), "the thumbnail ignores the crop");
         e.clear();
         assert!(e.snapshot().unwrap().is_none());
+    }
+
+    /// The camera source runs inside this process here. The memory, the frames and the reader are the real ones.
+    #[test]
+    fn the_webcam_delivers_the_finished_picture_and_a_placeholder() {
+        use windows::Win32::Media::MediaFoundation::*;
+        use windows::Win32::System::Com::IClassFactory;
+        crate::init().unwrap();
+        iris_camera::link::LOCAL.store(true, std::sync::atomic::Ordering::Relaxed);
+        let (src, reader) = unsafe {
+            let mut p = std::ptr::null_mut();
+            iris_camera::DllGetClassObject(&iris_camera::CLSID, &IClassFactory::IID, &mut p).ok().unwrap();
+            let act: IMFActivate = IClassFactory::from_raw(p).CreateInstance(None).unwrap();
+            let src: IMFMediaSourceEx = act.ActivateObject().unwrap();
+            let mut a = std::ptr::null_mut();
+            MFCreateVideoSampleAllocatorEx(&IMFVideoSampleAllocator::IID, &mut a).unwrap();
+            src.cast::<IMFSampleAllocatorControl>().unwrap().SetDefaultAllocator(0, &IMFVideoSampleAllocator::from_raw(a)).unwrap();
+            let r = MFCreateSourceReaderFromMediaSource(&src, None).unwrap();
+            r.SetStreamSelection(0, true).unwrap();
+            r.SetCurrentMediaType(0, None, &r.GetNativeMediaType(0, 1).unwrap()).unwrap();
+            (src, r)
+        };
+        // (Y, U, V) at a point of the next frame.
+        let read = |at: &[(f32, f32)]| -> Vec<[u8; 3]> { unsafe {
+            loop {
+                let (mut flags, mut s) = (0, None);
+                reader.ReadSample(0, 0, None, Some(&mut flags), None, Some(&mut s)).unwrap();
+                assert_eq!(flags & MF_SOURCE_READERF_ERROR.0 as u32, 0);
+                let Some(s) = s else { continue };
+                let b = s.ConvertToContiguousBuffer().unwrap();
+                let (mut p, mut n) = (std::ptr::null_mut(), 0);
+                b.Lock(&mut p, None, Some(&mut n)).unwrap();
+                let d = std::slice::from_raw_parts(p, n as usize);
+                assert_eq!(d.len(), W * H * 3 / 2);
+                let v = at.iter().map(|(x, y)| { let (x, y) = ((x * W as f32) as usize, (y * H as f32) as usize); let c = W * H + y / 2 * W + x / 2 * 2; [d[y * W + x], d[c], d[c + 1]] }).collect();
+                b.Unlock().unwrap();
+                break v;
+            }
+        } };
+        let close = |a: [u8; 3], b: [u8; 3]| assert!(a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 2), "{a:?} is not {b:?}");
+        const BLACK: [u8; 3] = [16, 128, 128];
+        let e = Engine::new(None).unwrap();
+        assert!(!e.webcam_beat());
+        feed(&e, RED, GREY);
+        close(read(&[(0.2, 0.5)])[0], BLACK);
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        assert!(e.webcam_beat(), "somebody is watching");
+        // 2:1 picture, so there is black above and below.
+        e.set_webcam(true);
+        let settle = || { read(&[]); read(&[]) };
+        settle();
+        let v = read(&[(0.2, 0.5), (0.8, 0.5), (0.5, 0.02)]);
+        close(v[0], RED); close(v[1], GREY); close(v[2], BLACK);
+        // Adjustments reach other apps too, even without a new camera frame.
+        e.set_look(Look { mirror: true, ..Default::default() }).unwrap();
+        settle();
+        close(read(&[(0.8, 0.5)])[0], RED);
+        let t = std::time::Instant::now();
+        while t.elapsed().as_millis() < 900 { e.webcam_beat(); close(read(&[(0.8, 0.5)])[0], RED); }
+        let t = std::time::Instant::now();
+        for _ in 0..30 { feed(&e, RED, GREY); }
+        println!("webcam frame costs {:.1} ms including the test upload", t.elapsed().as_secs_f32() * 1000.0 / 30.0);
+        // Phone gone, or the app crashed: the placeholder comes back.
+        e.set_webcam(false);
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        settle();
+        close(read(&[(0.8, 0.5)])[0], BLACK);
+        assert!(read(&[(0.5, 0.5 - 30.0 / 1080.0 + 8.0 / 1080.0)])[0][0] < 100);
+        unsafe { src.Shutdown().unwrap(); }
     }
 
     #[test]

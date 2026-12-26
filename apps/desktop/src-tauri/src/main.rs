@@ -37,6 +37,12 @@ fn thumb(d: State<Desk>) -> Result<Response, String> {
 }
 
 fn main() {
+    // The webcam step that needs admin rights runs as a second, short-lived copy of this program.
+    let step = std::env::args().nth(1);
+    if let Some(install) = match step.as_deref() { Some("--webcam-install") => Some(true), Some("--webcam-remove") => Some(false), _ => None } {
+        let code = iris_media::webcam::setup(install, APP_NAME).map_or_else(|e| e.root_cause().downcast_ref::<std::io::Error>().and_then(|e| e.raw_os_error()).unwrap_or(1), |_| 0);
+        std::process::exit(code);
+    }
     iris_media::init().expect("Windows media components are missing");
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let mut b = tauri::Builder::default();

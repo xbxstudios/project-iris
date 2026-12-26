@@ -4,9 +4,9 @@ import { api, type Look, type Phase, type State, type Thumb } from './api'
 import { Icon, Radios, vars, type IconName } from './controls'
 import { BUILT_IN, PLAIN, type Preset } from './look'
 import { message } from './messages'
-import { CameraPanel, ImagePanel, PhonesPanel, PresetsPanel, QualityPanel, rate, tone, type PanelProps } from './panels'
+import { CameraPanel, ImagePanel, lensFactor, PhonesPanel, PresetsPanel, QualityPanel, rate, tone, WebcamPanel, type PanelProps } from './panels'
 
-const PANELS = { Camera: CameraPanel, Quality: QualityPanel, Image: ImagePanel, Presets: PresetsPanel, Phones: PhonesPanel }
+const PANELS = { Camera: CameraPanel, Quality: QualityPanel, Image: ImagePanel, Presets: PresetsPanel, Webcam: WebcamPanel, Phones: PhonesPanel }
 type Tab = keyof typeof PANELS
 const TABS = Object.keys(PANELS) as Tab[]
 type Prefs = { open: boolean; tab: Tab; look: Look; own: Preset[] }
@@ -89,7 +89,7 @@ export function App() {
 type MainProps = { s: State; prefs: Prefs; setPrefs(f: (p: Prefs | null) => Prefs | null): void; toast: { t: string; on: boolean }; setToast(f: { t: string; on: boolean } | ((o: { t: string; on: boolean }) => { t: string; on: boolean })): void }
 function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
   const { tab, look, own } = prefs, live = s.phase === 'live' || s.phase === 'weak', held = s.phase === 'reconnecting' || s.phase === 'background' || s.phase === 'stopped'
-  const usable = (t: Tab) => live || t === 'Phones' && s.phase !== 'firstRun'
+  const usable = (t: Tab) => live || (t === 'Phones' || t === 'Webcam') && s.phase !== 'firstRun'
   const open = prefs.open && usable(tab)
   const change = useCallback((p: Partial<Prefs>) => setPrefs(o => o && { ...o, ...p }), [setPrefs])
   const setLook = useCallback((p: Partial<Look>) => setPrefs(o => o && { ...o, look: { ...o.look, ...p } }), [setPrefs])
@@ -124,7 +124,8 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
   const thumb = useThumb(live && open ? tab === 'Camera' ? 200 : tab === 'Presets' ? 1000 : null : null)
   const Panel = PANELS[tab], props: PanelProps = { s, look, setLook, presets, setPresets: p => change({ own: p.filter(x => x.own) }), thumb, say }
 
-  const z = s.camera?.zoomRange, quick = z ? QUICK.filter(q => q >= z.min && q <= z.max) : [], zoom = s.want.zoom ?? s.camera?.zoom ?? 1
+  // The buttons show the magnification people know from the Camera app. Each lens counts its own zoom from 1.
+  const z = s.camera?.zoomRange, f = lensFactor(s.camera), quick = z ? QUICK.filter(q => q >= z.min * f && q <= z.max * f) : [], zoom = s.want.zoom ?? s.camera?.zoom ?? 1
   const wheel = (e: React.WheelEvent) => { if (live && z) api.send({ do: 'camera', zoom: +Math.min(z.max, Math.max(z.min, zoom - Math.sign(e.deltaY) * .1)).toFixed(1) }) }
   const [color, text] = STATUS[s.phase], name = s.devices.find(d => d.id === s.connected)?.name ?? 'Phone', t = s.stats
   const win = <T extends 'minimize' | 'toggleMaximize' | 'close'>(k: T) => () => void getCurrentWindow()[k]()
@@ -142,11 +143,11 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
     <section className="stage" ref={stage} aria-label="Preview" style={{ left, top: TOP, right: RIGHT, bottom: BOTTOM }} onWheel={wheel}>
       <div className="screen" /><div className="veil" />
       <div className="fit" style={fit}>
-        {quick.length > 1 && <div className="seat"><div data-ride=".5 1"><Radios kind="zooms glass" label="Quick zoom" value={zoom} onChange={v => api.send({ do: 'camera', zoom: v })} options={quick.map(q => ({ value: q, label: q === .5 ? '.5' : q + '×' }))} /></div></div>}
+        {quick.length > 1 && <div className="seat"><div data-ride=".5 1"><Radios kind="zooms glass" label="Quick zoom" value={+(zoom * f).toFixed(2)} onChange={v => api.send({ do: 'camera', zoom: v / f })} options={quick.map(q => ({ value: q, label: q === .5 ? '.5' : q + '×' }))} /></div></div>}
         <div className="top" data-ride="0 0"><div className={'pill glass' + (toast.on || s.phase === 'weak' ? ' on' : '')} role="status">{notice}</div></div>
       </div>
       <Messages id={s.phase + (s.steps ? '-steps' : '')}>{message(s, say)}</Messages>
     </section>
-    <footer className="dock" style={{ left, right: RIGHT, height: BOTTOM }}><span className="stats">{live && t?.width ? [`${t.width} × ${t.height}`, `${t.fps.toFixed(0)} fps`, rate(t.kbps), t.rttMs != null && `${Math.round(t.rttMs)} ms round trip`, t.path === 'tailscale' && 'Tailscale'].filter(Boolean).join('  ·  ') : ''}</span></footer>
+    <footer className="dock" style={{ left, right: RIGHT, height: BOTTOM }}><span className="stats">{live && t?.width ? [`${t.width} × ${t.height}`, `${t.fps.toFixed(0)} fps`, rate(t.kbps), t.rttMs != null && `${Math.round(t.rttMs)} ms round trip`, t.path === 'tailscale' && 'Tailscale', s.webcam.inUse && 'Webcam in use'].filter(Boolean).join('  ·  ') : ''}</span></footer>
   </div>
 }

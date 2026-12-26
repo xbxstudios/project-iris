@@ -30,4 +30,8 @@ float4 adjust(V i) : SV_Target {
   float grey = dot(c, float3(0.2126, 0.7152, 0.0722));
   return float4(saturate(lerp(grey.xxx, c, 1 + tone.z)), 1);
 }
+// The webcam wants BT.709 brightness and color in separate planes.
+float bright(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
+float webcamY(V i) : SV_Target { return (16 + 219 * bright(picture.Sample(smooth, i.uv).rgb)) / 255; }
+float2 webcamUV(V i) : SV_Target { float3 c = picture.Sample(smooth, i.uv).rgb; return (128 + 224 * float2((c.b - bright(c)) / 1.8556, (c.r - bright(c)) / 1.5748)) / 255; }
 float4 show(V i) : SV_Target { return float4(picture.Sample(smooth, i.uv).rgb, 1); }

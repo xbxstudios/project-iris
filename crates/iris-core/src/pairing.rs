@@ -9,12 +9,18 @@ use tokio::sync::broadcast;
 
 pub const TOKEN_SECS: u64 = 300;
 pub const APPROVAL_SECS: u64 = 120;
+pub const INSTALL_SECS: u64 = 1800;
 const NAME_MAX: usize = 40;
 
 type Hash = [u8; 32];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct Stored { id: String, name: String, hash: String, added: u64, last_seen: u64 }
+struct Stored {
+    id: String, name: String, hash: String,
+    /// The same phone's Home Screen app. iOS keeps its cookies apart from Safari's, so it has a key of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")] app: Option<String>,
+    added: u64, last_seen: u64,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,7 +40,7 @@ pub enum Claim { Waiting, Approved { credential: String, device: Device }, Refus
 struct Pending { approval: Approval, ticket: Hash, expires: u64, decision: Option<bool> }
 
 #[derive(Default)]
-struct Inner { token: Option<(Hash, u64)>, setup: Option<(Hash, u64)>, pending: Option<Pending>, devices: Vec<Stored> }
+struct Inner { token: Option<(Hash, u64)>, setup: Option<(Hash, u64)>, install: Option<(Hash, u64, String)>, pending: Option<Pending>, devices: Vec<Stored> }
 
 pub struct Access { inner: Mutex<Inner>, file: Option<PathBuf>, revoked: broadcast::Sender<String> }
 
@@ -127,7 +133,7 @@ impl Access {
         }
         let name = i.pending.take().unwrap().approval.name;
         let (id, secret) = (hex(&random::<8>()), hex(&random::<32>()));
-        let d = Stored { id: id.clone(), name, hash: hex(&hash(&secret)), added: now, last_seen: now };
+        let d = Stored { id: id.clone(), name, hash: hex(&hash(&secret)), app: None, added: now, last_seen: now };
         i.devices.push(d.clone());
         if let Err(e) = self.save(&i) { i.devices.pop(); return Err(e) }
         Ok(Claim::Approved { credential: format!("{id}.{secret}"), device: public(&d) })
@@ -138,8 +144,27 @@ impl Access {
         let (id, secret) = credential.split_once('.')?;
         let i = self.inner.lock().unwrap();
         let d = i.devices.iter().find(|d| d.id == id)?;
-        verify_slices_are_equal(hex(&hash(secret)).as_bytes(), d.hash.as_bytes()).ok()?;
-        Some(public(d))
+        let given = hex(&hash(secret));
+        let ok = [Some(&d.hash), d.app.as_ref()].into_iter().flatten().any(|h| verify_slices_are_equal(given.as_bytes(), h.as_bytes()).is_ok());
+        ok.then(|| public(d))
+    }
+
+    /// Lets a remembered phone pass its access on to its own Home Screen app. The newest link replaces older ones.
+    pub fn issue_install(&self, id: &str, now: u64) -> String {
+        let t = hex(&random::<16>());
+        self.inner.lock().unwrap().install = Some((hash(&t), now + INSTALL_SECS, id.into()));
+        t
+    }
+    pub fn install_ok(&self, t: &str, now: u64) -> bool { install_for(&self.inner.lock().unwrap(), t, now).is_some() }
+    /// Uses up the link. The app's key belongs to the same phone, so revoking the phone ends both.
+    pub fn redeem_install(&self, t: &str, now: u64) -> Result<Option<String>> {
+        let mut i = self.inner.lock().unwrap();
+        let Some(n) = install_for(&i, t, now) else { return Ok(None) };
+        let secret = hex(&random::<32>());
+        let old = i.devices[n].app.replace(hex(&hash(&secret)));
+        if let Err(e) = self.save(&i) { i.devices[n].app = old; return Err(e) }
+        i.install = None;
+        Ok(Some(format!("{}.{secret}", i.devices[n].id)))
     }
     pub fn devices(&self) -> Vec<Device> { self.inner.lock().unwrap().devices.iter().map(public).collect() }
     pub fn seen(&self, id: &str, now: u64) -> Result<()> { self.edit(id, |d| d.last_seen = now) }
@@ -160,6 +185,10 @@ impl Access {
     pub fn on_revoke(&self) -> broadcast::Receiver<String> { self.revoked.subscribe() }
 }
 
+fn install_for(i: &Inner, t: &str, now: u64) -> Option<usize> {
+    let (_, _, id) = i.install.as_ref().filter(|(h, e, _)| now < *e && same(h, t))?;
+    i.devices.iter().position(|d| d.id == *id)
+}
 fn public(d: &Stored) -> Device { Device { id: d.id.clone(), name: d.name.clone(), added: d.added, last_seen: d.last_seen } }
 
 #[cfg(test)]
@@ -228,6 +257,25 @@ mod tests {
         a.rename(&id, "  Studio\n phone ").unwrap();
         assert_eq!(Access::open(Some(f)).unwrap().devices()[0].name, "Studio phone");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn home_screen_app_gets_its_own_key_to_the_same_phone() {
+        let a = Access::open(None).unwrap();
+        let c = paired(&a);
+        let id = a.device(&c).unwrap().id;
+        let t = a.issue_install(&id, 10);
+        assert!(a.install_ok(&t, 11) && !a.install_ok(&t, 10 + INSTALL_SECS) && !a.install_ok("", 11));
+        assert!(!a.token_ok(&t, 11) && !a.setup_token_ok(&t, 11) && a.device(&t).is_none(), "opens nothing else");
+        assert!(a.redeem_install(&t, 10 + INSTALL_SECS).unwrap().is_none(), "expired");
+        let app = a.redeem_install(&t, 11).unwrap().unwrap();
+        assert!(a.redeem_install(&t, 12).unwrap().is_none(), "single use");
+        assert!(app != c && a.device(&app).unwrap().id == id && a.device(&c).unwrap().id == id && a.devices().len() == 1);
+        let next = a.redeem_install(&a.issue_install(&id, 20), 21).unwrap().unwrap();
+        assert!(a.device(&app).is_none() && a.device(&next).is_some(), "installing again replaces the old key");
+        let late = a.issue_install(&id, 30);
+        a.revoke(&id).unwrap();
+        assert!(a.device(&next).is_none() && a.device(&c).is_none() && !a.install_ok(&late, 31) && a.redeem_install(&late, 31).unwrap().is_none());
     }
 
     #[test]

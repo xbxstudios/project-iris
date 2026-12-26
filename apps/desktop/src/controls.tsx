@@ -9,7 +9,7 @@ import { FLAT, toned } from './look'
 /** Nucleo UI Essential has no mirror icon, so this one is drawn on its 18 px grid with its line width. */
 const Mirror = ({ className }: { className?: string; strokeWidth?: number | string }) => <svg className={className} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 2.75v12.5M6.25 5.5v7H2.25zM11.75 5.5v7h4z" /></svg>
 const ICONS = {
-  Camera: IconCameraOutline18, Quality: IconGauge3Outline18, Image: IconSlidersOutline18, Presets: IconWandSparkleOutline18, Phones: IconLaptopMobileOutline18,
+  Camera: IconCameraOutline18, Quality: IconGauge3Outline18, Image: IconSlidersOutline18, Presets: IconWandSparkleOutline18, Webcam: IconVideoOutline18, Phones: IconLaptopMobileOutline18,
   Mirror, Rotate: IconRefresh2Outline18, Center: IconCrosshairsOutline18, Copy: IconFiles2Outline18, Check: IconCheckOutline18,
   Tailscale: IconShieldCheckOutline18, Home: IconHouse2Outline18, Locked: IconLockOutline18, Video: IconVideoOutline18, Warning: IconTriangleWarningOutline18,
 }
