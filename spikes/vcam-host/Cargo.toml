@@ -1,0 +1,8 @@
+[package]
+name = "vcam-host"
+version = "0.0.0"
+edition = "2021"
+[dependencies]
+anyhow.workspace = true
+windows.workspace = true
+windows-core.workspace = true

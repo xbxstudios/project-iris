@@ -13,3 +13,6 @@ dist/
 *.mp4
 *.mkv
 *.log
+
+# Spike measurements stay local
+spikes/results/

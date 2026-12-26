@@ -1,0 +1,9 @@
+[package]
+name = "vcam-source"
+version = "0.0.0"
+edition = "2021"
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+windows.workspace = true
+windows-core.workspace = true
