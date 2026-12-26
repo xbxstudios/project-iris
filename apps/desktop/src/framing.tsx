@@ -1,6 +1,6 @@
-import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { Look, Thumb } from './api'
-import { Icon, Picture, Radios, type IconName } from './controls'
+import { Icon, Picture, Radios, vars, type IconName } from './controls'
 import { region } from './look'
 
 const SHAPES = [{ value: null, label: 'Full' }, { value: 4 / 3, label: '4:3' }, { value: 1, label: '1:1' }, { value: 9 / 16, label: '9:16' }]
@@ -9,6 +9,7 @@ const lim = (v: number) => Math.max(-1, Math.min(1, v))
 /** Choose which part of the picture is used: drag the outline, zoom beside it. Happens on the PC, not on the phone. */
 export function Framing({ look, thumb, shape, onChange }: { look: Look; thumb: Thumb | null; shape: number; onChange(p: Partial<Look>): void }) {
   const drag = useRef<{ x: number; y: number; lx: number; ly: number } | null>(null)
+  const [spins, setSpins] = useState(0)
   const r = region(look, shape), still = r.w > .999 && r.h > .999
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
@@ -28,11 +29,11 @@ export function Framing({ look, thumb, shape, onChange }: { look: Look; thumb: T
         onPointerMove={move} onPointerUp={() => drag.current = null} onPointerCancel={() => drag.current = null} onDoubleClick={() => onChange({ x: 0, y: 0 })}>
         <Picture thumb={thumb} /><i style={{ left: r.x * 100 + '%', top: r.y * 100 + '%', width: r.w * 100 + '%', height: r.h * 100 + '%' }} />
       </div>
-      <div className="vz"><input type="range" min={1} max={4} step={.05} value={look.zoom} aria-label="Crop zoom" aria-orientation="vertical" aria-valuetext={look.zoom.toFixed(1) + ' times'} onChange={e => onChange({ zoom: +e.target.value })} onDoubleClick={() => onChange({ zoom: 1 })} /><span>{look.zoom.toFixed(1)}×</span></div>
+      <div className="vz"><input type="range" min={1} max={4} step={.05} value={look.zoom} aria-label="Crop zoom" aria-orientation="vertical" style={vars({ '--p': (look.zoom - 1) / 3 })} aria-valuetext={look.zoom.toFixed(1) + ' times'} onChange={e => onChange({ zoom: +e.target.value })} onDoubleClick={() => onChange({ zoom: 1 })} /></div>
     </div>
-    <div className="ico">
+    <div className="ico" style={vars({ '--turn': spins * 180 + 'deg' })}>
       {act('Mirror', () => onChange({ mirror: !look.mirror }), look.mirror)}
-      {act('Rotate', () => onChange({ turns: (look.turns + 1) % 4 }))}
+      {act('Rotate', () => { setSpins(n => n + 1); onChange({ turns: (look.turns + 1) % 4 }) })}
       {act('Center', () => onChange({ x: 0, y: 0, zoom: 1 }))}
     </div>
     <Radios kind="seg" label="Shape" options={SHAPES} value={look.aspect} onChange={aspect => onChange({ aspect })} />

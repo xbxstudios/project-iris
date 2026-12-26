@@ -1,22 +1,23 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  IconCameraOutline18, IconCheckOutline18, IconCrosshairsOutline18, IconFiles2Outline18, IconGauge3Outline18, IconHouse2Outline18, IconLaptopMobileOutline18, IconLockOutline18,
+  IconRefresh2Outline18, IconShieldCheckOutline18, IconSlidersOutline18, IconTriangleWarningOutline18, IconVideoOutline18, IconWandSparkleOutline18,
+} from 'nucleo-ui-essential-outline-18'
 import type { Thumb, Tone } from './api'
 import { FLAT, toned } from './look'
 
-const PATHS = {
-  Camera: <><rect x="3" y="7" width="18" height="13" rx="4" /><circle cx="12" cy="13.5" r="3.5" /><path d="M9 7l1.2-2.2h3.6L15 7" /></>,
-  Quality: <><path d="M4 18a8.5 8.5 0 1 1 16 0" /><path d="M12 15l4-5" /></>,
-  Image: <><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></>,
-  Presets: <><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>,
-  Phones: <><rect x="7" y="3" width="10" height="18" rx="3" /><path d="M11 6h2" /></>,
-  Mirror: <path d="M12 4v16M9 8l-5 8h5zM15 8l5 8h-5z" />,
-  Rotate: <path d="M19 12a7 7 0 1 1-2.2-5.1L19 9M19 4v5h-5" />,
-  Center: <><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></>,
+/** Nucleo UI Essential has no mirror icon, so this one is drawn on its 18 px grid with its line width. */
+const Mirror = ({ className }: { className?: string; strokeWidth?: number | string }) => <svg className={className} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 2.75v12.5M6.25 5.5v7H2.25zM11.75 5.5v7h4z" /></svg>
+const ICONS = {
+  Camera: IconCameraOutline18, Quality: IconGauge3Outline18, Image: IconSlidersOutline18, Presets: IconWandSparkleOutline18, Phones: IconLaptopMobileOutline18,
+  Mirror, Rotate: IconRefresh2Outline18, Center: IconCrosshairsOutline18, Copy: IconFiles2Outline18, Check: IconCheckOutline18,
+  Tailscale: IconShieldCheckOutline18, Home: IconHouse2Outline18, Locked: IconLockOutline18, Video: IconVideoOutline18, Warning: IconTriangleWarningOutline18,
 }
-export type IconName = keyof typeof PATHS
-export const Icon = ({ name }: { name: IconName }) => <svg className="i" viewBox="0 0 24 24" aria-hidden="true">{PATHS[name]}</svg>
+export type IconName = keyof typeof ICONS
+export const Icon = ({ name, big }: { name: IconName; big?: boolean }) => { const I = ICONS[name]; return <I className={big ? 'i big' : 'i'} strokeWidth={big ? 1.25 : 1.5} aria-hidden="true" /> }
 export const vars = (v: Record<string, string | number>) => v as CSSProperties
 
-export const Group = ({ title, children }: { title?: string; children: ReactNode }) => <div className="group">{title && <h3>{title}</h3>}{children}</div>
+export const Group = ({ title, value, children }: { title?: string; value?: string; children: ReactNode }) => <div className="group">{title && <h3>{title}{value && <output>{value}</output>}</h3>}{children}</div>
 
 type Choice<T> = { value: T; label: ReactNode; off?: string }
 /** One choice out of several, with arrow-key movement. */
@@ -42,8 +43,8 @@ export function Slider({ label, value, min, max, step, reset, format, onChange }
     const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]
     if (d && e.shiftKey) { e.preventDefault(); onChange(clamp(value + d * step * 10, min, max)) } else if (e.key === 'Backspace' || e.key === 'Delete') onChange(reset)
   }
-  return <div className={'sl' + (mid ? ' mid' : '')} title="Double-click to reset">
-    <div className="fill" style={{ transform: `scaleX(${mid ? 2 * p - 1 : p})` }} />
+  return <div className={'sl' + (mid ? ' mid' : '')} title="Double-click to reset" style={vars({ '--p': p })}>
+    <div className="fill" />
     <input type="range" aria-label={label} aria-valuetext={format(value)} {...{ min, max, step, value }} onChange={e => onChange(clamp(+e.target.value, min, max))} onDoubleClick={() => onChange(reset)} onKeyDown={keys} />
     <span>{label}</span><output>{format(value)}</output>
   </div>
