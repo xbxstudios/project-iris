@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/iris-core"]
+members = ["crates/iris-core", "crates/iris-media", "apps/desktop/src-tauri"]
 exclude = ["spikes"]
 
 [workspace.package]

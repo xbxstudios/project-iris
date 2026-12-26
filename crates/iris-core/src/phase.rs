@@ -42,9 +42,32 @@ pub fn phase(f: &Facts) -> Phase {
     }
 }
 
+/// Decides when to warn about a weak connection. Needs a few seconds of trouble, and a few good ones to recover,
+/// so the warning does not flicker.
+#[derive(Debug, Default, Clone)]
+pub struct WeakMeter { run: u32, on: bool }
+
+impl WeakMeter {
+    /// Call once a second.
+    pub fn update(&mut self, expected_fps: f64, fps: f64, loss_percent: f64) -> bool {
+        let bad = fps < expected_fps * 0.6 || loss_percent > 8.0;
+        self.run = if bad != self.on { self.run + 1 } else { 0 };
+        if self.run >= 3 { (self.on, self.run) = (bad, 0) }
+        self.on
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn weak_warning_does_not_flicker() {
+        let mut m = WeakMeter::default();
+        let mut step = |fps, loss| m.update(30.0, fps, loss);
+        assert!(!step(10.0, 0.0) && !step(10.0, 0.0) && !step(29.0, 0.0) && !step(10.0, 0.0) && !step(10.0, 0.0));
+        assert!(step(29.0, 20.0));
+        assert!(step(30.0, 0.0) && step(30.0, 0.0) && !step(30.0, 0.0));
+    }
     const F: Facts = Facts { set_up: true, server_failed: false, approval: false, show_code: false, link: Link::None };
     fn open(camera: CameraStatus, picture: bool, had: bool, weak: bool) -> Phase {
         phase(&Facts { link: Link::Open { camera, picture, had_picture: had, weak }, ..F })
