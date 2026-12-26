@@ -1,0 +1,399 @@
+//! The GPU side. Every frame goes through one adjustment pass into `canvas`, and every output reads `canvas`.
+//! The preview is a DirectComposition layer under the transparent interface, so video never passes through it.
+use crate::{decode::{Color, Decoder, Frame}, look::{Look, View}};
+use anyhow::{anyhow, Context, Result};
+use serde::Deserialize;
+use std::{sync::Mutex, time::Instant};
+use windows::Win32::{
+    Foundation::{HMODULE, HWND, POINT},
+    Graphics::{Direct3D::{Fxc::*, *}, Direct3D11::*, DirectComposition::*, Dxgi::{Common::*, IDXGIDevice}},
+};
+use windows_core::{Interface, PCSTR};
+
+/// Where the picture belongs in the window, in physical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct Place { pub x: f32, pub y: f32, pub w: f32, pub h: f32, pub radius: f32, #[serde(default)] pub glide: bool }
+
+/// A small picture without adjustments, for the framing control. RGBA rows, top first.
+pub struct Thumb { pub width: u32, pub height: u32, pub rgba: Vec<u8> }
+
+/// The interface moves its panel with the same curve (`--smooth` in the stylesheet), sampled at equal steps.
+const CURVE: [f32; 37] = [0.0, 0.029, 0.097, 0.186, 0.282, 0.376, 0.466, 0.547, 0.619, 0.682, 0.736, 0.782, 0.821, 0.854, 0.881, 0.903, 0.921, 0.936, 0.949, 0.959, 0.967, 0.973, 0.979, 0.983, 0.986, 0.989, 0.991, 0.993, 0.995, 0.996, 0.997, 0.997, 0.998, 0.998, 0.999, 0.999, 1.0];
+const GLIDE: f32 = 0.52;
+const STEP: f32 = GLIDE / (CURVE.len() - 1) as f32;
+
+type Rect = [f32; 4]; // left, top, right, bottom
+
+fn eased(secs: f32) -> f32 {
+    let p = (secs / STEP).max(0.0);
+    let i = p as usize;
+    if i + 1 >= CURVE.len() { 1.0 } else { CURVE[i] + (CURVE[i + 1] - CURVE[i]) * (p - i as f32) }
+}
+fn mix(a: Rect, b: Rect, t: f32) -> Rect { std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t) }
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Params { u: [f32; 4], v: [f32; 4], r: [f32; 4], g: [f32; 4], b: [f32; 4], tone: [f32; 4], taps: [f32; 4] }
+
+fn color_rows(c: Color) -> [[f32; 4]; 3] {
+    let (kr, kb) = if c.bt601 { (0.299, 0.114) } else { (0.2126, 0.0722) };
+    let kg = 1.0 - kr - kb;
+    let (ys, cs, y0) = if c.full_range { (1.0, 1.0, 0.0) } else { (255.0 / 219.0, 255.0 / 224.0, 16.0 / 255.0) };
+    let mid = 128.0 / 255.0;
+    let row = |cb: f32, cr: f32| [ys, cb * cs, cr * cs, -ys * y0 - (cb + cr) * cs * mid];
+    let (rv, bu) = (2.0 * (1.0 - kr), 2.0 * (1.0 - kb));
+    [row(0.0, rv), row(-bu * kb / kg, -rv * kr / kg), row(bu, 0.0)]
+}
+
+struct Source { tex: ID3D11Texture2D, coded: (u32, u32), size: (u32, u32), views: [Option<ID3D11ShaderResourceView>; 2], color: Color }
+struct Canvas { target: ID3D11RenderTargetView, view: ID3D11ShaderResourceView, tex: ID3D11Texture2D, size: (u32, u32) }
+
+struct Layer {
+    dc: IDCompositionDevice, _target: IDCompositionTarget, root: IDCompositionVisual, clipped: IDCompositionVisual, video: IDCompositionVisual,
+    clip: IDCompositionRectangleClip, scale: IDCompositionScaleTransform, surface: Option<(IDCompositionSurface, u32, u32)>, attached: bool,
+    from: Rect, to: Rect, start: Option<Instant>, radius: f32,
+}
+
+struct Inner {
+    dev: ID3D11Device, ctx: ID3D11DeviceContext, vs: ID3D11VertexShader, adjust: ID3D11PixelShader, show: ID3D11PixelShader, sampler: ID3D11SamplerState, consts: ID3D11Buffer,
+    source: Option<Source>, canvas: Option<Canvas>, thumb: Option<(ID3D11RenderTargetView, ID3D11Texture2D, ID3D11Texture2D, u32, u32)>,
+    look: Look, turned: i32, layer: Option<Layer>, visible: bool,
+}
+// The device is created thread-safe and everything else is behind the mutex.
+unsafe impl Send for Inner {}
+pub struct Engine(Mutex<Inner>);
+
+fn compile(entry: &[u8], target: &[u8]) -> Result<ID3DBlob> {
+    let src = include_bytes!("shader.hlsl");
+    let (mut code, mut err) = (None, None);
+    unsafe {
+        let r = D3DCompile(src.as_ptr() as _, src.len(), PCSTR::null(), None, None, PCSTR(entry.as_ptr()), PCSTR(target.as_ptr()), D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &mut code, Some(&mut err));
+        r.map_err(|e| anyhow!("shader: {}", err.map_or(e.to_string(), |b| String::from_utf8_lossy(bytes(&b)).into_owned())))?;
+    }
+    code.ok_or_else(|| anyhow!("shader produced nothing"))
+}
+fn bytes(b: &ID3DBlob) -> &[u8] { unsafe { std::slice::from_raw_parts(b.GetBufferPointer() as _, b.GetBufferSize()) } }
+
+impl Inner {
+    fn texture(&self, w: u32, h: u32, format: DXGI_FORMAT, bind: i32, staging: bool, mips: bool) -> Result<ID3D11Texture2D> {
+        let d = D3D11_TEXTURE2D_DESC {
+            Width: w, Height: h, MipLevels: if mips { 0 } else { 1 }, ArraySize: 1, Format: format, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Usage: if staging { D3D11_USAGE_STAGING } else { D3D11_USAGE_DEFAULT }, BindFlags: bind as u32,
+            CPUAccessFlags: if staging { D3D11_CPU_ACCESS_READ.0 as u32 } else { 0 }, MiscFlags: if mips { D3D11_RESOURCE_MISC_GENERATE_MIPS.0 as u32 } else { 0 },
+        };
+        let mut t = None;
+        unsafe { self.dev.CreateTexture2D(&d, None, Some(&mut t))?; }
+        Ok(t.unwrap())
+    }
+    fn target(&self, t: &ID3D11Texture2D) -> Result<ID3D11RenderTargetView> {
+        let mut r = None;
+        unsafe { self.dev.CreateRenderTargetView(t, None, Some(&mut r))?; }
+        Ok(r.unwrap())
+    }
+    fn plane(&self, t: &ID3D11Texture2D, f: DXGI_FORMAT) -> Result<Option<ID3D11ShaderResourceView>> {
+        let d = D3D11_SHADER_RESOURCE_VIEW_DESC { Format: f, ViewDimension: D3D11_SRV_DIMENSION_TEXTURE2D, Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 { Texture2D: D3D11_TEX2D_SRV { MostDetailedMip: 0, MipLevels: 1 } } };
+        let mut v = None;
+        unsafe { self.dev.CreateShaderResourceView(t, Some(&d), Some(&mut v))?; }
+        Ok(v)
+    }
+
+    fn draw(&self, target: &ID3D11RenderTargetView, area: [f32; 4], ps: &ID3D11PixelShader, views: &[Option<ID3D11ShaderResourceView>]) {
+        let vp = D3D11_VIEWPORT { TopLeftX: area[0], TopLeftY: area[1], Width: area[2], Height: area[3], MinDepth: 0.0, MaxDepth: 1.0 };
+        unsafe {
+            let c = &self.ctx;
+            c.OMSetRenderTargets(Some(&[Some(target.clone())]), None);
+            c.RSSetViewports(Some(&[vp]));
+            c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            c.VSSetShader(&self.vs, None);
+            c.PSSetShader(ps, None);
+            c.PSSetConstantBuffers(0, Some(&[Some(self.consts.clone())]));
+            c.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
+            c.PSSetShaderResources(0, Some(views));
+            c.Draw(3, 0);
+            c.PSSetShaderResources(0, Some(&[None, None]));
+            c.OMSetRenderTargets(None, None);
+        }
+    }
+
+    fn develop(&self, target: &ID3D11RenderTargetView, size: (u32, u32), v: &View, l: &Look, taps: u32) -> Result<()> {
+        let s = self.source.as_ref().ok_or_else(|| anyhow!("no picture yet"))?;
+        // The decoder pads its textures, so the visible picture is only part of them.
+        let (sx, sy) = (s.size.0 as f32 / s.coded.0 as f32, s.size.1 as f32 / s.coded.1 as f32);
+        let [r, g, b] = color_rows(s.color);
+        let p = Params {
+            u: [v.u[0] * sx, v.u[1] * sx, v.u[2] * sx, 0.0], v: [v.v[0] * sy, v.v[1] * sy, v.v[2] * sy, 0.0], r, g, b,
+            tone: [l.brightness / 100.0, l.contrast / 100.0, l.saturation / 50.0, l.temperature / 250.0],
+            taps: [taps as f32, 1.0 / (size.0 * taps) as f32, 1.0 / (size.1 * taps) as f32, 0.0],
+        };
+        unsafe { self.ctx.UpdateSubresource(&self.consts, 0, None, &p as *const _ as _, 0, 0); }
+        self.draw(target, [0.0, 0.0, size.0 as f32, size.1 as f32], &self.adjust, &s.views);
+        Ok(())
+    }
+
+    /// Runs the adjustment pass and refreshes the preview.
+    fn compose(&mut self) -> Result<()> {
+        let Some(s) = &self.source else { return Ok(()) };
+        let v = View::new(s.size.0, s.size.1, self.turned, &self.look);
+        if self.canvas.as_ref().map(|c| c.size) != Some((v.width, v.height)) {
+            let tex = self.texture(v.width, v.height, DXGI_FORMAT_B8G8R8A8_UNORM, D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0, false, true)?;
+            let mut view = None;
+            unsafe { self.dev.CreateShaderResourceView(&tex, None, Some(&mut view))?; }
+            self.canvas = Some(Canvas { target: self.target(&tex)?, view: view.unwrap(), tex, size: (v.width, v.height) });
+        }
+        let c = self.canvas.as_ref().unwrap();
+        self.develop(&c.target, c.size, &v, &self.look, 1)?;
+        unsafe { self.ctx.GenerateMips(&c.view); }
+        self.present()
+    }
+
+    /// Draws the canvas at exactly the size it is shown, then hands picture and position to Windows in one step.
+    fn present(&mut self) -> Result<()> {
+        let (Some(c), Some(l)) = (&self.canvas, &self.layer) else { return Ok(()) };
+        let (w, h) = (((l.to[2] - l.to[0]).round() as u32).clamp(1, 8192), ((l.to[3] - l.to[1]).round() as u32).clamp(1, 8192));
+        let view = c.view.clone();
+        unsafe {
+            if l.surface.as_ref().map(|s| (s.1, s.2)) != Some((w, h)) {
+                let s = l.dc.CreateSurface(w, h, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_IGNORE)?;
+                l.video.SetContent(&s)?;
+                self.layer.as_mut().unwrap().surface = Some((s, w, h));
+            }
+            let l = self.layer.as_ref().unwrap();
+            let s = &l.surface.as_ref().unwrap().0;
+            let mut at = POINT::default();
+            let t: ID3D11Texture2D = s.BeginDraw(None, &mut at)?;
+            let drawn = self.target(&t).map(|rt| self.draw(&rt, [at.x as f32, at.y as f32, w as f32, h as f32], &self.show, &[Some(view)]));
+            s.EndDraw()?;
+            drawn?;
+            if self.visible != l.attached {
+                if self.visible { l.root.AddVisual(&l.clipped, true, None)?; } else { l.root.RemoveVisual(&l.clipped)?; }
+                self.layer.as_mut().unwrap().attached = self.visible;
+            }
+            self.layer.as_ref().unwrap().dc.Commit()?;
+        }
+        Ok(())
+    }
+}
+
+impl Layer {
+    fn new(dev: &ID3D11Device, hwnd: HWND) -> Result<Self> {
+        unsafe {
+            let dc: IDCompositionDevice = DCompositionCreateDevice(&dev.cast::<IDXGIDevice>()?)?;
+            // Not topmost, which puts it under the interface.
+            let target = dc.CreateTargetForHwnd(hwnd, false)?;
+            let (root, clipped, video) = (dc.CreateVisual()?, dc.CreateVisual()?, dc.CreateVisual()?);
+            let (clip, scale) = (dc.CreateRectangleClip()?, dc.CreateScaleTransform()?);
+            video.SetTransform(&scale)?;
+            video.SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR)?;
+            clipped.SetClip(&clip)?;
+            clipped.SetBorderMode(DCOMPOSITION_BORDER_MODE_SOFT)?;
+            clipped.AddVisual(&video, true, None)?;
+            // The window itself is see-through, so this layer is its black background.
+            let (black, grow, mut at) = (dc.CreateVisual()?, dc.CreateScaleTransform()?, POINT::default());
+            let s = dc.CreateSurface(8, 8, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_IGNORE)?;
+            let (t, mut rt): (ID3D11Texture2D, _) = (s.BeginDraw(None, &mut at)?, None);
+            dev.CreateRenderTargetView(&t, None, Some(&mut rt))?;
+            dev.GetImmediateContext()?.ClearRenderTargetView(rt.as_ref().unwrap(), &[0.0, 0.0, 0.0, 1.0]);
+            s.EndDraw()?;
+            black.SetContent(&s)?;
+            grow.SetScaleX2(4000.0)?;
+            grow.SetScaleY2(4000.0)?;
+            black.SetTransform(&grow)?;
+            root.AddVisual(&black, false, None)?;
+            target.SetRoot(&root)?;
+            dc.Commit()?;
+            Ok(Self { dc, _target: target, root, clipped, video, clip, scale, surface: None, attached: false, from: [0.0; 4], to: [0.0; 4], start: None, radius: 0.0 })
+        }
+    }
+    fn now(&self) -> Rect { self.start.map_or(self.to, |s| mix(self.from, self.to, eased(s.elapsed().as_secs_f32()))) }
+
+    fn curve(&self, a: f32, b: f32) -> Result<IDCompositionAnimation> {
+        unsafe {
+            let n = self.dc.CreateAnimation()?;
+            for (i, w) in CURVE.windows(2).enumerate() { n.AddCubic((i as f32 * STEP) as f64, a + (b - a) * w[0], (b - a) * (w[1] - w[0]) / STEP, 0.0, 0.0)?; }
+            n.End(GLIDE as f64, b)?;
+            Ok(n)
+        }
+    }
+
+    /// Glides from wherever the picture is right now, or jumps there.
+    fn place(&mut self, p: Place) -> Result<()> {
+        let (from, to) = (self.now(), [p.x, p.y, p.x + p.w, p.y + p.h]);
+        let shape = |r: Rect| (r[2] - r[0]) / (r[3] - r[1]).max(1.0);
+        // A new shape would stretch on the way, so that case jumps.
+        let glide = p.glide && from[2] > from[0] && (shape(from) / shape(to) - 1.0).abs() < 0.02;
+        (self.from, self.to, self.start, self.radius) = (from, to, glide.then(Instant::now), p.radius);
+        unsafe {
+            let c = &self.clip;
+            for f in [IDCompositionRectangleClip::SetTopLeftRadiusX2, IDCompositionRectangleClip::SetTopLeftRadiusY2, IDCompositionRectangleClip::SetTopRightRadiusX2, IDCompositionRectangleClip::SetTopRightRadiusY2, IDCompositionRectangleClip::SetBottomLeftRadiusX2, IDCompositionRectangleClip::SetBottomLeftRadiusY2, IDCompositionRectangleClip::SetBottomRightRadiusX2, IDCompositionRectangleClip::SetBottomRightRadiusY2] { f(c, p.radius)?; }
+            if glide {
+                c.SetLeft(&self.curve(from[0], to[0])?)?; c.SetTop(&self.curve(from[1], to[1])?)?;
+                c.SetRight(&self.curve(from[2], to[2])?)?; c.SetBottom(&self.curve(from[3], to[3])?)?;
+                self.video.SetOffsetX(&self.curve(from[0], to[0])?)?; self.video.SetOffsetY(&self.curve(from[1], to[1])?)?;
+                self.scale.SetScaleX(&self.curve((from[2] - from[0]) / p.w, 1.0)?)?; self.scale.SetScaleY(&self.curve((from[3] - from[1]) / p.h, 1.0)?)?;
+            } else {
+                c.SetLeft2(to[0])?; c.SetTop2(to[1])?; c.SetRight2(to[2])?; c.SetBottom2(to[3])?;
+                self.video.SetOffsetX2(to[0])?; self.video.SetOffsetY2(to[1])?; self.scale.SetScaleX2(1.0)?; self.scale.SetScaleY2(1.0)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Engine {
+    /// `hwnd: None` renders without a window, for tests.
+    pub fn new(hwnd: Option<isize>) -> Result<Self> {
+        unsafe {
+            let (mut d, mut c) = (None, None);
+            D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut d), None, Some(&mut c)).context("no usable graphics card")?;
+            let (dev, ctx) = (d.unwrap(), c.unwrap());
+            // The decoder uses this device from the network thread.
+            let _ = ctx.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true);
+            let (mut vs, mut adjust, mut show, mut sampler, mut consts) = (None, None, None, None, None);
+            dev.CreateVertexShader(bytes(&compile(b"vs\0", b"vs_5_0\0")?), None, Some(&mut vs))?;
+            dev.CreatePixelShader(bytes(&compile(b"adjust\0", b"ps_5_0\0")?), None, Some(&mut adjust))?;
+            dev.CreatePixelShader(bytes(&compile(b"show\0", b"ps_5_0\0")?), None, Some(&mut show))?;
+            dev.CreateSamplerState(&D3D11_SAMPLER_DESC { Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR, AddressU: D3D11_TEXTURE_ADDRESS_CLAMP, AddressV: D3D11_TEXTURE_ADDRESS_CLAMP, AddressW: D3D11_TEXTURE_ADDRESS_CLAMP, MaxLOD: f32::MAX, ..Default::default() }, Some(&mut sampler))?;
+            dev.CreateBuffer(&D3D11_BUFFER_DESC { ByteWidth: size_of::<Params>() as u32, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32, ..Default::default() }, None, Some(&mut consts))?;
+            let layer = hwnd.map(|h| Layer::new(&dev, HWND(h as _))).transpose()?;
+            Ok(Self(Mutex::new(Inner { dev, ctx, vs: vs.unwrap(), adjust: adjust.unwrap(), show: show.unwrap(), sampler: sampler.unwrap(), consts: consts.unwrap(), source: None, canvas: None, thumb: None, look: Look::default(), turned: 0, layer, visible: false })))
+        }
+    }
+
+    pub(crate) fn decoder(&self) -> Result<Decoder> { let d = self.0.lock().unwrap().dev.clone(); Decoder::new(&d) }
+
+    /// Takes a decoded picture. Copies it first, because the decoder reuses its textures.
+    pub(crate) fn frame(&self, f: &Frame, turned: i32) -> Result<()> {
+        let mut i = self.0.lock().unwrap();
+        let mut d = D3D11_TEXTURE2D_DESC::default();
+        unsafe { f.texture.GetDesc(&mut d); }
+        if i.source.as_ref().map(|s| s.coded) != Some((d.Width, d.Height)) {
+            let tex = i.texture(d.Width, d.Height, DXGI_FORMAT_NV12, D3D11_BIND_SHADER_RESOURCE.0, false, false)?;
+            let views = [i.plane(&tex, DXGI_FORMAT_R8_UNORM)?, i.plane(&tex, DXGI_FORMAT_R8G8_UNORM)?];
+            i.source = Some(Source { tex, coded: (d.Width, d.Height), size: (0, 0), views, color: f.color });
+        }
+        let ctx = i.ctx.clone();
+        let s = i.source.as_mut().unwrap();
+        (s.size, s.color) = ((f.width.min(d.Width).max(1), f.height.min(d.Height).max(1)), f.color);
+        unsafe { ctx.CopySubresourceRegion(&s.tex, 0, 0, 0, 0, f.texture, f.index, None); }
+        i.turned = turned;
+        i.compose()
+    }
+
+    /// Changes the picture settings and shows them at once, even while no new frames arrive.
+    pub fn set_look(&self, l: Look) -> Result<()> { let mut i = self.0.lock().unwrap(); i.look = l; i.compose() }
+    pub fn place(&self, p: Place) -> Result<()> {
+        if !(p.w >= 1.0 && p.h >= 1.0 && p.x.is_finite() && p.y.is_finite()) { return Ok(()) }
+        let mut i = self.0.lock().unwrap();
+        if let Some(l) = i.layer.as_mut() { l.place(p)?; }
+        i.present()
+    }
+    pub fn show(&self, on: bool) -> Result<()> { let mut i = self.0.lock().unwrap(); i.visible = on; i.present() }
+    /// Forgets the last picture, so a new phone never starts on somebody else's.
+    pub fn clear(&self) { let mut i = self.0.lock().unwrap(); i.source = None; i.visible = false; let _ = i.present(); i.canvas = None; }
+    /// Size of the finished picture.
+    pub fn size(&self) -> Option<(u32, u32)> { self.0.lock().unwrap().canvas.as_ref().map(|c| c.size) }
+
+    pub fn thumb(&self) -> Result<Option<Thumb>> {
+        let mut i = self.0.lock().unwrap();
+        let Some(s) = &i.source else { return Ok(None) };
+        let plain = Look { turns: i.look.turns, ..Default::default() };
+        let v = View::new(s.size.0, s.size.1, i.turned, &plain);
+        let k = 240.0 / v.width.max(v.height) as f32;
+        let (w, h) = (((v.width as f32 * k) as u32).max(2), ((v.height as f32 * k) as u32).max(2));
+        if i.thumb.as_ref().map(|t| (t.3, t.4)) != Some((w, h)) {
+            let t = i.texture(w, h, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_BIND_RENDER_TARGET.0, false, false)?;
+            i.thumb = Some((i.target(&t)?, t, i.texture(w, h, DXGI_FORMAT_R8G8B8A8_UNORM, 0, true, false)?, w, h));
+        }
+        let (rt, tex, stage, ..) = i.thumb.as_ref().unwrap();
+        i.develop(rt, (w, h), &v, &plain, 4)?;
+        let rgba = i.read(tex, stage, w, h)?;
+        Ok(Some(Thumb { width: w, height: h, rgba }))
+    }
+
+    /// The finished picture as BGRA rows.
+    pub fn snapshot(&self) -> Result<Option<(u32, u32, Vec<u8>)>> {
+        let i = self.0.lock().unwrap();
+        let Some(c) = &i.canvas else { return Ok(None) };
+        let stage = i.texture(c.size.0, c.size.1, DXGI_FORMAT_B8G8R8A8_UNORM, 0, true, false)?;
+        Ok(Some((c.size.0, c.size.1, i.read(&c.tex, &stage, c.size.0, c.size.1)?)))
+    }
+}
+
+impl Inner {
+    fn read(&self, tex: &ID3D11Texture2D, stage: &ID3D11Texture2D, w: u32, h: u32) -> Result<Vec<u8>> {
+        unsafe {
+            self.ctx.CopySubresourceRegion(stage, 0, 0, 0, 0, tex, 0, None);
+            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+            self.ctx.Map(stage, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+            let mut v = Vec::with_capacity((w * h * 4) as usize);
+            for y in 0..h as usize { v.extend_from_slice(std::slice::from_raw_parts((m.pData as *const u8).add(y * m.RowPitch as usize), w as usize * 4)); }
+            self.ctx.Unmap(stage, 0);
+            Ok(v)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Paints a camera frame: left half `a`, right half `b`, each as (Y, U, V).
+    fn feed(e: &Engine, a: [u8; 3], b: [u8; 3]) {
+        let (w, h) = (64usize, 32usize);
+        let mut px = vec![0u8; w * h * 3 / 2];
+        for y in 0..h { for x in 0..w { px[y * w + x] = if x < w / 2 { a[0] } else { b[0] }; } }
+        for y in 0..h / 2 { for x in 0..w / 2 { let c = if x < w / 4 { a } else { b }; let i = w * h + y * w + x * 2; px[i] = c[1]; px[i + 1] = c[2]; } }
+        let t = {
+            let i = e.0.lock().unwrap();
+            let d = D3D11_TEXTURE2D_DESC { Width: w as u32, Height: h as u32, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_NV12, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32, ..Default::default() };
+            let mut t = None;
+            unsafe { i.dev.CreateTexture2D(&d, Some(&D3D11_SUBRESOURCE_DATA { pSysMem: px.as_ptr() as _, SysMemPitch: w as u32, SysMemSlicePitch: 0 }), Some(&mut t)).unwrap(); }
+            t.unwrap()
+        };
+        e.frame(&Frame { texture: &t, index: 0, width: w as u32, height: h as u32, color: Color { bt601: false, full_range: false } }, 0).unwrap();
+    }
+    fn rgb(e: &Engine, fx: f32, fy: f32) -> [i32; 3] {
+        let (w, h, p) = e.snapshot().unwrap().unwrap();
+        let i = (((fy * h as f32) as u32 * w + (fx * w as f32) as u32) * 4) as usize;
+        [p[i + 2] as i32, p[i + 1] as i32, p[i] as i32]
+    }
+    fn near(a: [i32; 3], b: [i32; 3]) { assert!(a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 3), "{a:?} is not {b:?}") }
+    const RED: [u8; 3] = [63, 102, 240]; // BT.709 limited range
+    const GREY: [u8; 3] = [126, 128, 128];
+
+    #[test]
+    fn colors_geometry_and_adjustments_reach_the_output() {
+        let e = Engine::new(None).unwrap();
+        assert!(e.snapshot().unwrap().is_none() && e.thumb().unwrap().is_none());
+        feed(&e, RED, GREY);
+        near(rgb(&e, 0.2, 0.5), [255, 0, 0]);
+        near(rgb(&e, 0.8, 0.5), [128, 128, 128]);
+        e.set_look(Look { mirror: true, ..Default::default() }).unwrap();
+        near(rgb(&e, 0.8, 0.5), [255, 0, 0]);
+        e.set_look(Look { turns: 1, ..Default::default() }).unwrap();
+        assert_eq!(e.size(), Some((32, 64)));
+        near(rgb(&e, 0.5, 0.2), [255, 0, 0]);
+        e.set_look(Look { saturation: -50.0, ..Default::default() }).unwrap();
+        let g = rgb(&e, 0.2, 0.5);
+        assert!(g[0] == g[1] && g[1] == g[2], "no color left: {g:?}");
+        e.set_look(Look { brightness: 50.0, ..Default::default() }).unwrap();
+        near(rgb(&e, 0.8, 0.5), [192, 192, 192]);
+        e.set_look(Look { temperature: 50.0, ..Default::default() }).unwrap();
+        let w = rgb(&e, 0.8, 0.5);
+        assert!(w[0] > 145 && w[2] < 110, "warmer: {w:?}");
+        e.set_look(Look { aspect: Some(1.0), x: 1.0, ..Default::default() }).unwrap();
+        assert_eq!(e.size(), Some((32, 32)));
+        near(rgb(&e, 0.1, 0.5), [128, 128, 128]);
+        let t = e.thumb().unwrap().unwrap();
+        assert_eq!((t.width, t.height), (240, 120), "the thumbnail ignores the crop");
+        e.clear();
+        assert!(e.snapshot().unwrap().is_none());
+    }
+
+    #[test]
+    fn glide_starts_and_ends_in_place() {
+        assert_eq!((eased(0.0), eased(GLIDE), eased(9.0)), (0.0, 1.0, 1.0));
+        assert!((1..100).all(|i| eased(i as f32 / 100.0 * GLIDE) >= eased((i - 1) as f32 / 100.0 * GLIDE)));
+        assert_eq!(mix([0.0, 0.0, 10.0, 10.0], [10.0, 0.0, 30.0, 20.0], 0.5), [5.0, 0.0, 20.0, 15.0]);
+    }
+}

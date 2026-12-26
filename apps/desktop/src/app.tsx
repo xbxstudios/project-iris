@@ -1,0 +1,153 @@
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { api, type Look, type Phase, type State, type Thumb } from './api'
+import { Icon, Radios, vars, type IconName } from './controls'
+import { BUILT_IN, PLAIN, type Preset } from './look'
+import { message } from './messages'
+import { CameraPanel, ImagePanel, PhonesPanel, PresetsPanel, QualityPanel, rate, tone, type PanelProps } from './panels'
+
+const PANELS = { Camera: CameraPanel, Quality: QualityPanel, Image: ImagePanel, Presets: PresetsPanel, Phones: PhonesPanel }
+type Tab = keyof typeof PANELS
+const TABS = Object.keys(PANELS) as Tab[]
+type Prefs = { open: boolean; tab: Tab; look: Look; own: Preset[] }
+const FIRST: Prefs = { open: true, tab: 'Camera', look: PLAIN, own: [] }
+
+const STATUS: Record<Phase, [string, string]> = {
+  live: ['ok', 'connected'], weak: ['warn', 'Weak connection'], reconnecting: ['warn', 'Reconnecting'], background: ['warn', 'Camera paused'], stopped: ['', 'Camera stopped'], denied: ['bad', 'No camera access'], cameraFailed: ['bad', 'Camera problem'],
+  firstRun: ['', 'Not set up'], waiting: ['', 'No phone connected'], approval: ['warn', 'New phone'], connecting: ['', 'Connecting'], error: ['bad', 'Not running'],
+}
+const QUICK = [.5, 1, 2, 3, 5]
+const TOP = 48, RIGHT = 12, BOTTOM = 44, SHUT = 72, OPEN = 356, ROUND = 10
+const calm = () => 'instant' in document.documentElement.dataset || matchMedia('(prefers-reduced-motion:reduce)').matches
+
+/** Tells the native video where to go, and moves the controls lying on it along the same curve. */
+function usePlacement(open: boolean, picture: [number, number] | null) {
+  const [win, setWin] = useState([innerWidth, innerHeight, devicePixelRatio])
+  useEffect(() => { const f = () => setWin([innerWidth, innerHeight, devicePixelRatio]); addEventListener('resize', f); return () => removeEventListener('resize', f) }, [])
+  const [w, h, dpr] = win, left = open ? OPEN : SHUT, sw = Math.max(80, w - left - RIGHT), sh = Math.max(60, h - TOP - BOTTOM)
+  const shape = picture ? picture[0] / picture[1] : 16 / 9, fw = Math.min(sw, sh * shape), fh = fw / shape
+  const fit = { left: (sw - fw) / 2, top: (sh - fh) / 2, width: fw, height: fh }
+  const last = useRef<{ open: boolean; x: number; y: number; w: number; h: number } | null>(null), stage = useRef<HTMLElement>(null)
+  const x = left + fit.left, y = TOP + fit.top
+  useLayoutEffect(() => {
+    const old = last.current, glide = !!old && old.open !== open && !calm()
+    last.current = { open, x, y, w: fw, h: fh }
+    api.place({ x: Math.round(x * dpr), y: Math.round(y * dpr), w: Math.round(fw * dpr), h: Math.round(fh * dpr), radius: ROUND * dpr, glide })
+    if (!glide) return
+    const easing = getComputedStyle(document.documentElement).getPropertyValue('--smooth')
+    for (const n of stage.current?.querySelectorAll<HTMLElement>('[data-ride]') ?? []) {
+      // Each one is fastened to an edge or the middle of the picture, so it follows that point.
+      const [ax, ay] = n.dataset.ride!.split(' ').map(Number)
+      n.animate([{ translate: `${old.x + old.w * ax - x - fw * ax}px ${old.y + old.h * ay - y - fh * ay}px` }, { translate: '0px 0px' }], { duration: 520, easing })
+    }
+  }, [open, x, y, fw, fh, dpr])
+  return { stage, left, fit }
+}
+
+/** A small copy of the picture, only while a panel shows it. */
+function useThumb(every: number | null) {
+  const [t, setT] = useState<Thumb | null>(null)
+  useEffect(() => {
+    if (!every) return
+    let on = true, id = 0
+    const go = async () => { try { const n = await api.thumb(); if (on && n) setT(n) } catch (e) { console.error(e) } if (on) id = window.setTimeout(go, every) }
+    void go()
+    return () => { on = false; clearTimeout(id) }
+  }, [every])
+  return t
+}
+
+/** Keeps the message that is leaving on screen while it fades. */
+function Messages({ id, children }: { id: string; children: ReactNode }) {
+  const [old, setOld] = useState<{ id: string; node: ReactNode } | null>(null), last = useRef({ id, node: children })
+  useLayoutEffect(() => {
+    if (last.current.id !== id && last.current.node) {
+      const gone = last.current
+      setOld(gone)
+      const t = setTimeout(() => setOld(o => o === gone ? null : o), calm() ? 0 : 160)
+      last.current = { id, node: children }
+      return () => { clearTimeout(t); setOld(o => o === gone ? null : o) }
+    }
+  }, [id])
+  useLayoutEffect(() => { if (last.current.id === id) last.current.node = children })
+  return <div className="msgs">
+    {old && <div key={old.id} className="msg out" inert>{old.node}</div>}
+    {children && <div key={id} className="msg" role="status">{children}</div>}
+  </div>
+}
+
+export function App() {
+  const [s, setS] = useState<State | null>(null), [prefs, setPrefs] = useState<Prefs | null>(null), [toast, setToast] = useState<{ t: string; on: boolean }>({ t: '', on: false })
+  useEffect(() => {
+    document.documentElement.dataset.instant = ''
+    api.subscribe(setS)
+    api.prefs().then(p => setPrefs({ ...FIRST, open: innerWidth >= 900, ...(p as Partial<Prefs> | null) }), () => setPrefs(FIRST))
+  }, [])
+  if (!s || !prefs) return null
+  return <Main {...{ s, prefs, setPrefs, toast, setToast }} />
+}
+
+type MainProps = { s: State; prefs: Prefs; setPrefs(f: (p: Prefs | null) => Prefs | null): void; toast: { t: string; on: boolean }; setToast(f: { t: string; on: boolean } | ((o: { t: string; on: boolean }) => { t: string; on: boolean })): void }
+function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
+  const { tab, look, own } = prefs, live = s.phase === 'live' || s.phase === 'weak', held = s.phase === 'reconnecting' || s.phase === 'background' || s.phase === 'stopped'
+  const usable = (t: Tab) => live || t === 'Phones' && s.phase !== 'firstRun'
+  const open = prefs.open && usable(tab)
+  const change = useCallback((p: Partial<Prefs>) => setPrefs(o => o && { ...o, ...p }), [setPrefs])
+  const setLook = useCallback((p: Partial<Look>) => setPrefs(o => o && { ...o, look: { ...o.look, ...p } }), [setPrefs])
+  const presets = [...BUILT_IN, ...own]
+
+  useEffect(() => { document.title = s.app }, [s.app])
+  useEffect(() => api.look(look), [look])
+  useEffect(() => { const t = setTimeout(() => api.savePrefs(prefs), 250); return () => clearTimeout(t) }, [prefs])
+
+  const timer = useRef(0)
+  const say = useCallback((t: string) => { clearTimeout(timer.current); setToast({ t, on: true }); timer.current = window.setTimeout(() => setToast(o => ({ ...o, on: false })), 2600) }, [setToast])
+  useEffect(() => { if (s.problem && s.phase !== 'error') say(s.problem) }, [s.problem, s.phase, say])
+  const notice = s.phase === 'weak' ? 'Weak connection. The picture may lose detail.' : toast.t
+
+  const rail = useRef<HTMLElement>(null), body = useRef<HTMLDivElement>(null), shown = useRef(tab)
+  const pick = (t: Tab) => change(open && tab === t ? { open: false } : { open: true, tab: t })
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key) && live) { const x = presets[+e.key - 1]; if (x) { e.preventDefault(); setLook(tone(x)); say(x.name) } }
+      else if (e.key === 'Escape' && open) { change({ open: false }); rail.current?.querySelector<HTMLElement>(`[data-t=${tab}]`)?.focus() }
+    }
+    addEventListener('keydown', keys)
+    return () => removeEventListener('keydown', keys)
+  })
+  useLayoutEffect(() => {
+    const dir = TABS.indexOf(tab) >= TABS.indexOf(shown.current) ? 1 : -1
+    if (shown.current !== tab && open && !calm()) body.current?.animate([{ opacity: 0, transform: `translateY(${dir * 14}px)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.23,1,.32,1)' })
+    shown.current = tab
+  }, [tab, open])
+
+  const { stage, left, fit } = usePlacement(open, s.picture)
+  const thumb = useThumb(live && open ? tab === 'Camera' ? 200 : tab === 'Presets' ? 1000 : null : null)
+  const Panel = PANELS[tab], props: PanelProps = { s, look, setLook, presets, setPresets: p => change({ own: p.filter(x => x.own) }), thumb, say }
+
+  const z = s.camera?.zoomRange, quick = z ? QUICK.filter(q => q >= z.min && q <= z.max) : [], zoom = s.want.zoom ?? s.camera?.zoom ?? 1
+  const wheel = (e: React.WheelEvent) => { if (live && z) api.send({ do: 'camera', zoom: +Math.min(z.max, Math.max(z.min, zoom - Math.sign(e.deltaY) * .1)).toFixed(1) }) }
+  const [color, text] = STATUS[s.phase], name = s.devices.find(d => d.id === s.connected)?.name ?? 'Phone', t = s.stats
+  const win = <T extends 'minimize' | 'toggleMaximize' | 'close'>(k: T) => () => void getCurrentWindow()[k]()
+
+  return <div className={['win', open && 'open', live && 'live', held && s.picture && 'held', !live && !(held && s.picture) && 'nofeed'].filter(Boolean).join(' ')}>
+    <header className="title" data-tauri-drag-region><b data-tauri-drag-region>{s.app}</b><span className="status" role="status" data-tauri-drag-region><i className={'dot ' + color} />{s.phase === 'live' ? `${name} ${text}` : text}</span>
+      <div className="wbtns"><button aria-label="Minimize" tabIndex={-1} onClick={win('minimize')}><svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg></button><button aria-label="Maximize" tabIndex={-1} onClick={win('toggleMaximize')}><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.5" /></svg></button><button className="x" aria-label="Close" tabIndex={-1} onClick={win('close')}><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" /></svg></button></div></header>
+
+    <nav className="rail" ref={rail} aria-label="Controls"><span className="rail-thumb" aria-hidden="true" style={vars({ '--i': TABS.indexOf(tab) })} />
+      {TABS.map(x => <div key={x} className="tab"><button data-t={x} aria-controls="panel" aria-expanded={open && tab === x} disabled={!usable(x)} onClick={() => pick(x)}><Icon name={x as IconName} /><span>{x}</span></button>
+        {x === 'Presets' && usable(x) && !(open && tab === x) && <div className="tip" role="tooltip"><h3>Preset shortcuts</h3>{presets.slice(0, 9).map((q, i) => <div key={q.name}><span>{q.name}</span><kbd>Alt {i + 1}</kbd></div>)}</div>}</div>)}
+    </nav>
+    <aside className="panel" id="panel" aria-label={tab} inert={!open} style={vars({ '--oy': TABS.indexOf(tab) * 56 + 26 + 'px' })}><div className="panel-body" ref={body}><Panel {...props} /></div></aside>
+
+    <section className="stage" ref={stage} aria-label="Preview" style={{ left, top: TOP, right: RIGHT, bottom: BOTTOM }} onWheel={wheel}>
+      <div className="screen" /><div className="veil" />
+      <div className="fit" style={fit}>
+        {quick.length > 1 && <div className="seat"><div data-ride=".5 1"><Radios kind="zooms glass" label="Quick zoom" value={zoom} onChange={v => api.send({ do: 'camera', zoom: v })} options={quick.map(q => ({ value: q, label: q === .5 ? '.5' : q + '×' }))} /></div></div>}
+        <div className="top" data-ride="0 0"><div className={'pill glass' + (toast.on || s.phase === 'weak' ? ' on' : '')} role="status">{notice}</div></div>
+      </div>
+      <Messages id={s.phase + (s.steps ? '-steps' : '')}>{message(s, say)}</Messages>
+    </section>
+    <footer className="dock" style={{ left, right: RIGHT, height: BOTTOM }}><span className="stats">{live && t?.width ? [`${t.width} × ${t.height}`, `${t.fps.toFixed(0)} fps`, rate(t.kbps), t.rttMs != null && `${Math.round(t.rttMs)} ms round trip`, t.path === 'tailscale' && 'Tailscale'].filter(Boolean).join('  ·  ') : ''}</span></footer>
+  </div>
+}

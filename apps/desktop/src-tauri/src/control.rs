@@ -1,0 +1,350 @@
+//! Owns everything that changes over time. All inputs arrive in one queue, so there is no shared state to lock,
+//! and the interface gets one complete description of what to show.
+use crate::store::Store;
+use anyhow::Result;
+use iris_core::{certs::*, net, pairing::*, phase::*, protocol::*, qr_svg, server::*, tailscale, unix_now, APP_NAME, CERT_PORT, HTTPS_PORT};
+use iris_media::{receive, Engine, Session, SessionEvent, Stats};
+use serde::{Deserialize, Serialize};
+use std::{net::{Ipv4Addr, SocketAddr}, sync::{Arc, Mutex}, time::{Duration, Instant}};
+use tauri::{AppHandle, Emitter};
+use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Via { Tailscale, Local }
+
+/// What the interface can ask for.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "do", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Command {
+    /// First run, or adding the other way to connect later.
+    Use { via: Via },
+    /// Show the QR code even while a phone is remembered or connected.
+    ShowCode { via: Option<Via> },
+    HideCode,
+    /// The iPhone trusts the local certificate now, or the user wants to see the steps again.
+    CertificateSteps { open: bool },
+    Decide { id: String, allow: bool },
+    Rename { id: String, name: String },
+    Revoke { id: String },
+    Mode { mode: Mode },
+    Size { width: u32, height: u32, fps: u32 },
+    Camera { lens: Option<String>, zoom: Option<f64>, torch: Option<bool>, white_balance_locked: Option<bool> },
+    Retry,
+}
+
+pub enum Input { Ui(Command), Server(Event), Media { run: u64, event: SessionEvent }, Tailscale(tailscale::Status), Certificate(String, Result<rustls::sign::CertifiedKey>), Tick }
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Settings { tailscale: bool, local: bool, certificate_done: bool, prefer: Option<Via>, want: CameraRequest }
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Code { url: String, qr: String, via: Via, expires: u64 }
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Steps { url: String, qr: String, name: String }
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiState {
+    app: String,
+    phase: Phase,
+    problem: Option<String>,
+    code: Option<Code>,
+    steps: Option<Steps>,
+    approval: Option<Approval>,
+    devices: Vec<Device>,
+    connected: Option<String>,
+    camera: Option<CameraReport>,
+    want: CameraRequest,
+    stats: Option<Stats>,
+    picture: Option<(u32, u32)>,
+    use_tailscale: bool,
+    use_local: bool,
+    prefer: Option<Via>,
+    tailscale: Option<tailscale::Status>,
+    lan: Option<Ipv4Addr>,
+    can_close_code: bool,
+}
+impl Default for UiState {
+    fn default() -> Self {
+        Self { app: APP_NAME.into(), phase: Phase::Connecting, problem: None, code: None, steps: None, approval: None, devices: vec![], connected: None, camera: None, want: Default::default(), stats: None, picture: None, use_tailscale: false, use_local: false, prefer: None, tailscale: None, lan: None, can_close_code: false }
+    }
+}
+
+struct Conn { id: u64, device: Device, out: UnboundedSender<ServerMsg>, report: CameraReport, session: Option<Session>, run: u64, stats: Option<Stats>, picture: bool, had: bool, weak: bool, meter: WeakMeter }
+struct Lost { device: Device, report: CameraReport, at: Instant }
+
+pub struct Control {
+    app: AppHandle, tx: UnboundedSender<Input>, store: Store, engine: Arc<Engine>, latest: Arc<Mutex<UiState>>,
+    access: Arc<Access>, certs: Arc<Certificates>, ca: LocalCa, server: Server, set: Settings,
+    conn: Option<Conn>, lost: Option<Lost>, runs: u64, last_device: Option<String>,
+    code: Option<Code>, show_code: bool, steps: Option<Steps>, steps_open: bool,
+    /// Shown as a notice. `blocked` also stops the server from starting until the user retries.
+    problem: Option<String>, blocked: Option<String>,
+    /// An approved phone that has not started its camera yet.
+    expecting: Option<Instant>,
+    tailscale: Option<tailscale::Status>, asked_tailscale: Option<Instant>, certificate: Option<Instant>, fetching: bool,
+    bound: Vec<SocketAddr>, lan: Option<Ipv4Addr>, issued_for: Option<Ipv4Addr>, issued: Option<Instant>, test: Option<u16>,
+}
+
+impl Control {
+    pub fn start(app: AppHandle, store: Store, engine: Arc<Engine>, latest: Arc<Mutex<UiState>>) -> Result<UnboundedSender<Input>> {
+        let (tx, mut rx) = unbounded_channel();
+        let access = Arc::new(Access::open(Some(store.path("phones.json")))?);
+        let certs = Arc::new(Certificates::default());
+        let ca = LocalCa::open(&store.path("certificates"))?;
+        let (etx, mut erx) = unbounded_channel();
+        let server = Server::new(access.clone(), certs.clone(), ca.der.clone(), phone_page(), etx)?;
+        let set: Settings = store.load("settings.json").unwrap_or_default();
+        // Automated runs stay on this PC: loopback only, on their own port.
+        let test = std::env::var("IRIS_LOOPBACK_PORT").ok().and_then(|p| p.parse().ok());
+        let mut c = Self {
+            app, tx: tx.clone(), store, engine, latest, access, certs, ca, server, set, conn: None, lost: None, runs: 0, last_device: None, code: None, show_code: false,
+            steps: None, steps_open: false, problem: None, blocked: None, expecting: None, tailscale: None, asked_tailscale: None, certificate: None, fetching: false, bound: vec![], lan: None, issued_for: None, issued: None, test,
+        };
+        let (ev, tick) = (tx.clone(), tx.clone());
+        tauri::async_runtime::spawn(async move { while let Some(e) = erx.recv().await { if ev.send(Input::Server(e)).is_err() { break } } });
+        tauri::async_runtime::spawn(async move {
+            let mut t = tokio::time::interval(Duration::from_secs(1));
+            loop { t.tick().await; if tick.send(Input::Tick).is_err() { break } }
+        });
+        tauri::async_runtime::spawn(async move {
+            c.server.set_want(c.set.want.clone());
+            while let Some(i) = rx.recv().await {
+                c.handle(i);
+                c.publish();
+            }
+        });
+        Ok(tx)
+    }
+
+    fn save(&mut self) { if let Err(e) = self.store.save("settings.json", &self.set) { self.problem = Some(format!("Settings could not be saved: {e}")); } }
+    fn send(&self, m: ServerMsg) { if let Some(c) = &self.conn { let _ = c.out.send(m); } }
+    fn want_changed(&mut self) {
+        self.server.set_want(self.set.want.clone());
+        self.send(ServerMsg::Want(self.set.want.clone()));
+        self.save();
+    }
+
+    fn handle(&mut self, i: Input) {
+        match i {
+            Input::Ui(c) => self.ui(c),
+            Input::Server(e) => self.phone(e),
+            Input::Media { run, event } => self.media(run, event),
+            Input::Tailscale(s) => { self.tailscale = Some(s); self.network(); }
+            Input::Certificate(name, r) => {
+                self.fetching = false;
+                match r {
+                    Ok(k) => { self.certs.set_tailscale(&name, k); self.certificate = Some(Instant::now()); self.blocked = None; self.network(); }
+                    Err(e) => self.blocked = Some(format!("Tailscale didn't provide a certificate. {e:#}")),
+                }
+            }
+            Input::Tick => self.network(),
+        }
+        if self.phase() == Phase::Waiting { self.lost = None; self.renew_code() } else if self.code.take().is_some() { self.access.cancel_token() }
+    }
+
+    fn ui(&mut self, c: Command) {
+        match c {
+            Command::Use { via } => {
+                match via { Via::Tailscale => self.set.tailscale = true, Via::Local => self.set.local = true }
+                (self.set.prefer, self.code, self.show_code) = (Some(via), None, true);
+                self.steps_open = via == Via::Local && !self.set.certificate_done;
+                self.save();
+                self.asked_tailscale = None;
+                self.network();
+            }
+            Command::ShowCode { via } => { if via.is_some() { self.set.prefer = via; self.save(); } self.show_code = true; self.code = None; }
+            Command::HideCode => (self.show_code, self.steps_open, self.expecting) = (false, false, None),
+            Command::CertificateSteps { open } => { self.steps_open = open; if !open { self.set.certificate_done = true; self.save(); } self.network(); }
+            Command::Decide { id, allow } => {
+                let done = self.access.decide(&id, allow, unix_now());
+                self.expecting = (done && allow).then(Instant::now);
+                self.show_code = !allow;
+            }
+            Command::Rename { id, name } => self.note(|a| a.rename(&id, &name)),
+            Command::Revoke { id } => {
+                self.note(|a| a.revoke(&id));
+                if self.lost.as_ref().is_some_and(|l| l.device.id == id) { self.lost = None; }
+                self.engine.clear();
+            }
+            Command::Mode { mode } => { self.set.want.set_mode(mode); self.want_changed(); }
+            Command::Size { width, height, fps } => { let w = &mut self.set.want; (w.width, w.height, w.fps) = (width, height, fps.clamp(15, 60)); self.want_changed(); }
+            Command::Camera { lens, zoom, torch, white_balance_locked } => {
+                let w = &mut self.set.want;
+                // Zoom belongs to a lens, so a new lens starts at its own default.
+                if lens.is_some() && lens != w.lens { (w.lens, w.zoom, w.torch) = (lens, None, false); }
+                if zoom.is_some() { w.zoom = zoom }
+                w.torch = torch.unwrap_or(w.torch);
+                w.white_balance_locked = white_balance_locked.unwrap_or(w.white_balance_locked);
+                self.want_changed();
+            }
+            Command::Retry => { (self.problem, self.blocked) = (None, None); self.bound.clear(); self.asked_tailscale = None; let _ = self.server.listen(&[], &[]); self.network(); }
+        }
+    }
+    fn note(&mut self, f: impl FnOnce(&Access) -> Result<()>) { if let Err(e) = f(&self.access) { self.problem = Some(format!("The list of phones could not be saved. {e:#}")); } }
+
+    fn phone(&mut self, e: Event) {
+        match e {
+            Event::PairRequested(_) => {}
+            Event::PairDone(_) => self.show_code = false,
+            Event::Connected { conn, device, out } => {
+                if let Some(old) = self.conn.take() { let _ = old.out.send(ServerMsg::Bye { reason: ByeReason::Replaced }); }
+                let back = self.last_device.as_ref() == Some(&device.id);
+                if !back { self.engine.clear(); }
+                (self.last_device, self.show_code, self.steps_open, self.expecting) = (Some(device.id.clone()), false, false, None);
+                let had = back && self.lost.is_some();
+                self.lost = None;
+                self.conn = Some(Conn { id: conn, device, out, report: Default::default(), session: None, run: 0, stats: None, picture: false, had, weak: false, meter: Default::default() });
+            }
+            Event::Message { conn, msg } => {
+                let Some(c) = self.conn.as_mut().filter(|c| c.id == conn) else { return };
+                match msg {
+                    ClientMsg::Offer { sdp } => {
+                        self.runs += 1;
+                        let (run, tx) = (self.runs, self.tx.clone());
+                        (c.session, c.run) = (None, run);
+                        let ips: Vec<_> = self.bound.iter().filter_map(|a| match a.ip() { std::net::IpAddr::V4(v) => Some(v), _ => None }).collect();
+                        match receive(&sdp, &ips, self.engine.clone(), Box::new(move |event| { let _ = tx.send(Input::Media { run, event }); })) {
+                            Ok((sdp, s)) => { c.session = Some(s); let _ = c.out.send(ServerMsg::Answer { sdp }); }
+                            Err(e) => { self.problem = Some(format!("The video could not start. {e:#}")); let _ = c.out.send(ServerMsg::Error { code: ErrorCode::MediaFailed, message: "The PC could not start the video.".into() }); }
+                        }
+                    }
+                    ClientMsg::Camera(r) => {
+                        // The phone has its own lens switch, so the PC follows it.
+                        if r.lens.is_some() && r.lens != self.set.want.lens && r.status == CameraStatus::Live { self.set.want.lens = r.lens.clone(); self.set.want.zoom = r.zoom; self.server.set_want(self.set.want.clone()); self.save(); }
+                        self.conn.as_mut().unwrap().report = r;
+                    }
+                    ClientMsg::Hello { .. } | ClientMsg::Unknown => {}
+                }
+            }
+            Event::Gone { conn } => if self.conn.as_ref().is_some_and(|c| c.id == conn) {
+                let c = self.conn.take().unwrap();
+                // A revoked phone does not keep a place.
+                if self.access.devices().iter().any(|d| d.id == c.device.id) { self.lost = Some(Lost { device: c.device, report: c.report, at: Instant::now() }); } else { self.engine.clear(); self.last_device = None; }
+            },
+        }
+    }
+
+    fn media(&mut self, run: u64, e: SessionEvent) {
+        let Some(c) = self.conn.as_mut().filter(|c| c.run == run) else { return };
+        match e {
+            SessionEvent::Picture => { (c.picture, c.had) = (true, true); self.problem = None; let _ = self.engine.show(true); }
+            SessionEvent::Stats(s) => {
+                c.picture = c.had && s.fps > 0.0;
+                let expected = if c.report.fps > 0.0 { c.report.fps.min(self.set.want.fps as f64) } else { self.set.want.fps as f64 };
+                c.weak = c.picture && c.meter.update(expected, s.fps, s.loss_percent);
+                c.stats = Some(s);
+            }
+            SessionEvent::Problem(p) => self.problem = Some(format!("The video stopped. {p}")),
+            SessionEvent::Ended => {
+                (c.session, c.picture, c.stats) = (None, false, None);
+                let _ = c.out.send(ServerMsg::Error { code: ErrorCode::MediaFailed, message: "The video connection ended.".into() });
+            }
+        }
+    }
+
+    /// Follows changing addresses, and keeps certificates fresh.
+    fn network(&mut self) {
+        if let Some(port) = self.test {
+            self.lan = Some(Ipv4Addr::LOCALHOST);
+            if self.set.local && self.bound.is_empty() { self.open(vec![(Ipv4Addr::LOCALHOST, port).into()], vec![]) }
+            return self.offer_steps();
+        }
+        self.lan = net::lan_ip();
+        let mut addrs: Vec<SocketAddr> = vec![];
+        let mut names = vec![];
+        if self.set.local { addrs.extend(self.lan.map(|ip| SocketAddr::from((ip, HTTPS_PORT)))); }
+        if self.set.tailscale {
+            let ready = matches!(self.tailscale, Some(tailscale::Status::Ready { .. }));
+            if self.asked_tailscale.is_none_or(|t| t.elapsed() > Duration::from_secs(if ready { 60 } else { 5 })) {
+                self.asked_tailscale = Some(Instant::now());
+                let tx = self.tx.clone();
+                tauri::async_runtime::spawn_blocking(move || { let _ = tx.send(Input::Tailscale(tailscale::status())); });
+            }
+            if let Some(tailscale::Status::Ready { name, ip }) = &self.tailscale {
+                // Tailscale renews by itself; asking twice a day picks the new certificate up.
+                if !self.fetching && self.blocked.is_none() && self.certificate.is_none_or(|t| t.elapsed() > Duration::from_secs(12 * 3600)) {
+                    self.fetching = true;
+                    let (tx, name) = (self.tx.clone(), name.clone());
+                    tauri::async_runtime::spawn_blocking(move || { let r = tailscale::certificate(&name); let _ = tx.send(Input::Certificate(name, r)); });
+                }
+                if self.certificate.is_some() { addrs.push((*ip, HTTPS_PORT).into()); names.push(name.clone()); }
+            }
+        }
+        let stale = self.set.local && self.lan.is_some() && (self.issued_for != self.lan || self.issued.is_none_or(|t| t.elapsed() > Duration::from_secs(24 * 3600)));
+        if self.blocked.is_none() && (stale || !same(&addrs, &self.bound)) { self.open(addrs, names) }
+        self.offer_steps();
+    }
+    fn open(&mut self, addrs: Vec<SocketAddr>, names: Vec<String>) {
+        if self.set.local { if let Some(ip) = self.lan {
+            match self.ca.issue(&[ip]) { Ok(k) => { self.certs.set_local(k); (self.issued_for, self.issued) = (Some(ip), Some(Instant::now())); } Err(e) => { self.blocked = Some(format!("The certificate could not be made. {e:#}")); return } }
+        } }
+        match self.server.listen(&addrs, &names) {
+            Ok(_) => { if !same(&addrs, &self.bound) { self.code = None } self.bound = addrs; }
+            Err(e) => { self.bound.clear(); self.blocked = Some(format!("{APP_NAME} can't open its phone connection: {e:#}. Another program may be using it.")); }
+        }
+    }
+    /// The certificate download only exists while its steps are on screen.
+    fn offer_steps(&mut self) {
+        let port = if self.test.is_some() { 0 } else { CERT_PORT };
+        let Some(ip) = self.lan.filter(|_| self.steps_open) else { if self.steps.take().is_some() { let _ = self.server.offer_certificate(None); } return };
+        if self.steps.as_ref().is_some_and(|s| s.url.contains(&format!("//{ip}:"))) { return }
+        match self.server.offer_certificate(Some((ip, port).into())) {
+            Ok(Some(at)) => { let url = format!("http://{at}/ca/{}", self.access.issue_setup_token(unix_now())); self.steps = Some(Steps { qr: qr_svg(&url), url, name: self.ca.name.clone() }); }
+            Ok(None) => {}
+            Err(e) => { self.steps_open = false; self.problem = Some(format!("The certificate can't be offered to the phone: {e:#}.")); }
+        }
+    }
+
+    fn renew_code(&mut self) {
+        let now = unix_now();
+        if self.steps_open { return }
+        if self.code.as_ref().is_some_and(|c| now + 5 < c.expires) { return }
+        let ts = self.bound.iter().find(|a| matches!(a.ip(), std::net::IpAddr::V4(v) if net::is_tailscale(v)));
+        let local = self.bound.iter().find(|a| Some(a.ip()) == self.lan.map(Into::into));
+        let ts = ts.and_then(|a| match &self.tailscale { Some(tailscale::Status::Ready { name, .. }) => Some((format!("{name}:{}", a.port()), Via::Tailscale)), _ => None });
+        let local = local.map(|a| (a.to_string(), Via::Local));
+        // Shows the chosen way even while it is not ready, instead of silently using the other one.
+        let Some((host, via)) = (match self.set.prefer { Some(Via::Tailscale) => ts, Some(Via::Local) => local, None => ts.or(local) }) else { self.code = None; return };
+        let (token, expires) = self.access.issue_token(now);
+        let url = format!("https://{host}/pair/{token}");
+        self.code = Some(Code { qr: qr_svg(&url), url, via, expires });
+    }
+
+    fn link(&self) -> Link {
+        match (&self.conn, &self.lost) {
+            (Some(c), _) => Link::Open { camera: c.report.status, picture: c.picture, had_picture: c.had, weak: c.weak },
+            (None, Some(l)) => Link::Lost { camera: l.report.status, secs: l.at.elapsed().as_secs() },
+            // Long enough to find and press the button on the phone.
+            _ if self.expecting.is_some_and(|t| t.elapsed().as_secs() < LOST_SECS) => Link::Open { camera: CameraStatus::Starting, picture: false, had_picture: false, weak: false },
+            _ => Link::None,
+        }
+    }
+    fn phase(&self) -> Phase {
+        phase(&Facts { set_up: self.set.tailscale || self.set.local, server_failed: self.blocked.is_some() && self.bound.is_empty(), approval: self.access.pending(unix_now()).is_some(), show_code: self.show_code || self.steps_open, link: self.link() })
+    }
+
+    fn publish(&mut self) {
+        let device = self.conn.as_ref().map(|c| &c.device).or(self.lost.as_ref().map(|l| &l.device));
+        let s = UiState {
+            app: APP_NAME.into(), phase: self.phase(), problem: self.blocked.clone().or(self.problem.clone()), code: self.code.clone(), steps: self.steps.clone(), approval: self.access.pending(unix_now()),
+            devices: self.access.devices(), connected: device.map(|d| d.id.clone()), camera: self.conn.as_ref().map(|c| c.report.clone()), want: self.set.want.clone(),
+            stats: self.conn.as_ref().and_then(|c| c.stats.clone()), picture: self.engine.size(), use_tailscale: self.set.tailscale, use_local: self.set.local, prefer: self.set.prefer,
+            tailscale: self.tailscale.clone(), lan: self.lan, can_close_code: self.conn.is_some() || self.lost.is_some(),
+        };
+        let mut old = self.latest.lock().unwrap();
+        if *old != s { *old = s.clone(); drop(old); let _ = self.app.emit("state", s); }
+    }
+}
+
+fn same(a: &[SocketAddr], b: &[SocketAddr]) -> bool { a.len() == b.len() && a.iter().all(|x| b.contains(x)) }
+
+/// Style and script go into the document itself, so nothing has to be served to a phone that is not paired yet.
+fn phone_page() -> &'static str {
+    let page = include_str!("../../../phone/index.html").replace("/*{{CSS}}*/", include_str!("../../../phone/phone.css")).replace("/*{{JS}}*/", include_str!("../../../phone/phone.js"));
+    Box::leak(page.into_boxed_str())
+}

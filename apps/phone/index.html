@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<title>{{APP}}</title>
+<style nonce="{{NONCE}}">/*{{CSS}}*/</style>
+</head>
+<body data-view="start">
+<video id="video" autoplay muted playsinline aria-label="Camera preview"></video>
+<header><b>{{APP}}</b><span class="status" role="status"><i id="dot"></i><span id="status">Not connected</span></span></header>
+<main id="card">
+  <div class="digits" id="digits" hidden aria-label="Pairing number"></div>
+  <h1 id="title">Use this iPhone as a camera</h1>
+  <p id="text">Safari will ask for the camera. Video goes straight to your PC and nowhere else.</p>
+  <button id="go" class="main">Start camera</button>
+</main>
+<footer id="bar">
+  <p id="hint">Keep Safari open and the phone unlocked. iOS stops the camera when you leave.</p>
+  <div class="row"><div class="lenses" id="lenses" role="radiogroup" aria-label="Lens"></div><button id="stop" class="stop">Stop</button></div>
+</footer>
+<script nonce="{{NONCE}}">/*{{JS}}*/</script>
+</body>
+</html>

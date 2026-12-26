@@ -1,0 +1,69 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! The desktop app: one window, one controller, and the commands the interface may call.
+mod control;
+mod store;
+
+use control::{Command, Control, UiState};
+use iris_core::APP_NAME;
+use iris_media::{Engine, Look, Place};
+use std::sync::{Arc, Mutex};
+use tauri::{ipc::Response, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tokio::sync::mpsc::UnboundedSender;
+
+struct Desk { tx: UnboundedSender<control::Input>, engine: Arc<Engine>, latest: Arc<Mutex<UiState>>, store: store::Store }
+type Res<T = ()> = Result<T, String>;
+fn text(e: anyhow::Error) -> String { format!("{e:#}") }
+
+#[tauri::command]
+fn state(d: State<Desk>) -> UiState { d.latest.lock().unwrap().clone() }
+#[tauri::command]
+fn command(d: State<Desk>, c: Command) { let _ = d.tx.send(control::Input::Ui(c)); }
+/// Panel, preset and picture choices belong to the interface. The app only keeps them.
+#[tauri::command]
+fn prefs(d: State<Desk>) -> serde_json::Value { d.store.load("interface.json").unwrap_or_default() }
+#[tauri::command(async)]
+fn save_prefs(d: State<Desk>, prefs: serde_json::Value) -> Res { d.store.save("interface.json", &prefs).map_err(text) }
+#[tauri::command(async)]
+fn look(d: State<Desk>, look: Look) -> Res { d.engine.set_look(look).map_err(text) }
+#[tauri::command(async)]
+fn place(d: State<Desk>, place: Place) -> Res { d.engine.place(place).map_err(text) }
+/// Two little-endian sizes, then RGBA rows. Empty while there is no picture.
+#[tauri::command(async)]
+fn thumb(d: State<Desk>) -> Result<Response, String> {
+    Ok(Response::new(match d.engine.thumb().map_err(text)? {
+        Some(t) => [&t.width.to_le_bytes()[..], &t.height.to_le_bytes()[..], &t.rgba].concat(),
+        None => vec![],
+    }))
+}
+
+fn main() {
+    iris_media::init().expect("Windows media components are missing");
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    let mut b = tauri::Builder::default();
+    // A separate data folder means a test run, which may sit beside the real app.
+    if std::env::var_os("IRIS_DATA").is_none() {
+        b = b.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.set_focus(); }
+        }));
+    }
+    b.invoke_handler(tauri::generate_handler![state, command, prefs, save_prefs, look, place, thumb])
+        .setup(|app| {
+            let test = std::env::var_os("IRIS_DATA");
+            let dir = match &test { Some(d) => d.into(), None => app.path().app_local_data_dir()? };
+            let store = store::Store::open(dir)?;
+            let mut w = WebviewWindowBuilder::new(app, "main", WebviewUrl::default()).title(APP_NAME).inner_size(1180.0, 760.0).min_inner_size(640.0, 460.0)
+                .decorations(false).shadow(true).transparent(true).visible(false).focused(test.is_none());
+            if let Some(d) = &test { w = w.data_directory(std::path::Path::new(d).join("webview")); }
+            if let Ok(a) = std::env::var("IRIS_WEBVIEW_ARGS") { if test.is_some() { w = w.additional_browser_args(&a); } }
+            let w = w.build()?;
+            let engine = Arc::new(Engine::new(Some(w.hwnd()?.0 as isize))?);
+            let latest = Arc::new(Mutex::new(UiState::default()));
+            let tx = Control::start(app.handle().clone(), store.clone(), engine.clone(), latest.clone())?;
+            app.manage(Desk { tx, engine, latest, store });
+            Ok(())
+        })
+        // Shown once the page has drawn, so the window never flashes empty.
+        .on_page_load(|w, p| if p.event() == tauri::webview::PageLoadEvent::Finished { let _ = w.window().show(); })
+        .run(tauri::generate_context!())
+        .expect("the app could not start");
+}
