@@ -2,9 +2,9 @@
 use crate::{certs::Certificates, net, pairing::{Access, Approval, Claim, Device}, protocol::*, unix_now, APP_NAME};
 use anyhow::{ensure, Context, Result};
 use axum::{
-    extract::{ws::*, DefaultBodyLimit, Extension, Request, State},
+    extract::{ws::*, DefaultBodyLimit, Extension, Path, Request, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri},
-    middleware::{self, Next}, response::{IntoResponse, Response}, routing::get, Json, Router,
+    middleware::{self, Next}, response::{IntoResponse, Response}, routing::{get, post}, Json, Router,
 };
 use axum_server::{tls_rustls::RustlsConfig, Handle};
 use std::{collections::{HashMap, HashSet}, net::{SocketAddr, TcpListener}, sync::{Arc, Mutex, RwLock}, time::{Duration, Instant}};
@@ -15,6 +15,10 @@ const TICKET_COOKIE: &str = "__Host-iris-pair";
 const YEAR_ISH: u64 = 34_560_000; // 400 days, the most browsers allow
 const PING: Duration = Duration::from_secs(4);
 const SILENCE: Duration = Duration::from_secs(13);
+
+/// What the phone is given. Built into the program, so nothing is read from disk.
+#[derive(Clone, Copy)]
+pub struct Page { pub html: &'static str, pub worker: &'static str, pub icon: &'static [u8] }
 
 /// What the server tells the rest of the app.
 #[derive(Debug)]
@@ -32,7 +36,7 @@ struct Shared {
     events: UnboundedSender<Event>,
     /// `Host` values we answer to. Anything else is a rebinding attempt or a stale address.
     hosts: RwLock<HashSet<String>>,
-    page: &'static str,
+    page: Page,
     want: Mutex<CameraRequest>,
     next: std::sync::atomic::AtomicU64,
 }
@@ -42,14 +46,20 @@ pub struct Server { shared: S, app: Router, tls: RustlsConfig, open: Mutex<HashM
 
 /// What a request has to prove. Every path is listed here or refused.
 #[derive(Debug, PartialEq)]
-enum Need<'a> { QrToken(&'a str), QrTokenHeader, Ticket, Device, Never }
+enum Need<'a> { QrToken(&'a str), QrTokenHeader, Ticket, Device, DeviceOrInstall(&'a str), Install(&'a str), InstallHeader, Never }
 
 fn need<'a>(m: &Method, path: &'a str) -> Need<'a> {
     match (m, path) {
-        (&Method::GET, "/" | "/api/v1/session") => Need::Device,
+        (&Method::GET, "/" | "/api/v1/session" | "/install" | "/worker.js") => Need::Device,
+        (&Method::POST, "/api/v1/install") => Need::InstallHeader,
         (&Method::GET, "/api/v1/pair") => Need::Ticket,
         (&Method::POST, "/api/v1/pair") => Need::QrTokenHeader,
-        (&Method::GET, p) => p.strip_prefix("/pair/").map_or(Need::Never, Need::QrToken),
+        (&Method::GET, p) => match (p.strip_prefix("/pair/"), p.strip_prefix("/home/")) {
+            (Some(t), _) => Need::QrToken(t),
+            // iOS may load the icon without cookies, so the link itself has to be enough.
+            (_, Some(t)) => match t.strip_suffix("/icon.png") { Some(t) => Need::Install(t), None => Need::DeviceOrInstall(t) },
+            _ => Need::Never,
+        },
         _ => Need::Never,
     }
 }
@@ -68,7 +78,7 @@ fn origin_ok(h: &HeaderMap, host: &str) -> bool {
 }
 
 fn refuse() -> Response {
-    let body = format!("<!doctype html><meta name=viewport content=\"width=device-width\"><meta name=color-scheme content=dark><title>{APP_NAME}</title><body style=\"font:17px/1.5 -apple-system,sans-serif;background:#000;color:#ededed;padding:15vh 24px;max-width:26em;margin:auto\"><h1 style=\"font-size:22px\">This phone isn't connected</h1><p style=\"color:#a0a0a0\">Scan the code shown in {APP_NAME} on your PC. Each code works once and for five minutes.");
+    let body = format!("<!doctype html><meta name=viewport content=\"width=device-width\"><meta name=color-scheme content=dark><title>{APP_NAME}</title><body style=\"font:17px/1.5 -apple-system,sans-serif;background:#000;color:#ededed;padding:15vh 24px;max-width:26em;margin:auto\"><h1 style=\"font-size:22px\">This phone isn't connected</h1><p style=\"color:#a0a0a0\">Scan the code shown in {APP_NAME} on your PC. Each code works once and for five minutes.</p><p style=\"color:#a0a0a0\">Did you open this from the Home Screen? Remove that icon, scan the code with the Camera app, then use the Add to Home Screen button on the page.");
     (StatusCode::FORBIDDEN, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], body).into_response()
 }
 
@@ -84,6 +94,9 @@ async fn guard(State(s): State<S>, mut r: Request, next: Next) -> Response {
             Some(d) => { r.extensions_mut().insert(d); true }
             None => false,
         },
+        Need::DeviceOrInstall(t) => remembered(&s, r.headers()) || s.access.install_ok(t, now),
+        Need::Install(t) => s.access.install_ok(t, now),
+        Need::InstallHeader => bearer(r.headers()).is_some_and(|t| s.access.install_ok(t, now)),
         Need::Never => false,
     };
     let mut res = if allowed { next.run(r).await } else { refuse() };
@@ -94,23 +107,51 @@ async fn guard(State(s): State<S>, mut r: Request, next: Next) -> Response {
     h.entry(header::CONTENT_SECURITY_POLICY).or_insert(HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"));
     res
 }
+fn remembered(s: &S, h: &HeaderMap) -> bool { cookie(h, DEVICE_COOKIE).is_some_and(|c| s.access.device(c).is_some()) }
 fn bearer(h: &HeaderMap) -> Option<&str> { h.get(header::AUTHORIZATION)?.to_str().ok()?.strip_prefix("Pair ") }
 
 /// The whole phone page is one document, so nothing has to be served to phones that have not proven anything.
-fn page(s: &S) -> Response {
+/// `home` tells the page how it was opened through an install link, `icon` where its Home Screen icon is.
+fn page(s: &S, home: &str, icon: &str) -> Response {
     let mut b = [0u8; 16];
     let _ = aws_lc_rs::rand::fill(&mut b);
     let nonce: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    let html = s.page.replace("{{NONCE}}", &nonce).replace("{{APP}}", APP_NAME);
-    let csp = format!("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; img-src data:; media-src blob: mediastream:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    let html = s.page.html.replace("{{NONCE}}", &nonce).replace("{{HOME}}", home).replace("{{ICON}}", icon).replace("{{APP}}", APP_NAME);
+    let csp = format!("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; img-src 'self' data:; media-src blob: mediastream:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     ([(header::CONTENT_TYPE, "text/html; charset=utf-8".to_string()), (header::CONTENT_SECURITY_POLICY, csp), (header::HeaderName::from_static("permissions-policy"), "camera=(self), microphone=()".into())], html).into_response()
 }
-async fn pair_page(State(s): State<S>) -> Response { page(&s) }
+async fn pair_page(State(s): State<S>) -> Response { page(&s, "", "data:,") }
 async fn home(State(s): State<S>, h: HeaderMap) -> Response {
     // Every visit pushes the cookie's expiry out again.
     let c = cookie(&h, DEVICE_COOKIE).unwrap_or_default();
-    ([set_cookie(DEVICE_COOKIE, c, YEAR_ISH)], page(&s)).into_response()
+    ([set_cookie(DEVICE_COOKIE, c, YEAR_ISH)], page(&s, "", "data:,")).into_response()
 }
+
+/// Sends a remembered phone to a link that its Home Screen app can start from.
+async fn install(State(s): State<S>, Extension(d): Extension<Device>) -> Response {
+    let t = s.access.issue_install(&d.id, unix_now());
+    (StatusCode::SEE_OTHER, [(header::LOCATION, format!("/home/{t}"))]).into_response()
+}
+/// The Home Screen icon keeps this address for good. Its first visit has no cookie yet and claims one; later visits have it.
+async fn installed(State(s): State<S>, Path(t): Path<String>, h: HeaderMap) -> Response {
+    // The token ends up in the page, and a remembered phone could be sent here with anything in its place.
+    if !t.bytes().all(|b| b.is_ascii_hexdigit()) { return refuse() }
+    let icon = format!("/home/{t}/icon.png");
+    match cookie(&h, DEVICE_COOKIE).filter(|_| remembered(&s, &h)) {
+        Some(c) => ([set_cookie(DEVICE_COOKIE, c, YEAR_ISH)], page(&s, "known", &icon)).into_response(),
+        None => page(&s, "claim", &icon),
+    }
+}
+async fn install_claim(State(s): State<S>, h: HeaderMap) -> Response {
+    match bearer(&h).map(|t| s.access.redeem_install(t, unix_now())) {
+        Some(Ok(Some(c))) => ([set_cookie(DEVICE_COOKIE, &c, YEAR_ISH)], StatusCode::NO_CONTENT).into_response(),
+        Some(Err(_)) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        _ => refuse(),
+    }
+}
+async fn icon(State(s): State<S>) -> Response { ([(header::CONTENT_TYPE, "image/png")], s.page.icon).into_response() }
+/// Only shows a message when the PC cannot be reached. It stores nothing from the page.
+async fn worker(State(s): State<S>) -> Response { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], s.page.worker.replace("{{APP}}", APP_NAME)).into_response() }
 
 #[derive(serde::Deserialize)]
 struct PairBody { protocol: u32, #[serde(default)] name: String }
@@ -190,11 +231,13 @@ async fn socket(s: S, d: Device, mut w: WebSocket, mut revoked: tokio::sync::bro
 }
 
 impl Server {
-    pub fn new(access: Arc<Access>, certs: Arc<Certificates>, ca: Vec<u8>, page: &'static str, events: UnboundedSender<Event>) -> Result<Self> {
+    pub fn new(access: Arc<Access>, certs: Arc<Certificates>, ca: Vec<u8>, page: Page, events: UnboundedSender<Event>) -> Result<Self> {
         let shared = Arc::new(Shared { access, events, hosts: Default::default(), page, want: Default::default(), next: 1.into() });
         let app = Router::new()
             .route("/", get(home)).route("/pair/{token}", get(pair_page))
             .route("/api/v1/pair", get(pair_wait).post(pair_start)).route("/api/v1/session", get(session))
+            .route("/install", get(install)).route("/home/{token}", get(installed)).route("/home/{token}/icon.png", get(icon))
+            .route("/worker.js", get(worker)).route("/api/v1/install", post(install_claim))
             .layer(DefaultBodyLimit::max(16 << 10))
             .fallback(|| async { refuse() })
             .layer(middleware::from_fn_with_state(shared.clone(), guard)).with_state(shared.clone());
@@ -258,9 +301,11 @@ mod tests {
     use super::*;
     #[test]
     fn unlisted_paths_need_something_nobody_has() {
-        for (m, p) in [(Method::GET, "/favicon.ico"), (Method::GET, "/api/v1/pair/"), (Method::GET, "/api/v2/session"), (Method::POST, "/"), (Method::PUT, "/api/v1/pair"), (Method::GET, "/pairs/x"), (Method::OPTIONS, "/")] {
+        for (m, p) in [(Method::GET, "/favicon.ico"), (Method::GET, "/api/v1/pair/"), (Method::GET, "/api/v2/session"), (Method::POST, "/"), (Method::PUT, "/api/v1/pair"), (Method::GET, "/pairs/x"), (Method::OPTIONS, "/"), (Method::GET, "/apple-touch-icon.png"), (Method::GET, "/manifest.json"), (Method::GET, "/api/v1/install"), (Method::POST, "/install")] {
             assert_eq!(need(&m, p), Need::Never, "{m} {p}");
         }
         assert_eq!(need(&Method::GET, "/pair/abc"), Need::QrToken("abc"));
+        assert_eq!(need(&Method::GET, "/home/abc"), Need::DeviceOrInstall("abc"));
+        assert_eq!(need(&Method::GET, "/home/abc/icon.png"), Need::Install("abc"));
     }
 }

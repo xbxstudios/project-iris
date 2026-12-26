@@ -3,6 +3,7 @@ mod decode;
 mod engine;
 mod look;
 mod rtc;
+pub mod webcam;
 
 pub use engine::{Engine, Place, Thumb};
 pub use look::{Look, View};

@@ -1,18 +1,33 @@
-import { useEffect, useState } from 'react'
-import { api, type Look, type Mode, type State, type Thumb } from './api'
-import { Group, Picture, Radios, Slider, Switch } from './controls'
+import { useEffect, useRef, useState } from 'react'
+import { api, type Camera, type Look, type Mode, type State, type Thumb } from './api'
+import { Group, Icon, Picture, Radios, Slider, Switch } from './controls'
 import { Framing } from './framing'
 import { FLAT, matches, PLAIN, TONES, type Preset } from './look'
 
 export type PanelProps = { s: State; look: Look; setLook(p: Partial<Look>): void; presets: Preset[]; setPresets(p: Preset[]): void; thumb: Thumb | null; say(t: string): void }
 const times = (v: number) => v.toFixed(1) + '×', signed = (v: number) => (v > 0 ? '+' : '') + v
 
+/** Magnification of the lens itself. 1 when the phone can't tell. */
+export const lensFactor = (c: Camera | null) => c?.lenses.find(l => l.id === c.lens)?.factor ?? 1
+
+/** Back or front first, then the lenses on that side with the magnification printed on them. */
+function Lenses({ c, wanted }: { c: Camera; wanted: string | null }) {
+  const now = wanted ?? c.lens, front = !!c.lenses.find(l => l.id === now)?.front, back = useRef<string | null>(null)
+  if (now && !front) back.current = now
+  const side = (f: boolean) => c.lenses.filter(l => l.front === f), use = (lens: string) => api.send({ do: 'camera', lens }), list = side(front)
+  const flip = (f: boolean) => { const to = f ? side(true)[0] : side(false).find(l => l.id === back.current) ?? side(false)[0]; if (to) use(to.id) }
+  return <Group title="Lens">
+    {!!side(true).length && !!side(false).length && <Radios kind="seg" label="Side" options={[{ value: false, label: 'Back' }, { value: true, label: 'Front' }]} value={front} onChange={flip} />}
+    {list.length > 1 && <Radios kind="lenses" label={front ? 'Front lenses' : 'Back lenses'} value={now ?? ''} onChange={use} options={list.map(l => ({ value: l.id, label: <><b>{l.kind === 'auto' ? 'Auto' : l.factor ? l.factor + '×' : l.label}</b><small>{l.kind === 'auto' ? 'All lenses' : l.factor ? l.label : 'Fixed lens'}</small></> }))} />}
+  </Group>
+}
+
 export function CameraPanel({ s, look, setLook, thumb }: PanelProps) {
-  const c = s.camera, z = c?.zoomRange, shape = thumb ? thumb.width / thumb.height : 16 / 9
+  const c = s.camera, z = c?.zoomRange, shape = thumb ? thumb.width / thumb.height : 16 / 9, f = lensFactor(c)
   return <>
     <h2>Camera</h2>
-    {!!c?.lenses.length && <Group title="Lens"><Radios kind="wrap" label="Lens" options={c.lenses.map(l => ({ value: l.id, label: l.label }))} value={s.want.lens ?? c.lens ?? ''} onChange={lens => api.send({ do: 'camera', lens })} /></Group>}
-    {z && <Slider label="Lens zoom" min={z.min} max={z.max} step={.1} reset={Math.max(1, z.min)} value={s.want.zoom ?? c.zoom ?? 1} format={times} onChange={zoom => api.send({ do: 'camera', zoom })} />}
+    {!!c && c.lenses.length > 1 && <Lenses c={c} wanted={s.want.lens} />}
+    {z && <Slider label="Lens zoom" min={z.min * f} max={z.max * f} step={.1} reset={Math.max(1, z.min) * f} value={(s.want.zoom ?? c.zoom ?? 1) * f} format={times} onChange={v => api.send({ do: 'camera', zoom: v / f })} />}
     <Group title="Framing" value={times(look.zoom)}><Framing {...{ look, thumb, shape }} onChange={setLook} /></Group>
     {c?.whiteBalanceLock && <Group title="White balance"><Radios kind="seg" label="White balance" options={[{ value: false, label: 'Auto' }, { value: true, label: 'Locked' }]} value={s.want.whiteBalanceLocked} onChange={whiteBalanceLocked => api.send({ do: 'camera', whiteBalanceLocked })} /></Group>}
     <Switch label="Torch" on={!!c?.torchAvailable && s.want.torch} off={!c?.torchAvailable && "This lens can't use the torch"} onChange={torch => api.send({ do: 'camera', torch })} />
@@ -66,6 +81,26 @@ export function PresetsPanel({ look, setLook, presets, setPresets, thumb, say }:
   </>
 }
 export const tone = ({ brightness, contrast, saturation, temperature }: Preset) => ({ brightness, contrast, saturation, temperature })
+
+const STATE = { missing: ['', 'Not installed'], outdated: ['warn', 'Needs an update'], working: ['', 'Working…'], ready: ['ok', 'Ready'] } as const
+export function WebcamPanel({ s }: PanelProps) {
+  const w = s.webcam, live = s.phase === 'live' || s.phase === 'weak', [ask, setAsk] = useState(false)
+  const [dot, text] = w.status === 'ready' && w.inUse ? ['ok', live ? 'In use, showing your phone' : 'In use, showing the placeholder'] : STATE[w.status], set = w.status !== 'ready'
+  return <>
+    <h2>Webcam</h2>
+    <div className="cam"><Icon name="Webcam" big /><div><b>{s.app}</b><span className="status"><i className={'dot ' + dot} />{text}</span></div></div>
+    {w.problem && <p className="note bad" role="alert">{w.problem}</p>}
+    {set ? <>
+      <p className="note">{w.status === 'outdated' ? 'This version brings a newer webcam. Windows asks for permission once. Close apps that use the camera first.' : `Lets Discord, OBS, Zoom and other apps use your phone as a camera. Windows asks for permission once.`}</p>
+      <button className="soft main" disabled={w.status === 'working'} onClick={() => api.send({ do: 'webcamSetUp' })}>{w.status === 'outdated' ? 'Update webcam' : 'Set up webcam'}</button>
+    </> : <>
+      <Group title="Use it"><p className="note">Choose the camera named <b>{s.app}</b> in the other app. Windows adds “Windows Virtual Camera” to the name, in your language.</p></Group>
+      <Group title="Good to know"><p className="note">It shows the same picture as the preview, in 1080p. Without a phone it shows a camera outline.</p><p className="note">Usually only one app can use it at a time.</p></Group>
+      {ask ? <div className="btns"><button className="soft danger" autoFocus onClick={() => { setAsk(false); api.send({ do: 'webcamRemove' }) }}>Remove webcam</button><button className="soft" onClick={() => setAsk(false)}>Keep</button></div>
+        : <button className="soft" onClick={() => setAsk(true)}>Remove webcam…</button>}
+    </>}
+  </>
+}
 
 const when = (t: number) => { const d = Math.floor((Date.now() / 1000 - t) / 86400); return d < 1 ? 'Used today' : d === 1 ? 'Used yesterday' : `Used ${d} days ago` }
 export function PhonesPanel({ s }: PanelProps) {

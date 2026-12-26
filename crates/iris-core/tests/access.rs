@@ -16,7 +16,7 @@ async fn setup(name: &str) -> T {
     certs.set_local(ca.issue(&["127.0.0.1".parse().unwrap()]).unwrap());
     let access = Arc::new(Access::open(None).unwrap());
     let (tx, ev) = tokio::sync::mpsc::unbounded_channel();
-    let srv = Server::new(access.clone(), certs, ca.der.clone(), "<p>{{APP}} {{NONCE}}</p>", tx).unwrap();
+    let srv = Server::new(access.clone(), certs, ca.der.clone(), Page { html: "<p>{{APP}} {{NONCE}} home={{HOME}} icon={{ICON}}</p>", worker: "// {{APP}}", icon: b"png" }, tx).unwrap();
     let at = srv.listen(&["127.0.0.1:0".parse().unwrap()], &[]).unwrap()[0];
     // Only this install's authority is trusted, so a passing test also proves the certificate chain and its limits.
     let mut roots = rustls::RootCertStore::empty();
@@ -84,7 +84,7 @@ const HELLO: &str = r#"{"t":"hello","protocol":1,"client":{"kind":"test","versio
 async fn strangers_get_nothing_anywhere() {
     let t = setup("stranger").await;
     let fake = format!("__Host-iris=0123456789abcdef.{}", "0".repeat(64));
-    for (m, p) in [("GET", "/"), ("GET", "/pair/"), ("GET", "/pair/00000000000000000000000000000000"), ("POST", "/api/v1/pair"), ("GET", "/api/v1/pair"), ("GET", "/api/v1/session"), ("GET", "/anything"), ("DELETE", "/"), ("GET", "//"), ("GET", "/pair/../"), ("GET", "/ca/x")] {
+    for (m, p) in [("GET", "/"), ("GET", "/pair/"), ("GET", "/pair/00000000000000000000000000000000"), ("POST", "/api/v1/pair"), ("GET", "/api/v1/pair"), ("GET", "/api/v1/session"), ("GET", "/anything"), ("DELETE", "/"), ("GET", "//"), ("GET", "/pair/../"), ("GET", "/ca/x"), ("GET", "/install"), ("GET", "/worker.js"), ("GET", "/home/"), ("GET", "/home/0000"), ("GET", "/home/0000/icon.png"), ("POST", "/api/v1/install")] {
         for h in [vec![], vec![("Cookie", fake.as_str())], vec![("Authorization", "Pair ")]] {
             let (c, r) = t.http(m, p, &h, "").await;
             assert_eq!(c, 403, "{m} {p}");
@@ -131,6 +131,39 @@ async fn qr_link_opens_the_page_but_works_once() {
     assert_eq!(t.http("POST", "/api/v1/pair", &h, r#"{"protocol":1}"#).await.0, 403);
     assert_eq!(t.http("GET", &p, &[], "").await.0, 403);
     assert!(matches!(t.ev.recv().await, Some(Event::PairRequested(_))));
+}
+
+#[tokio::test]
+async fn home_screen_app_joins_the_same_phone_and_leaves_with_it() {
+    let mut t = setup("home").await;
+    let safari = t.pair().await;
+    let (c, r) = t.http("GET", "/install", &[("Cookie", &safari)], "").await;
+    assert_eq!(c, 303);
+    let link: String = r.lines().find_map(|l| l.strip_prefix("location: ")).unwrap().trim().into();
+    assert!(t.http("GET", &link, &[("Cookie", &safari)], "").await.1.contains("home=known"));
+    // The new app has no cookie yet. Looking at the link or its icon must not use it up.
+    for _ in 0..2 {
+        let (c, r) = t.http("GET", &link, &[], "").await;
+        assert!(c == 200 && r.contains("home=claim") && !r.to_ascii_lowercase().contains("set-cookie"));
+        assert_eq!(t.http("GET", &format!("{link}/icon.png"), &[], "").await.0, 200);
+    }
+    for p in ["/", "/worker.js", "/install", "/api/v1/session"] { assert_eq!(t.http("GET", p, &[], "").await.0, 403, "{p}"); }
+    let auth = format!("Pair {}", link.trim_start_matches("/home/"));
+    assert_eq!(t.http("POST", "/api/v1/install", &[("Authorization", &auth), ("Origin", "https://evil.example")], "").await.0, 403);
+    let (c, r) = t.http("POST", "/api/v1/install", &[("Authorization", &auth)], "").await;
+    assert_eq!(c, 204);
+    let app = get_cookie(&r, "__Host-iris");
+    assert_ne!(app, safari);
+    assert_eq!(t.http("POST", "/api/v1/install", &[("Authorization", &auth)], "").await.0, 403, "single use");
+    assert_eq!(t.http("GET", &link, &[], "").await.0, 403);
+    assert_eq!(t.http("GET", &link, &[("Cookie", &app)], "").await.0, 200, "the icon keeps opening this address");
+    assert_eq!(t.http("GET", "/home/%3Cb%3E", &[("Cookie", &app)], "").await.0, 403);
+    assert_eq!(t.http("GET", "/worker.js", &[("Cookie", &app)], "").await.0, 200);
+    for k in [&app, &safari] { t.ws(&[("cookie", k)]).await.unwrap(); }
+    let d = t.access.devices();
+    assert_eq!(d.len(), 1);
+    t.access.revoke(&d[0].id).unwrap();
+    for k in [&app, &safari] { assert_eq!(t.http("GET", &link, &[("Cookie", k)], "").await.0, 403); assert_eq!(t.ws(&[("cookie", k)]).await.err(), Some(403)); }
 }
 
 #[tokio::test]

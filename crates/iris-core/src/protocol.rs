@@ -75,11 +75,37 @@ pub struct CameraReport {
     pub width: u32,
     pub height: u32,
     pub fps: f64,
+    /// The change was made on the phone, so the PC takes over lens, zoom and torch from this report.
+    pub chosen_here: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Lens { pub id: String, pub label: String, #[serde(default)] pub front: bool }
+pub struct Lens {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub front: bool,
+    #[serde(default)]
+    pub kind: LensKind,
+    /// Magnification compared to the main camera, for example 0.5 for an ultra wide lens. `None` when the phone can't tell.
+    #[serde(default)]
+    pub factor: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LensKind {
+    /// Several lenses acting as one. The phone switches between them while zooming.
+    Auto,
+    UltraWide,
+    Wide,
+    Telephoto,
+    Front,
+    #[default]
+    #[serde(other)]
+    Other,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Range { pub min: f64, pub max: f64, #[serde(default)] pub step: f64 }
@@ -133,9 +159,10 @@ mod tests {
     fn wire_format_is_stable() {
         let hello: ClientMsg = serde_json::from_str(r#"{"t":"hello","protocol":1,"client":{"kind":"web","version":"1","later":true}}"#).unwrap();
         assert!(matches!(hello, ClientMsg::Hello { protocol: 1, .. }));
-        let cam: ClientMsg = serde_json::from_str(r#"{"t":"camera","status":"live","zoomRange":{"min":0.5,"max":10},"whiteBalanceLock":true}"#).unwrap();
+        let cam: ClientMsg = serde_json::from_str(r#"{"t":"camera","status":"live","zoomRange":{"min":0.5,"max":10},"whiteBalanceLock":true,"lenses":[{"id":"a","label":"Ultra wide","kind":"ultraWide","factor":0.5},{"id":"b","label":"Old"},{"id":"c","label":"New","kind":"periscope"}]}"#).unwrap();
         let ClientMsg::Camera(c) = cam else { panic!() };
         assert_eq!((c.status, c.zoom_range.unwrap().max, c.white_balance_lock), (CameraStatus::Live, 10.0, true));
+        assert_eq!(c.lenses.iter().map(|l| (l.kind, l.factor)).collect::<Vec<_>>(), [(LensKind::UltraWide, Some(0.5)), (LensKind::Other, None), (LensKind::Other, None)]);
         let v = serde_json::to_value(ServerMsg::Want(CameraRequest::default())).unwrap();
         assert_eq!((v["t"].as_str(), v["startKbps"].as_u64(), v["mode"].as_str()), (Some("want"), Some(6000), Some("call")));
         assert_eq!(serde_json::to_value(ServerMsg::Bye { reason: ByeReason::Revoked }).unwrap()["reason"], "revoked");
