@@ -49,7 +49,7 @@ struct Source { tex: ID3D11Texture2D, coded: (u32, u32), size: (u32, u32), views
 struct Canvas { target: ID3D11RenderTargetView, view: ID3D11ShaderResourceView, tex: ID3D11Texture2D, size: (u32, u32) }
 
 struct Layer {
-    dc: IDCompositionDevice, _target: IDCompositionTarget, root: IDCompositionVisual, clipped: IDCompositionVisual, video: IDCompositionVisual,
+    dc: IDCompositionDevice, _target: IDCompositionTarget, root: IDCompositionVisual, black: IDCompositionVisual, clipped: IDCompositionVisual, video: IDCompositionVisual,
     clip: IDCompositionRectangleClip, scale: IDCompositionScaleTransform, surface: Option<(IDCompositionSurface, u32, u32)>, attached: bool,
     from: Rect, to: Rect, start: Option<Instant>, radius: f32,
 }
@@ -165,7 +165,7 @@ impl Inner {
             s.EndDraw()?;
             drawn?;
             if self.visible != l.attached {
-                if self.visible { l.root.AddVisual(&l.clipped, true, None)?; } else { l.root.RemoveVisual(&l.clipped)?; }
+                if self.visible { l.root.AddVisual(&l.clipped, true, &l.black)?; } else { l.root.RemoveVisual(&l.clipped)?; }
                 self.layer.as_mut().unwrap().attached = self.visible;
             }
             self.layer.as_ref().unwrap().dc.Commit()?;
@@ -201,7 +201,7 @@ impl Layer {
             root.AddVisual(&black, false, None)?;
             target.SetRoot(&root)?;
             dc.Commit()?;
-            Ok(Self { dc, _target: target, root, clipped, video, clip, scale, surface: None, attached: false, from: [0.0; 4], to: [0.0; 4], start: None, radius: 0.0 })
+            Ok(Self { dc, _target: target, root, black, clipped, video, clip, scale, surface: None, attached: false, from: [0.0; 4], to: [0.0; 4], start: None, radius: 0.0 })
         }
     }
     fn now(&self) -> Rect { self.start.map_or(self.to, |s| mix(self.from, self.to, eased(s.elapsed().as_secs_f32()))) }
