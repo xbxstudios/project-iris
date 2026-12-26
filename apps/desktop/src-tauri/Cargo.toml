@@ -16,6 +16,7 @@ iris-core.workspace = true
 iris-media.workspace = true
 tauri = { version = "2.13", features = [] }
 tauri-plugin-single-instance = "2.5"
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

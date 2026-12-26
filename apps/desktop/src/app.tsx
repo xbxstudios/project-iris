@@ -4,6 +4,7 @@ import { api, type Look, type Phase, type State, type Thumb } from './api'
 import { Icon, Radios, vars, type IconName } from './controls'
 import { BUILT_IN, PLAIN, type Preset } from './look'
 import { message } from './messages'
+import { Settings } from './settings'
 import { CameraPanel, ImagePanel, lensFactor, PhonesPanel, PresetsPanel, QualityPanel, rate, tone, WebcamPanel, type PanelProps } from './panels'
 
 const PANELS = { Camera: CameraPanel, Quality: QualityPanel, Image: ImagePanel, Presets: PresetsPanel, Webcam: WebcamPanel, Phones: PhonesPanel }
@@ -89,6 +90,7 @@ export function App() {
 type MainProps = { s: State; prefs: Prefs; setPrefs(f: (p: Prefs | null) => Prefs | null): void; toast: { t: string; on: boolean }; setToast(f: { t: string; on: boolean } | ((o: { t: string; on: boolean }) => { t: string; on: boolean })): void }
 function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
   const { tab, look, own } = prefs, live = s.phase === 'live' || s.phase === 'weak', held = s.phase === 'reconnecting' || s.phase === 'background' || s.phase === 'stopped'
+  const [settings, setSettings] = useState(false)
   const usable = (t: Tab) => live || (t === 'Phones' || t === 'Webcam') && s.phase !== 'firstRun'
   const open = prefs.open && usable(tab)
   const change = useCallback((p: Partial<Prefs>) => setPrefs(o => o && { ...o, ...p }), [setPrefs])
@@ -108,6 +110,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
   const pick = (t: Tab) => change(open && tab === t ? { open: false } : { open: true, tab: t })
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
+      if (settings) return
       if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key) && live) { const x = presets[+e.key - 1]; if (x) { e.preventDefault(); setLook(tone(x)); say(x.name) } }
       else if (e.key === 'Escape' && open) { change({ open: false }); rail.current?.querySelector<HTMLElement>(`[data-t=${tab}]`)?.focus() }
     }
@@ -137,6 +140,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
     <nav className="rail" ref={rail} aria-label="Controls"><span className="rail-thumb" aria-hidden="true" style={vars({ '--i': TABS.indexOf(tab) })} />
       {TABS.map(x => <div key={x} className="tab"><button data-t={x} aria-controls="panel" aria-expanded={open && tab === x} disabled={!usable(x)} onClick={() => pick(x)}><Icon name={x as IconName} /><span>{x}</span></button>
         {x === 'Presets' && usable(x) && !(open && tab === x) && <div className="tip" role="tooltip"><h3>Preset shortcuts</h3>{presets.slice(0, 9).map((q, i) => <div key={q.name}><span>{q.name}</span><kbd>Alt {i + 1}</kbd></div>)}</div>}</div>)}
+      <div className="tab last"><button data-t="Settings" aria-haspopup="dialog" onClick={() => setSettings(true)}><Icon name="Settings" /><span>Settings</span></button></div>
     </nav>
     <aside className="panel" id="panel" aria-label={tab} inert={!open} style={vars({ '--oy': TABS.indexOf(tab) * 56 + 26 + 'px' })}><div className="panel-body" ref={body}><Panel {...props} /></div></aside>
 
@@ -146,8 +150,9 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
         {quick.length > 1 && <div className="seat"><div data-ride=".5 1"><Radios kind="zooms glass" label="Quick zoom" value={+(zoom * f).toFixed(2)} onChange={v => api.send({ do: 'camera', zoom: v / f })} options={quick.map(q => ({ value: q, label: q === .5 ? '.5' : q + '×' }))} /></div></div>}
         <div className="top" data-ride="0 0"><div className={'pill glass' + (toast.on || s.phase === 'weak' ? ' on' : '')} role="status">{notice}</div></div>
       </div>
-      <Messages id={s.phase + (s.steps ? '-steps' : '')}>{message(s, say)}</Messages>
+      <Messages id={s.phase + (s.steps ? '-steps' : s.firewallBlocks ? '-blocked' : '')}>{message(s, say)}</Messages>
     </section>
+    <Settings s={s} open={settings} onClose={() => setSettings(false)} go={t => { setSettings(false); if (usable(t)) change({ open: true, tab: t }) }} />
     <footer className="dock" style={{ left, right: RIGHT, height: BOTTOM }}><span className="stats">{live && t?.width ? [`${t.width} × ${t.height}`, `${t.fps.toFixed(0)} fps`, rate(t.kbps), t.rttMs != null && `${Math.round(t.rttMs)} ms round trip`, t.path === 'tailscale' && 'Tailscale', s.webcam.inUse && 'Webcam in use'].filter(Boolean).join('  ·  ') : ''}</span></footer>
   </div>
 }
