@@ -6,21 +6,60 @@
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <title>{{APP}}</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="{{APP}}">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="{{ICON}}">
 <style nonce="{{NONCE}}">/*{{CSS}}*/</style>
 </head>
-<body data-view="start">
+<body data-view="start" data-home="{{HOME}}">
+<svg hidden>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M8.2 6.5 9.4 4.4A1.8 1.8 0 0 1 11 3.5h2a1.8 1.8 0 0 1 1.6.9l1.2 2.1h2.7A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5V9a2.5 2.5 0 0 1 2.5-2.5z"/><circle cx="12" cy="13" r="3.7"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14.5v-11M8 7l4-3.8L16 7M8.5 10.5h-2A1.5 1.5 0 0 0 5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7a1.5 1.5 0 0 0-1.5-1.5h-2"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M4 10.5a8.2 8.2 0 0 1 14.6-3.3L20 9M20 4.5V9h-4.5M20 13.5a8.2 8.2 0 0 1-14.6 3.3L4 15M4 19.5V15h4.5"/></symbol>
+  <symbol id="i-torch" viewBox="0 0 24 24"><path d="M13 3 5.5 13.5H11L10 21l8-11h-5.5z"/></symbol>
+  <symbol id="i-lens" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3.5v4.5M12 16v4.5M3.5 12H8M16 12h4.5"/></symbol>
+</svg>
+
 <video id="video" autoplay muted playsinline aria-label="Camera preview"></video>
-<header><b>{{APP}}</b><span class="status" role="status"><i id="dot"></i><span id="status">Not connected</span></span></header>
+
+<header>
+  <span class="pill" role="status"><i id="dot"></i><span id="status">Not connected</span></span>
+  <button id="torch" class="round" aria-label="Torch" aria-pressed="false" hidden><svg><use href="#i-torch"/></svg></button>
+</header>
+
 <main id="card">
-  <div class="digits" id="digits" hidden aria-label="Pairing number"></div>
-  <h1 id="title">Use this iPhone as a camera</h1>
-  <p id="text">Safari will ask for the camera. Video goes straight to your PC and nowhere else.</p>
+  <div class="words">
+    <div class="mark" id="mark"><svg><use href="#i-camera"/></svg></div>
+    <div class="digits" id="digits" hidden role="group" aria-label="Pairing number"></div>
+    <h1 id="title">Use this iPhone as a camera</h1>
+    <p id="text">Your iPhone will ask for the camera. Video goes straight to your PC and nowhere else.</p>
+    <ol id="steps" hidden>
+      <li>Tap <svg role="img" aria-label="Share"><use href="#i-share"/></svg> Share. In newer versions it is behind <b>•••</b></li>
+      <li>Choose <b>Add to Home Screen</b></li>
+      <li>Open <b>{{APP}}</b> there within 30 minutes</li>
+    </ol>
+  </div>
   <button id="go" class="main">Start camera</button>
+  <button id="more" class="quiet" hidden></button>
 </main>
+
 <footer id="bar">
-  <p id="hint">Keep Safari open and the phone unlocked. iOS stops the camera when you leave.</p>
-  <div class="row"><div class="lenses" id="lenses" role="radiogroup" aria-label="Lens"></div><button id="stop" class="stop">Stop</button></div>
+  <p id="hint" class="pill">Keep this open and the phone unlocked</p>
+  <div class="zooms" id="zooms" role="radiogroup" aria-label="Zoom" hidden></div>
+  <div class="row">
+    <button id="lens" class="tool"><span class="round"><svg><use href="#i-lens"/></svg></span><small>Lens</small></button>
+    <button id="stop" class="tool stop"><span></span><small>Stop</small></button>
+    <button id="flip" class="tool"><span class="round"><svg><use href="#i-flip"/></svg></span><small>Flip</small></button>
+  </div>
 </footer>
+
+<div id="shade"></div>
+<section id="sheet" role="dialog" aria-modal="true" aria-label="Lens" inert>
+  <div id="lenses"></div>
+  <button id="close" class="quiet">Done</button>
+</section>
 <script nonce="{{NONCE}}">/*{{JS}}*/</script>
 </body>
 </html>

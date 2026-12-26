@@ -1,0 +1,3 @@
+# Rust's own linker needs far less memory and time than the Microsoft one.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"

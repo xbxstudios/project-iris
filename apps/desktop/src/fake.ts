@@ -1,15 +1,15 @@
 // Development only: lets the interface run in a normal browser, in any state. Try ?s=approval.
-import type { Api, State, Phase, Look } from './api'
+import type { Api, Lens, State, Phase, Look } from './api'
 const q = new URLSearchParams(location.search)
 const qr = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h2v1H6zM5 7h2v1H5z"/></svg>'
-const lens = (id: string, front = false) => ({ id, label: id, front })
+const lens = (id: string, kind: Lens['kind'], factor: number | null): Lens => ({ id, label: id, front: kind === 'front', kind, factor })
 const base: State = {
   app: 'Iris', phase: 'live', problem: null, code: null, steps: null, approval: null, connected: 'a',
   devices: [{ id: 'a', name: 'iPhone', added: 1766700000, lastSeen: 1766700000 }],
-  camera: { status: 'live', lenses: [lens('Auto'), lens('Ultra wide'), lens('Wide'), lens('Telephoto'), lens('Front', true)], lens: 'Auto', zoomRange: { min: .5, max: 10, step: .1 }, zoom: 1, torchAvailable: true, torch: false, whiteBalanceLock: true, whiteBalanceLocked: false, width: 1920, height: 1080, fps: 30 },
+  camera: { status: 'live', lenses: [lens('Auto', 'auto', 1), lens('Ultra wide', 'ultraWide', .5), lens('Main', 'wide', 1), lens('Telephoto', 'telephoto', 3), lens('Front', 'front', 1)], lens: 'Auto', zoomRange: { min: .5, max: 10, step: .1 }, zoom: 1, torchAvailable: true, torch: false, whiteBalanceLock: true, whiteBalanceLocked: false, width: 1920, height: 1080, fps: 30 },
   want: { mode: 'call', width: 1920, height: 1080, fps: 30, lens: 'Auto', zoom: 1, torch: false, whiteBalanceLocked: false },
   stats: { width: 1920, height: 1080, fps: 30, kbps: 4200, receiveMs: 3, rttMs: 9, lossPercent: 0, path: 'local' },
-  picture: [1920, 1080], useTailscale: true, useLocal: true, prefer: 'local', tailscale: { state: 'ready', name: 'my-pc.example.ts.net' }, lan: '192.168.1.20', canCloseCode: false,
+  picture: [1920, 1080], useTailscale: true, useLocal: true, prefer: 'local', tailscale: { state: 'ready', name: 'my-pc.example.ts.net' }, lan: '192.168.1.20', canCloseCode: false, webcam: { status: q.get('webcam') as State['webcam']['status'] ?? 'ready', inUse: q.has('used'), problem: null },
 }
 const code: State['code'] = { url: 'https://192.168.1.20:8443/pair/0123456789abcdef0123456789abcdef', qr, via: 'local', expires: 0 }
 const off = { camera: null, stats: null, connected: null, picture: null }
@@ -30,7 +30,10 @@ export const fake: Api = {
   subscribe(f) { tell = f; f(s) },
   send(c) {
     calls.push(c)
-    if (c.do === 'camera') set({ want: { ...s.want, ...c }, camera: s.camera && { ...s.camera, ...c } })
+    if (c.do === 'webcamSetUp') { set({ webcam: { ...s.webcam, status: 'working' } }); setTimeout(() => set({ webcam: { ...s.webcam, status: 'ready' } }), 600) }
+    if (c.do === 'webcamRemove') set({ webcam: { ...s.webcam, status: 'missing' } })
+    if (c.do === 'camera' && c.lens && c.lens !== s.want.lens) { const m = c.lens === 'Auto' ? .5 : 1; set({ want: { ...s.want, lens: c.lens, zoom: null }, camera: s.camera && { ...s.camera, lens: c.lens, zoom: 1, zoomRange: { min: m, max: 10, step: .1 }, torchAvailable: c.lens !== 'Front' } }) }
+    else if (c.do === 'camera') set({ want: { ...s.want, ...c }, camera: s.camera && { ...s.camera, ...c } })
     if (c.do === 'mode') set({ want: { ...s.want, mode: c.mode, ...{ call: { width: 1920, height: 1080 }, studio: { width: 3840, height: 2160 }, remote: { width: 1280, height: 720 } }[c.mode], fps: 30 } })
     if (c.do === 'size') set({ want: { ...s.want, width: c.width, height: c.height, fps: c.fps } })
     if (c.do === 'showCode') set({ phase: 'waiting', code: { ...code!, via: c.via ?? 'local' }, canCloseCode: true })
