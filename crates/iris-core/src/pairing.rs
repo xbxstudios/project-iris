@@ -1,0 +1,241 @@
+//! Who may connect. Holds the one-time QR token, the phone waiting for approval and the remembered phones.
+//!
+//! Only hashes of secrets are kept. The secrets are 256-bit random values, so a plain SHA-256 is enough.
+use anyhow::Result;
+use aws_lc_rs::{constant_time::verify_slices_are_equal, digest, rand};
+use serde::{Deserialize, Serialize};
+use std::{path::PathBuf, sync::Mutex};
+use tokio::sync::broadcast;
+
+pub const TOKEN_SECS: u64 = 300;
+pub const APPROVAL_SECS: u64 = 120;
+const NAME_MAX: usize = 40;
+
+type Hash = [u8; 32];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Stored { id: String, name: String, hash: String, added: u64, last_seen: u64 }
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Device { pub id: String, pub name: String, pub added: u64, pub last_seen: u64 }
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Approval { pub id: String, pub name: String, pub digits: String }
+
+/// Given to the phone once its QR token was accepted, so only that phone can collect the approval.
+#[derive(Debug)]
+pub struct Ticket { pub secret: String, pub digits: String, pub approval: Approval }
+
+#[derive(Debug, PartialEq)]
+pub enum Claim { Waiting, Approved { credential: String, device: Device }, Refused }
+
+struct Pending { approval: Approval, ticket: Hash, expires: u64, decision: Option<bool> }
+
+#[derive(Default)]
+struct Inner { token: Option<(Hash, u64)>, setup: Option<(Hash, u64)>, pending: Option<Pending>, devices: Vec<Stored> }
+
+pub struct Access { inner: Mutex<Inner>, file: Option<PathBuf>, revoked: broadcast::Sender<String> }
+
+fn random<const N: usize>() -> [u8; N] {
+    let mut b = [0; N];
+    rand::fill(&mut b).expect("the system random generator failed");
+    b
+}
+fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
+fn hash(s: &str) -> Hash { digest::digest(&digest::SHA256, s.as_bytes()).as_ref().try_into().unwrap() }
+fn same(a: &Hash, s: &str) -> bool { verify_slices_are_equal(a, &hash(s)).is_ok() }
+fn clean_name(s: &str) -> String {
+    let s: String = s.chars().filter(|c| !c.is_control()).take(NAME_MAX).collect();
+    match s.trim() { "" => "iPhone".into(), t => t.into() }
+}
+
+impl Access {
+    /// `file: None` keeps everything in memory, for tests.
+    pub fn open(file: Option<PathBuf>) -> Result<Self> {
+        let devices = match file.as_ref().filter(|f| f.exists()) {
+            Some(f) => serde_json::from_slice(&std::fs::read(f)?)?,
+            None => vec![],
+        };
+        Ok(Self { inner: Mutex::new(Inner { devices, ..Default::default() }), file, revoked: broadcast::channel(16).0 })
+    }
+
+    /// Writes beside the real file first, so a crash cannot leave a half-written list.
+    fn save(&self, i: &Inner) -> Result<()> {
+        let Some(f) = &self.file else { return Ok(()) };
+        let tmp = f.with_extension("tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(&i.devices)?)?;
+        Ok(std::fs::rename(tmp, f)?)
+    }
+
+    /// Makes a new QR token. The previous token and any phone still waiting stop working.
+    pub fn issue_token(&self, now: u64) -> (String, u64) {
+        let t = hex(&random::<16>());
+        let mut i = self.inner.lock().unwrap();
+        i.token = Some((hash(&t), now + TOKEN_SECS));
+        i.pending = None;
+        (t, now + TOKEN_SECS)
+    }
+    pub fn cancel_token(&self) { self.inner.lock().unwrap().token = None; }
+    pub fn token_ok(&self, t: &str, now: u64) -> bool {
+        self.inner.lock().unwrap().token.as_ref().is_some_and(|(h, e)| now < *e && same(h, t))
+    }
+
+    /// Setup tokens travel over plain HTTP and only unlock the public CA certificate, so they are kept apart.
+    pub fn issue_setup_token(&self, now: u64) -> String {
+        let t = hex(&random::<16>());
+        self.inner.lock().unwrap().setup = Some((hash(&t), now + 1800));
+        t
+    }
+    pub fn setup_token_ok(&self, t: &str, now: u64) -> bool {
+        self.inner.lock().unwrap().setup.as_ref().is_some_and(|(h, e)| now < *e && same(h, t))
+    }
+
+    /// Uses up the QR token. The phone then waits for the user to approve it on the PC.
+    pub fn redeem(&self, token: &str, name: &str, now: u64) -> Option<Ticket> {
+        let mut i = self.inner.lock().unwrap();
+        if !i.token.as_ref().is_some_and(|(h, e)| now < *e && same(h, token)) { return None }
+        i.token = None;
+        let (secret, n) = (hex(&random::<32>()), u32::from_le_bytes(random()) % 10_000);
+        let approval = Approval { id: hex(&random::<8>()), name: clean_name(name), digits: format!("{n:04}") };
+        i.pending = Some(Pending { approval: approval.clone(), ticket: hash(&secret), expires: now + APPROVAL_SECS, decision: None });
+        Some(Ticket { secret, digits: approval.digits.clone(), approval })
+    }
+    pub fn ticket_ok(&self, ticket: &str, now: u64) -> bool {
+        self.inner.lock().unwrap().pending.as_ref().is_some_and(|p| now < p.expires && same(&p.ticket, ticket))
+    }
+    pub fn pending(&self, now: u64) -> Option<Approval> {
+        self.inner.lock().unwrap().pending.as_ref().filter(|p| now < p.expires && p.decision.is_none()).map(|p| p.approval.clone())
+    }
+    /// The user's answer on the PC. False when that request is no longer open.
+    pub fn decide(&self, id: &str, allow: bool, now: u64) -> bool {
+        let mut i = self.inner.lock().unwrap();
+        match i.pending.as_mut().filter(|p| p.approval.id == id && now < p.expires && p.decision.is_none()) {
+            Some(p) => { p.decision = Some(allow); true }
+            None => false,
+        }
+    }
+    /// Asked by the waiting phone. Hands out the lasting credential exactly once.
+    pub fn claim(&self, ticket: &str, now: u64) -> Result<Claim> {
+        let mut i = self.inner.lock().unwrap();
+        let Some(p) = i.pending.as_ref().filter(|p| now < p.expires && same(&p.ticket, ticket)) else { return Ok(Claim::Refused) };
+        match p.decision {
+            None => return Ok(Claim::Waiting),
+            Some(false) => { i.pending = None; return Ok(Claim::Refused) }
+            Some(true) => {}
+        }
+        let name = i.pending.take().unwrap().approval.name;
+        let (id, secret) = (hex(&random::<8>()), hex(&random::<32>()));
+        let d = Stored { id: id.clone(), name, hash: hex(&hash(&secret)), added: now, last_seen: now };
+        i.devices.push(d.clone());
+        if let Err(e) = self.save(&i) { i.devices.pop(); return Err(e) }
+        Ok(Claim::Approved { credential: format!("{id}.{secret}"), device: public(&d) })
+    }
+
+    /// Checks a remembered phone's credential.
+    pub fn device(&self, credential: &str) -> Option<Device> {
+        let (id, secret) = credential.split_once('.')?;
+        let i = self.inner.lock().unwrap();
+        let d = i.devices.iter().find(|d| d.id == id)?;
+        verify_slices_are_equal(hex(&hash(secret)).as_bytes(), d.hash.as_bytes()).ok()?;
+        Some(public(d))
+    }
+    pub fn devices(&self) -> Vec<Device> { self.inner.lock().unwrap().devices.iter().map(public).collect() }
+    pub fn seen(&self, id: &str, now: u64) -> Result<()> { self.edit(id, |d| d.last_seen = now) }
+    pub fn rename(&self, id: &str, name: &str) -> Result<()> { let n = clean_name(name); self.edit(id, |d| d.name = n) }
+    fn edit(&self, id: &str, f: impl FnOnce(&mut Stored)) -> Result<()> {
+        let mut i = self.inner.lock().unwrap();
+        if let Some(d) = i.devices.iter_mut().find(|d| d.id == id) { f(d) }
+        self.save(&i)
+    }
+    /// Forgets a phone and tells open connections to close.
+    pub fn revoke(&self, id: &str) -> Result<()> {
+        let mut i = self.inner.lock().unwrap();
+        i.devices.retain(|d| d.id != id);
+        // Close connections even if the disk write fails; the error still reaches the user.
+        let _ = self.revoked.send(id.into());
+        self.save(&i)
+    }
+    pub fn on_revoke(&self) -> broadcast::Receiver<String> { self.revoked.subscribe() }
+}
+
+fn public(d: &Stored) -> Device { Device { id: d.id.clone(), name: d.name.clone(), added: d.added, last_seen: d.last_seen } }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paired(a: &Access) -> String {
+        let (t, _) = a.issue_token(0);
+        let k = a.redeem(&t, "Phone", 1).unwrap();
+        assert!(a.decide(&k.approval.id, true, 2));
+        match a.claim(&k.secret, 3).unwrap() { Claim::Approved { credential, .. } => credential, x => panic!("{x:?}") }
+    }
+
+    #[test]
+    fn token_works_once_and_expires() {
+        let a = Access::open(None).unwrap();
+        let (t, end) = a.issue_token(100);
+        assert!(a.token_ok(&t, 100) && !a.token_ok(&t, end) && !a.token_ok("", 100));
+        assert!(a.redeem(&t, "x", end).is_none(), "expired");
+        assert!(a.redeem(&t, "x", 101).is_some());
+        assert!(a.redeem(&t, "x", 102).is_none() && !a.token_ok(&t, 102), "single use");
+        let (old, _) = a.issue_token(200);
+        let (new, _) = a.issue_token(200);
+        assert!(!a.token_ok(&old, 201) && a.token_ok(&new, 201), "a new code replaces the old one");
+    }
+
+    #[test]
+    fn nothing_is_granted_without_approval() {
+        let a = Access::open(None).unwrap();
+        let (t, _) = a.issue_token(0);
+        let k = a.redeem(&t, "x", 0).unwrap();
+        assert_eq!(a.claim(&k.secret, 1).unwrap(), Claim::Waiting);
+        assert_eq!(a.claim("someone else", 1).unwrap(), Claim::Refused);
+        assert!(!a.decide("wrong id", true, 1));
+        assert!(a.decide(&k.approval.id, false, 1));
+        assert!(!a.decide(&k.approval.id, true, 1), "a rejection cannot be turned around");
+        assert_eq!(a.claim(&k.secret, 2).unwrap(), Claim::Refused);
+        assert!(a.devices().is_empty());
+        let (t, _) = a.issue_token(10);
+        let k = a.redeem(&t, "x", 10).unwrap();
+        assert!(!a.decide(&k.approval.id, true, 10 + APPROVAL_SECS), "too late");
+        assert_eq!(a.claim(&k.secret, 10 + APPROVAL_SECS).unwrap(), Claim::Refused);
+    }
+
+    #[test]
+    fn credential_is_handed_out_once_and_revocable() {
+        let a = Access::open(None).unwrap();
+        let mut gone = a.on_revoke();
+        let c = paired(&a);
+        let id = a.device(&c).unwrap().id;
+        assert!(a.device(&format!("{id}.{}", "0".repeat(64))).is_none() && a.device(&id).is_none() && a.device("").is_none());
+        a.revoke(&id).unwrap();
+        assert!(a.device(&c).is_none());
+        assert_eq!(gone.try_recv().unwrap(), id);
+    }
+
+    #[test]
+    fn remembered_across_restarts_without_storing_the_secret() {
+        let dir = std::env::temp_dir().join(format!("iris-test-{}", hex(&random::<6>())));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("devices.json");
+        let c = paired(&Access::open(Some(f.clone())).unwrap());
+        assert!(!std::fs::read_to_string(&f).unwrap().contains(c.split_once('.').unwrap().1));
+        let a = Access::open(Some(f.clone())).unwrap();
+        let id = a.device(&c).unwrap().id;
+        a.rename(&id, "  Studio\n phone ").unwrap();
+        assert_eq!(Access::open(Some(f)).unwrap().devices()[0].name, "Studio phone");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn setup_token_opens_nothing_else() {
+        let a = Access::open(None).unwrap();
+        let s = a.issue_setup_token(0);
+        assert!(a.setup_token_ok(&s, 1) && !a.token_ok(&s, 1) && a.redeem(&s, "x", 1).is_none());
+        let (t, _) = a.issue_token(0);
+        assert!(!a.setup_token_ok(&t, 1));
+    }
+}

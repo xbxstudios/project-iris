@@ -1,0 +1,188 @@
+//! Drives the real HTTPS server the way a phone, a stranger and a revoked phone would.
+use futures_util::{SinkExt, StreamExt};
+use iris_core::{certs::*, pairing::*, protocol::*, server::*, unix_now};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
+use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpStream, sync::mpsc::UnboundedReceiver};
+use tokio_rustls::{client::TlsStream, TlsConnector};
+use tokio_tungstenite::{tungstenite::{self, client::IntoClientRequest, Message}, WebSocketStream};
+
+struct T { at: SocketAddr, access: Arc<Access>, ev: UnboundedReceiver<Event>, srv: Server, tls: TlsConnector, dir: std::path::PathBuf }
+impl Drop for T { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.dir); } }
+
+async fn setup(name: &str) -> T {
+    let dir = std::env::temp_dir().join(format!("iris-e2e-{name}-{}", std::process::id()));
+    let ca = LocalCa::open(&dir).unwrap();
+    let certs = Arc::new(Certificates::default());
+    certs.set_local(ca.issue(&["127.0.0.1".parse().unwrap()]).unwrap());
+    let access = Arc::new(Access::open(None).unwrap());
+    let (tx, ev) = tokio::sync::mpsc::unbounded_channel();
+    let srv = Server::new(access.clone(), certs, ca.der.clone(), "<p>{{APP}} {{NONCE}}</p>", tx).unwrap();
+    let at = srv.listen(&["127.0.0.1:0".parse().unwrap()], &[]).unwrap()[0];
+    // Only this install's authority is trusted, so a passing test also proves the certificate chain and its limits.
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(ca.der.clone().into()).unwrap();
+    let conf = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).with_safe_default_protocol_versions().unwrap().with_root_certificates(roots).with_no_client_auth();
+    T { at, access, ev, srv, tls: TlsConnector::from(Arc::new(conf)), dir }
+}
+
+impl T {
+    async fn stream(&self) -> TlsStream<TcpStream> {
+        self.tls.connect("127.0.0.1".try_into().unwrap(), TcpStream::connect(self.at).await.unwrap()).await.unwrap()
+    }
+    async fn http(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> (u16, String) {
+        let mut s = self.stream().await;
+        let host = headers.iter().find(|h| h.0 == "Host").map_or(self.at.to_string(), |h| h.1.into());
+        let mut q = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
+        for (k, v) in headers.iter().filter(|h| h.0 != "Host") { q += &format!("{k}: {v}\r\n"); }
+        s.write_all(format!("{q}\r\n{body}").as_bytes()).await.unwrap();
+        let mut r = String::new();
+        let _ = s.read_to_string(&mut r).await;
+        (r.split(' ').nth(1).unwrap().parse().unwrap(), r)
+    }
+    async fn ws(&self, headers: &[(&str, &str)]) -> Result<WebSocketStream<TlsStream<TcpStream>>, u16> {
+        let mut r = format!("wss://{}/api/v1/session", self.at).into_client_request().unwrap();
+        for (k, v) in headers { r.headers_mut().insert(tungstenite::http::HeaderName::try_from(*k).unwrap(), v.parse().unwrap()); }
+        match tokio_tungstenite::client_async(r, self.stream().await).await {
+            Ok((w, _)) => Ok(w),
+            Err(tungstenite::Error::Http(r)) => Err(r.status().as_u16()),
+            Err(e) => panic!("{e}"),
+        }
+    }
+    /// Pairs over HTTP and returns the Cookie header of the remembered phone.
+    async fn pair(&mut self) -> String {
+        let (tok, _) = self.access.issue_token(unix_now());
+        let auth = format!("Pair {tok}");
+        let (c, r) = self.http("POST", "/api/v1/pair", &[("Authorization", &auth), ("Content-Type", "application/json")], r#"{"protocol":1,"name":"Test phone"}"#).await;
+        assert_eq!(c, 200, "{r}");
+        let ticket = get_cookie(&r, "__Host-iris-pair");
+        let Some(Event::PairRequested(a)) = self.ev.recv().await else { panic!() };
+        assert!(r.contains(&a.digits) && a.name == "Test phone");
+        assert_eq!(self.http("GET", "/", &[("Cookie", &ticket)], "").await.0, 403, "a waiting phone has no access yet");
+        assert!(self.access.decide(&a.id, true, unix_now()));
+        let (c, r) = self.http("GET", "/api/v1/pair", &[("Cookie", &ticket)], "").await;
+        assert_eq!(c, 200);
+        assert!(r.contains("HttpOnly") && r.contains("Secure"));
+        assert_eq!(self.http("GET", "/api/v1/pair", &[("Cookie", &ticket)], "").await.0, 403, "the credential is given once");
+        assert!(matches!(self.ev.recv().await, Some(Event::PairDone(_))));
+        get_cookie(&r, "__Host-iris")
+    }
+}
+fn get_cookie(r: &str, name: &str) -> String {
+    let line = r.lines().find(|l| l.to_ascii_lowercase().starts_with("set-cookie:") && l.contains(&format!("{name}="))).unwrap_or_else(|| panic!("no {name} in {r}"));
+    line.split_once(':').unwrap().1.split(';').next().unwrap().trim().into()
+}
+async fn next(w: &mut WebSocketStream<TlsStream<TcpStream>>) -> Option<ServerMsg> {
+    loop { match tokio::time::timeout(Duration::from_secs(5), w.next()).await.expect("no answer") {
+        Some(Ok(Message::Text(t))) => return Some(serde_json::from_str(&t).unwrap()),
+        Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+        _ => return None,
+    } }
+}
+const HELLO: &str = r#"{"t":"hello","protocol":1,"client":{"kind":"test","version":"1"}}"#;
+
+#[tokio::test]
+async fn strangers_get_nothing_anywhere() {
+    let t = setup("stranger").await;
+    let fake = format!("__Host-iris=0123456789abcdef.{}", "0".repeat(64));
+    for (m, p) in [("GET", "/"), ("GET", "/pair/"), ("GET", "/pair/00000000000000000000000000000000"), ("POST", "/api/v1/pair"), ("GET", "/api/v1/pair"), ("GET", "/api/v1/session"), ("GET", "/anything"), ("DELETE", "/"), ("GET", "//"), ("GET", "/pair/../"), ("GET", "/ca/x")] {
+        for h in [vec![], vec![("Cookie", fake.as_str())], vec![("Authorization", "Pair ")]] {
+            let (c, r) = t.http(m, p, &h, "").await;
+            assert_eq!(c, 403, "{m} {p}");
+            assert!(r.contains("no-store") && r.contains("frame-ancestors 'none'"));
+        }
+    }
+    assert_eq!(t.ws(&[]).await.err(), Some(403));
+    assert_eq!(t.ws(&[("cookie", &fake)]).await.err(), Some(403));
+}
+
+#[tokio::test]
+async fn pairing_then_session_then_revoke() {
+    let mut t = setup("flow").await;
+    let c = t.pair().await;
+    let (code, r) = t.http("GET", "/", &[("Cookie", &c)], "").await;
+    assert!(code == 200 && r.contains(iris_core::APP_NAME) && !r.contains("{{") && r.contains("script-src 'nonce-"));
+    let mut w = t.ws(&[("cookie", &c)]).await.unwrap();
+    w.send(Message::text(HELLO)).await.unwrap();
+    assert!(matches!(next(&mut w).await, Some(ServerMsg::Welcome { protocol: 1, .. })));
+    let Some(Event::Connected { conn, device, out }) = t.ev.recv().await else { panic!() };
+    w.send(Message::text(r#"{"t":"camera","status":"live"}"#)).await.unwrap();
+    assert!(matches!(t.ev.recv().await, Some(Event::Message { msg: ClientMsg::Camera(_), .. })));
+    out.send(ServerMsg::Want(CameraRequest::for_mode(Mode::Studio))).unwrap();
+    assert!(matches!(next(&mut w).await, Some(ServerMsg::Want(x)) if x.height == 2160));
+    t.access.revoke(&device.id).unwrap();
+    assert_eq!(next(&mut w).await, Some(ServerMsg::Bye { reason: ByeReason::Revoked }));
+    assert_eq!(next(&mut w).await, None, "closed");
+    assert!(matches!(t.ev.recv().await, Some(Event::Gone { conn: x }) if x == conn));
+    assert_eq!(t.http("GET", "/", &[("Cookie", &c)], "").await.0, 403);
+    assert_eq!(t.ws(&[("cookie", &c)]).await.err(), Some(403));
+}
+
+#[tokio::test]
+async fn qr_link_opens_the_page_but_works_once() {
+    let mut t = setup("once").await;
+    let (tok, _) = t.access.issue_token(unix_now());
+    let p = format!("/pair/{tok}");
+    // Phones may fetch a scanned link more than once before the page runs.
+    for _ in 0..2 { assert_eq!(t.http("GET", &p, &[], "").await.0, 200); }
+    let auth = format!("Pair {tok}");
+    let h = [("Authorization", auth.as_str()), ("Content-Type", "application/json")];
+    assert_eq!(t.http("POST", "/api/v1/pair", &h, r#"{"protocol":99}"#).await.0, 400);
+    assert_eq!(t.http("POST", "/api/v1/pair", &h, r#"{"protocol":1}"#).await.0, 200);
+    assert_eq!(t.http("POST", "/api/v1/pair", &h, r#"{"protocol":1}"#).await.0, 403);
+    assert_eq!(t.http("GET", &p, &[], "").await.0, 403);
+    assert!(matches!(t.ev.recv().await, Some(Event::PairRequested(_))));
+}
+
+#[tokio::test]
+async fn other_websites_and_host_names_are_refused() {
+    let mut t = setup("origin").await;
+    let c = t.pair().await;
+    let own = format!("https://{}", t.at);
+    assert_eq!(t.http("GET", "/", &[("Cookie", &c), ("Origin", &own)], "").await.0, 200);
+    assert_eq!(t.http("GET", "/", &[("Cookie", &c), ("Origin", "https://evil.example")], "").await.0, 403);
+    assert_eq!(t.http("GET", "/", &[("Cookie", &c), ("Host", "evil.example:8443")], "").await.0, 403);
+    assert_eq!(t.ws(&[("cookie", &c), ("origin", "https://evil.example")]).await.err(), Some(403));
+    assert_eq!(t.ws(&[("cookie", &c), ("origin", "null")]).await.err(), Some(403));
+}
+
+#[tokio::test]
+async fn incompatible_or_rude_clients_are_told_and_closed() {
+    let mut t = setup("proto").await;
+    let c = t.pair().await;
+    for (msg, want) in [(r#"{"t":"hello","protocol":2,"client":{}}"#, ErrorCode::UnsupportedProtocol), (r#"{"t":"offer","sdp":""}"#, ErrorCode::BadMessage)] {
+        let mut w = t.ws(&[("cookie", &c)]).await.unwrap();
+        w.send(Message::text(msg)).await.unwrap();
+        assert!(matches!(next(&mut w).await, Some(ServerMsg::Error { code, .. }) if code == want));
+        assert_eq!(next(&mut w).await, None);
+    }
+    assert!(t.ev.try_recv().is_err(), "the app never hears about them");
+}
+
+#[tokio::test]
+async fn certificate_download_needs_its_own_token_and_closes() {
+    let t = setup("ca").await;
+    let at = t.srv.offer_certificate(Some("127.0.0.1:0".parse().unwrap())).unwrap().unwrap();
+    let get = |p: String| async move {
+        let mut s = TcpStream::connect(at).await.unwrap();
+        s.write_all(format!("GET {p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+        let mut v = vec![]; s.read_to_end(&mut v).await.unwrap(); String::from_utf8_lossy(&v).into_owned()
+    };
+    assert!(get("/ca/nope".into()).await.starts_with("HTTP/1.1 403") && get("/".into()).await.starts_with("HTTP/1.1 403"));
+    let (qr, _) = t.access.issue_token(unix_now());
+    assert!(get(format!("/ca/{qr}")).await.starts_with("HTTP/1.1 403"));
+    let ok = get(format!("/ca/{}", t.access.issue_setup_token(unix_now()))).await;
+    assert!(ok.starts_with("HTTP/1.1 200") && !ok.contains("PRIVATE"));
+    t.srv.offer_certificate(None).unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(TcpStream::connect(at).await.is_err());
+}
+
+#[tokio::test]
+async fn public_addresses_cannot_be_opened() {
+    let t = setup("bind").await;
+    for a in ["0.0.0.0:0", "[::]:0", "8.8.8.8:0"] { assert!(t.srv.listen(&[a.parse().unwrap()], &[]).is_err()); assert!(t.srv.offer_certificate(Some(a.parse().unwrap())).is_err()); }
+    assert_eq!(t.http("GET", "/", &[], "").await.0, 403, "still serving");
+    t.srv.listen(&[], &[]).unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(TcpStream::connect(t.at).await.is_err(), "an address that went away is closed");
+}
