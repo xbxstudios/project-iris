@@ -1,0 +1,15 @@
+node_modules/
+target/
+dist/
+
+# Never commit keys, certificates or captured media
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+*.mobileconfig
+.env*
+*.mp4
+*.mkv
+*.log
