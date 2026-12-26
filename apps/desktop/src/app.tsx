@@ -79,7 +79,6 @@ function Messages({ id, children }: { id: string; children: ReactNode }) {
 export function App() {
   const [s, setS] = useState<State | null>(null), [prefs, setPrefs] = useState<Prefs | null>(null), [toast, setToast] = useState<{ t: string; on: boolean }>({ t: '', on: false })
   useEffect(() => {
-    document.documentElement.dataset.instant = ''
     api.subscribe(setS)
     api.prefs().then(p => setPrefs({ ...FIRST, open: innerWidth >= 900, ...(p as Partial<Prefs> | null) }), () => setPrefs(FIRST))
   }, [])

@@ -13,7 +13,7 @@ export function CameraPanel({ s, look, setLook, thumb }: PanelProps) {
     <h2>Camera</h2>
     {!!c?.lenses.length && <Group title="Lens"><Radios kind="wrap" label="Lens" options={c.lenses.map(l => ({ value: l.id, label: l.label }))} value={s.want.lens ?? c.lens ?? ''} onChange={lens => api.send({ do: 'camera', lens })} /></Group>}
     {z && <Slider label="Lens zoom" min={z.min} max={z.max} step={.1} reset={Math.max(1, z.min)} value={s.want.zoom ?? c.zoom ?? 1} format={times} onChange={zoom => api.send({ do: 'camera', zoom })} />}
-    <Group title="Framing"><Framing {...{ look, thumb, shape }} onChange={setLook} /></Group>
+    <Group title="Framing" value={times(look.zoom)}><Framing {...{ look, thumb, shape }} onChange={setLook} /></Group>
     {c?.whiteBalanceLock && <Group title="White balance"><Radios kind="seg" label="White balance" options={[{ value: false, label: 'Auto' }, { value: true, label: 'Locked' }]} value={s.want.whiteBalanceLocked} onChange={whiteBalanceLocked => api.send({ do: 'camera', whiteBalanceLocked })} /></Group>}
     <Switch label="Torch" on={!!c?.torchAvailable && s.want.torch} off={!c?.torchAvailable && "This lens can't use the torch"} onChange={torch => api.send({ do: 'camera', torch })} />
     <p className="note">Focus and exposure stay automatic in Safari.</p>
