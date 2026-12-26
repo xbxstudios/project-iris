@@ -1,6 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import {
-  IconCameraOutline18, IconCheckOutline18, IconCrosshairsOutline18, IconFiles2Outline18, IconGauge3Outline18, IconHouse2Outline18, IconLaptopMobileOutline18, IconLockOutline18,
+  IconCameraOutline18, IconCheckOutline18, IconCrosshairsOutline18, IconFiles2Outline18, IconGear2Outline18, IconKeyboardOutline18, IconHeartOutline18, IconCircleInfoOutline18, IconGauge3Outline18, IconHouse2Outline18, IconLaptopMobileOutline18, IconLockOutline18,
   IconRefresh2Outline18, IconShieldCheckOutline18, IconSlidersOutline18, IconTriangleWarningOutline18, IconVideoOutline18, IconWandSparkleOutline18,
 } from 'nucleo-ui-essential-outline-18'
 import type { Thumb, Tone } from './api'
@@ -11,7 +11,7 @@ const Mirror = ({ className }: { className?: string; strokeWidth?: number | stri
 const ICONS = {
   Camera: IconCameraOutline18, Quality: IconGauge3Outline18, Image: IconSlidersOutline18, Presets: IconWandSparkleOutline18, Webcam: IconVideoOutline18, Phones: IconLaptopMobileOutline18,
   Mirror, Rotate: IconRefresh2Outline18, Center: IconCrosshairsOutline18, Copy: IconFiles2Outline18, Check: IconCheckOutline18,
-  Tailscale: IconShieldCheckOutline18, Home: IconHouse2Outline18, Locked: IconLockOutline18, Video: IconVideoOutline18, Warning: IconTriangleWarningOutline18,
+  Tailscale: IconShieldCheckOutline18, Home: IconHouse2Outline18, Locked: IconLockOutline18, Video: IconVideoOutline18, Warning: IconTriangleWarningOutline18, Settings: IconGear2Outline18, Keys: IconKeyboardOutline18, Info: IconCircleInfoOutline18, Heart: IconHeartOutline18,
 }
 export type IconName = keyof typeof ICONS
 export const Icon = ({ name, big }: { name: IconName; big?: boolean }) => { const I = ICONS[name]; return <I className={big ? 'i big' : 'i'} strokeWidth={big ? 1.25 : 1.5} aria-hidden="true" /> }
@@ -49,6 +49,9 @@ export function Slider({ label, value, min, max, step, reset, format, onChange }
     <span>{label}</span><output>{format(value)}</output>
   </div>
 }
+
+/** One short line with a picture, where a paragraph would go unread. */
+export const Fact = ({ icon, children }: { icon: IconName; children: ReactNode }) => <p className="fact"><Icon name={icon} /><span>{children}</span></p>
 
 export const Switch = ({ label, on, off, onChange }: { label: string; on: boolean; off?: string | false; onChange(v: boolean): void }) =>
   <button className="sw" role="switch" aria-checked={on} disabled={!!off} title={off || undefined} onClick={() => onChange(!on)}><span>{label}</span><i /></button>

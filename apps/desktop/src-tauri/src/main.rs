@@ -2,6 +2,7 @@
 //! The desktop app: one window, one controller, and the commands the interface may call.
 mod control;
 mod store;
+mod windows;
 
 use control::{Command, Control, UiState};
 use iris_core::APP_NAME;
@@ -24,7 +25,7 @@ fn prefs(d: State<Desk>) -> serde_json::Value { d.store.load("interface.json").u
 #[tauri::command(async)]
 fn save_prefs(d: State<Desk>, prefs: serde_json::Value) -> Res { d.store.save("interface.json", &prefs).map_err(text) }
 #[tauri::command(async)]
-fn look(d: State<Desk>, look: Look) -> Res { d.engine.set_look(look).map_err(text) }
+fn look(d: State<Desk>, look: Look) -> Res { d.engine.set_look(look).map_err(text)?; let _ = d.tx.send(control::Input::Look); Ok(()) }
 #[tauri::command(async)]
 fn place(d: State<Desk>, place: Place) -> Res { d.engine.place(place).map_err(text) }
 /// Two little-endian sizes, then RGBA rows. Empty while there is no picture.
@@ -37,10 +38,13 @@ fn thumb(d: State<Desk>) -> Result<Response, String> {
 }
 
 fn main() {
-    // The webcam step that needs admin rights runs as a second, short-lived copy of this program.
+    // Steps that need admin rights run as a second, short-lived copy of this program.
     let step = std::env::args().nth(1);
-    if let Some(install) = match step.as_deref() { Some("--webcam-install") => Some(true), Some("--webcam-remove") => Some(false), _ => None } {
-        let code = iris_media::webcam::setup(install, APP_NAME).map_or_else(|e| e.root_cause().downcast_ref::<std::io::Error>().and_then(|e| e.raw_os_error()).unwrap_or(1), |_| 0);
+    if let Some(r) = match step.as_deref() {
+        Some("--webcam-install") => Some(iris_media::webcam::setup(true, APP_NAME)), Some("--webcam-remove") => Some(iris_media::webcam::setup(false, APP_NAME)),
+        Some("--firewall-allow") => Some(windows::firewall_allow()), _ => None,
+    } {
+        let code = r.map_or_else(|e| e.root_cause().downcast_ref::<std::io::Error>().and_then(|e| e.raw_os_error()).unwrap_or(1), |_| 0);
         std::process::exit(code);
     }
     iris_media::init().expect("Windows media components are missing");

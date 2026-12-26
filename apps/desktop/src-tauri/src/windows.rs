@@ -1,0 +1,75 @@
+//! Small conversations with Windows: the firewall, starting at sign-in and opening links.
+use anyhow::{bail, Result};
+use iris_core::APP_NAME;
+use std::{os::windows::process::CommandExt, path::{Path, PathBuf}, process::Command};
+use windows::{core::*, Win32::{Foundation::*, System::{Registry::*, SystemInformation::GetSystemDirectoryW}, UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL}}};
+
+const RULES: PCWSTR = w!("SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules");
+const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+/// This home network, and Tailscale's own range.
+const FROM: &str = "remoteip=localsubnet,100.64.0.0/10";
+
+/// Windows adds blocking rules without a word when its network question is dismissed. No phone can connect then.
+fn blocks(rule: &str, exe: &Path) -> bool {
+    let has = |k: &str, v: &str| rule.split('|').any(|p| p.split_once('=').is_some_and(|(a, b)| a.eq_ignore_ascii_case(k) && b.eq_ignore_ascii_case(v)));
+    has("Action", "Block") && has("Active", "TRUE") && has("Dir", "In") && has("App", &exe.to_string_lossy())
+}
+pub fn firewall_blocks() -> bool {
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let mut key = HKEY::default();
+    unsafe {
+        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, RULES, None, KEY_READ, &mut key).is_err() { return false }
+        let (mut name, mut data, mut hit) = ([0u16; 512], vec![0u8; 16 << 10], false);
+        for i in 0.. {
+            let (mut n, mut d) = (name.len() as u32, data.len() as u32);
+            let r = RegEnumValueW(key, i, Some(PWSTR(name.as_mut_ptr())), &mut n, None, None, Some(data.as_mut_ptr()), Some(&mut d));
+            if r == ERROR_MORE_DATA { continue }
+            if r.is_err() { break }
+            let text: Vec<u16> = data[..d as usize].chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).take_while(|c| *c != 0).collect();
+            if blocks(&String::from_utf16_lossy(&text), &exe) { hit = true; break }
+        }
+        let _ = RegCloseKey(key);
+        hit
+    }
+}
+/// Needs admin rights. Replaces every incoming rule of this program with one that lets in nearby devices and Tailscale only.
+pub fn firewall_allow() -> Result<()> {
+    let program = format!("program={}", std::env::current_exe()?.display());
+    let mut b = [0u16; 260];
+    let n = unsafe { GetSystemDirectoryW(Some(&mut b)) } as usize;
+    let netsh = PathBuf::from(String::from_utf16_lossy(&b[..n])).join("netsh.exe");
+    let run = |a: &[&str]| Command::new(&netsh).args(["advfirewall", "firewall"]).args(a).creation_flags(0x0800_0000).output();
+    let _ = run(&["delete", "rule", "name=all", "dir=in", &program])?;
+    if !run(&["add", "rule", &format!("name={APP_NAME}"), "dir=in", "action=allow", "profile=any", FROM, &program])?.status.success() { bail!("Windows Firewall did not accept the rule") }
+    if firewall_blocks() { bail!("Windows Firewall still blocks this app") }
+    Ok(())
+}
+
+pub fn starts_with_windows() -> bool {
+    let (mut b, mut n) = ([0u16; 1024], 2048u32);
+    let name = HSTRING::from(APP_NAME);
+    let ok = unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, &name, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) }.is_ok();
+    ok && std::env::current_exe().is_ok_and(|e| String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1)]).eq_ignore_ascii_case(&format!("\"{}\"", e.display())))
+}
+pub fn start_with_windows(on: bool) -> Result<()> {
+    let name = HSTRING::from(APP_NAME);
+    unsafe {
+        if !on { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, &name); return Ok(()) }
+        let v: Vec<u16> = format!("\"{}\"", std::env::current_exe()?.display()).encode_utf16().chain([0]).collect();
+        Ok(RegSetKeyValueW(HKEY_CURRENT_USER, RUN, &name, REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2).ok()?)
+    }
+}
+/// Only called with addresses and folders fixed in this program.
+pub fn open(what: &str) { unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL); } }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn finds_only_its_own_active_block_rules() {
+        let exe = Path::new(r"C:\Apps\iris-desktop.exe");
+        let rule = |a: &str, on: &str, dir: &str, app: &str| format!("v2.33|Action={a}|Active={on}|Dir={dir}|Protocol=6|Profile=Private|App={app}|Name=Iris|");
+        assert!(blocks(&rule("Block", "TRUE", "In", r"c:\apps\iris-desktop.exe"), exe));
+        for r in [rule("Allow", "TRUE", "In", r"C:\Apps\iris-desktop.exe"), rule("Block", "FALSE", "In", r"C:\Apps\iris-desktop.exe"), rule("Block", "TRUE", "Out", r"C:\Apps\iris-desktop.exe"), rule("Block", "TRUE", "In", r"C:\Other\iris-desktop.exe"), String::new()] { assert!(!blocks(&r, exe), "{r}"); }
+    }
+}

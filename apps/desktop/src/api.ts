@@ -5,7 +5,7 @@ export type Via = 'tailscale' | 'local'
 export type Mode = 'call' | 'studio' | 'remote'
 export type Phase = 'firstRun' | 'waiting' | 'approval' | 'connecting' | 'live' | 'weak' | 'reconnecting' | 'background' | 'stopped' | 'denied' | 'cameraFailed' | 'error'
 export type Lens = { id: string; label: string; front: boolean; kind: 'auto' | 'ultraWide' | 'wide' | 'telephoto' | 'front' | 'other'; factor: number | null }
-export type Webcam = { status: 'missing' | 'outdated' | 'working' | 'ready'; inUse: boolean; problem: string | null }
+export type Webcam = { status: 'missing' | 'outdated' | 'working' | 'ready'; inUse: boolean; problem: string | null; name: string }
 export type Camera = {
   status: string; detail?: string | null; lenses: Lens[]; lens: string | null; zoomRange: { min: number; max: number; step: number } | null; zoom: number | null
   torchAvailable: boolean; torch: boolean; whiteBalanceLock: boolean; whiteBalanceLocked: boolean; width: number; height: number; fps: number
@@ -22,13 +22,14 @@ export type State = {
   picture: [number, number] | null
   useTailscale: boolean; useLocal: boolean; prefer: Via | null
   tailscale: { state: 'notInstalled' | 'signedOut' | 'stopped' | 'noHttps' | 'ready'; name?: string } | null
-  lan: string | null; canCloseCode: boolean; webcam: Webcam
+  lan: string | null; canCloseCode: boolean; webcam: Webcam; firewallBlocks: boolean; startsWithWindows: boolean; version: string
 }
 export type Command =
   | { do: 'use'; via: Via } | { do: 'showCode'; via?: Via } | { do: 'hideCode' } | { do: 'certificateSteps'; open: boolean }
   | { do: 'decide'; id: string; allow: boolean } | { do: 'rename'; id: string; name: string } | { do: 'revoke'; id: string }
   | { do: 'mode'; mode: Mode } | { do: 'size'; width: number; height: number; fps: number }
   | { do: 'camera'; lens?: string; zoom?: number; torch?: boolean; whiteBalanceLocked?: boolean } | { do: 'retry' } | { do: 'webcamSetUp' } | { do: 'webcamRemove' }
+  | { do: 'firewallAllow' } | { do: 'connection'; via: Via; on: boolean } | { do: 'startWithWindows'; on: boolean } | { do: 'open'; what: 'source' | 'releases' | 'data' }
 export type Tone = { brightness: number; contrast: number; saturation: number; temperature: number }
 export type Look = Tone & { aspect: number | null; zoom: number; x: number; y: number; turns: number; mirror: boolean }
 export type Place = { x: number; y: number; w: number; h: number; radius: number; glide: boolean }

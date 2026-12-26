@@ -1,9 +1,9 @@
 //! The app's side of the virtual webcam: turns the finished picture into a 1080p NV12 frame and keeps the camera registered.
 use anyhow::{anyhow, bail, Context, Result};
-use iris_camera::{link::Link, CLSID_TEXT};
+use iris_camera::{link::Link, name::camera, CLSID_TEXT};
 use serde::Serialize;
 use std::{os::windows::ffi::OsStrExt, path::{Path, PathBuf}, time::{Duration, Instant}};
-use windows::{core::{w, HSTRING, PCWSTR, PWSTR}, Win32::{Foundation::*, Media::MediaFoundation::*, System::{Com::*, Registry::*, Threading::*}, UI::{Shell::*, WindowsAndMessaging::SW_HIDE}}};
+use windows::{core::{w, HSTRING, PCWSTR, PWSTR}, Win32::{Foundation::*, Media::MediaFoundation::*, Security::{Authorization::ConvertSidToStringSidW, *}, Storage::FileSystem::{MoveFileExW, MOVEFILE_DELAY_UNTIL_REBOOT}, System::{Com::*, Registry::*, Threading::*}, UI::{Shell::*, WindowsAndMessaging::SW_HIDE}}};
 
 /// Shared memory exists only after an app opened the camera, so the engine keeps asking for it.
 #[derive(Default)]
@@ -47,55 +47,100 @@ pub fn installed() -> Installed {
     match bundled().and_then(|p| Ok(std::fs::read(p)?)) { Ok(new) if new != old => Installed::Outdated, _ => Installed::Yes }
 }
 
-fn camera(name: &str) -> Result<IMFVirtualCamera> {
-    // Stays listed while the app is closed and shows the placeholder then, so other apps keep it selected.
-    unsafe { Ok(MFCreateVirtualCamera(MFVirtualCameraType_SoftwareCameraSource, MFVirtualCameraLifetime_System, MFVirtualCameraAccess_CurrentUser, &HSTRING::from(name), &HSTRING::from(CLSID_TEXT), None)?) }
-}
 /// Media Foundation wants a COM thread, and the interface thread must not wait for it.
 fn on_com_thread<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
-    std::thread::spawn(move || unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()?; let r = f(); CoUninitialize(); r }).join().map_err(|_| anyhow!("the camera service did not answer"))?
+    std::thread::spawn(move || unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()?; MFStartup(MF_VERSION, 0)?; let r = f(); let _ = MFShutdown(); CoUninitialize(); r }).join().map_err(|_| anyhow!("the camera service did not answer"))?
 }
-/// Makes the camera appear in other apps. Needs no admin rights once the DLL is installed. Safe to repeat.
+/// The camera's name as other apps see it, or nothing when it is not listed.
+pub fn listed(name: &str) -> Result<Option<String>> {
+    let n = name.to_owned();
+    on_com_thread(move || unsafe {
+        let mut a = None;
+        MFCreateAttributes(&mut a, 1)?;
+        let a = a.unwrap();
+        a.SetGUID(&MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE, &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID)?;
+        let (mut list, mut len, mut found) = (std::ptr::null_mut(), 0, None);
+        MFEnumDeviceSources(&a, &mut list, &mut len)?;
+        for d in (0..len as usize).filter_map(|i| (*list.add(i)).take()) {
+            let (mut s, mut l) = (PWSTR::null(), 0);
+            if d.GetAllocatedString(&MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, &mut s, &mut l).is_err() { continue }
+            let seen = s.to_string().unwrap_or_default();
+            CoTaskMemFree(Some(s.0 as _));
+            if seen == n || seen.starts_with(&format!("{n} (")) { found = Some(seen) }
+        }
+        CoTaskMemFree(Some(list as _));
+        Ok(found)
+    })
+}
+fn task(name: &str) -> String { format!("{name} webcam name") }
+fn system(program: &str) -> Result<std::process::Command> {
+    use std::os::windows::process::CommandExt;
+    // Asked from Windows, not from environment variables, which other programs can set.
+    let mut c = std::process::Command::new(known(&FOLDERID_System)?.join(program));
+    c.creation_flags(CREATE_NO_WINDOW.0);
+    Ok(c)
+}
+fn known(id: &windows::core::GUID) -> Result<PathBuf> { unsafe { let p: PWSTR = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None)?; let s = p.to_string()?; CoTaskMemFree(Some(p.0 as _)); Ok(s.into()) } }
+
+/// Makes sure the camera is listed, with its own name if Windows allows it, and says how other apps see it.
+/// Needs no admin rights once `setup` ran. Leaves a camera that is fine alone, because recreating it interrupts its users.
+pub fn ensure(name: &str) -> Result<String> {
+    let now = listed(name)?;
+    if now.as_deref() == Some(name) { return Ok(name.into()) }
+    if system("schtasks.exe")?.args(["/run", "/tn", &task(name)]).output().is_ok_and(|o| o.status.success()) {
+        for _ in 0..25 {
+            std::thread::sleep(Duration::from_millis(200));
+            if listed(name)?.as_deref() == Some(name) { return Ok(name.into()) }
+        }
+    }
+    if let Some(n) = listed(name)? { return Ok(n) }
+    start(name)?;
+    listed(name)?.context("Windows did not list the webcam")
+}
+/// Makes the camera appear without the task, under the name Windows gives it.
 pub fn start(name: &str) -> Result<()> { let n = name.to_owned(); on_com_thread(move || unsafe { Ok(camera(&n)?.Start(None)?) }) }
 pub fn remove(name: &str) -> Result<()> { let n = name.to_owned(); on_com_thread(move || unsafe { Ok(camera(&n)?.Remove()?) }) }
 
-/// Runs this program again with admin rights for the one step that needs them. `false` when the user declines.
-pub fn elevate(install: bool, window: isize) -> Result<bool> {
-    let exe = wide(&std::env::current_exe()?);
+/// Runs this program again with admin rights for one step. `false` when the user declines.
+pub fn elevate(step: &str, window: isize) -> Result<bool> {
+    let (exe, step) = (wide(&std::env::current_exe()?), HSTRING::from(step));
     let mut i = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOCLOSEPROCESS, hwnd: HWND(window as _), lpVerb: w!("runas"), lpFile: PCWSTR(exe.as_ptr()),
-        lpParameters: if install { w!("--webcam-install") } else { w!("--webcam-remove") }, nShow: SW_HIDE.0, ..Default::default()
+        lpParameters: PCWSTR(step.as_ptr()), nShow: SW_HIDE.0, ..Default::default()
     };
     unsafe {
         if let Err(e) = ShellExecuteExW(&mut i) { return if e.code() == ERROR_CANCELLED.to_hresult() { Ok(false) } else { Err(e.into()) } }
         let mut code = 1;
         let done = WaitForSingleObject(i.hProcess, 60_000) == WAIT_OBJECT_0 && GetExitCodeProcess(i.hProcess, &mut code).is_ok();
         let _ = CloseHandle(i.hProcess);
-        if !done || code != 0 { bail!("Windows could not finish the webcam setup (code {code})") }
+        if !done || code != 0 { bail!("Windows could not finish this step (code {code}).") }
         Ok(true)
     }
 }
 
+/// A DLL that a program still has open can't be deleted, but it can be moved aside. Windows deletes it at the next start.
+fn discard(dll: &Path) -> Result<()> {
+    match std::fs::remove_file(dll) { Ok(()) => return Ok(()), Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()), Err(_) => {} }
+    let aside = (0..).map(|n| dll.with_extension(format!("{n}.old"))).find(|p| !p.exists()).unwrap();
+    std::fs::rename(dll, &aside).context("the old webcam file is still in use")?;
+    let _ = unsafe { MoveFileExW(PCWSTR(wide(&aside).as_ptr()), PCWSTR::null(), MOVEFILE_DELAY_UNTIL_REBOOT) };
+    Ok(())
+}
+
 /// The admin half. Program Files is used because the camera service loads the DLL, and normal programs must not be able to replace it.
-pub fn setup(install: bool, folder: &str) -> Result<()> {
+pub fn setup(install: bool, name: &str) -> Result<()> {
+    let dir = known(&FOLDERID_ProgramFiles)?.join(name);
+    let (dll, xml, key) = (dir.join("iris_camera.dll"), dir.join("task.xml"), HSTRING::from(format!("{KEY}{CLSID_TEXT}")));
+    // The camera goes while its DLL still exists. After that nothing is left to undo.
+    let _ = remove(name);
+    for s in ["FrameServerMonitor", "FrameServer"] { let _ = system("sc.exe")?.args(["stop", s]).output(); }
+    for f in std::fs::read_dir(&dir).into_iter().flatten().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "old")) { let _ = std::fs::remove_file(f.path()); }
+    discard(&dll)?;
     unsafe {
-        // Asked from Windows, not from environment variables, which other programs can set.
-        let known = |id| -> Result<PathBuf> { let p: PWSTR = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None)?; let s = p.to_string()?; CoTaskMemFree(Some(p.0 as _)); Ok(s.into()) };
-        let dir = known(&FOLDERID_ProgramFiles)?.join(folder);
-        let (dll, key) = (dir.join("iris_camera.dll"), HSTRING::from(format!("{KEY}{CLSID_TEXT}")));
-        // The camera service keeps the DLL open. Windows starts it again by itself.
-        let sc = known(&FOLDERID_System)?.join("sc.exe");
-        for s in ["FrameServerMonitor", "FrameServer"] { let _ = std::process::Command::new(&sc).args(["stop", s]).output(); }
-        for n in 0.. {
-            match std::fs::remove_file(&dll) {
-                Ok(()) => break,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
-                Err(e) if n == 30 => return Err(e).context("the old webcam file is still in use"),
-                Err(_) => std::thread::sleep(Duration::from_millis(200)),
-            }
-        }
         if !install {
+            let _ = system("schtasks.exe")?.args(["/delete", "/f", "/tn", &task(name)]).output();
             let _ = RegDeleteTreeW(HKEY_LOCAL_MACHINE, &key);
+            let _ = std::fs::remove_file(&xml);
             let _ = std::fs::remove_dir(&dir); // only when empty
             return Ok(());
         }
@@ -105,6 +150,65 @@ pub fn setup(install: bool, folder: &str) -> Result<()> {
         let path = wide(&dll);
         RegSetKeyValueW(HKEY_LOCAL_MACHINE, &sub, PCWSTR::null(), REG_SZ.0, Some(path.as_ptr() as _), path.len() as u32 * 2).ok()?;
         RegSetKeyValueW(HKEY_LOCAL_MACHINE, &sub, w!("ThreadingModel"), REG_SZ.0, Some(w!("Both").as_ptr() as _), 10).ok()?;
-        Ok(())
+    }
+    // Without the task the webcam still works, only under the longer name.
+    let text = task_xml(&user()?, &known(&FOLDERID_System)?.join("rundll32.exe"), &dll, name);
+    std::fs::write(&xml, [0xFEFF].into_iter().chain(text.encode_utf16()).flat_map(u16::to_le_bytes).collect::<Vec<_>>())?;
+    let _ = system("schtasks.exe")?.args(["/create", "/f", "/tn", &task(name), "/xml"]).arg(&xml).output();
+    let n = name.to_owned();
+    let _ = on_com_thread(move || Ok(iris_camera::name::restore(&n)?));
+    Ok(())
+}
+/// The account this runs as, in the form the task needs.
+fn user() -> Result<String> {
+    unsafe {
+        let (mut t, mut n) = (HANDLE::default(), 0);
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut t)?;
+        let _ = GetTokenInformation(t, TokenUser, None, 0, &mut n);
+        let mut b = vec![0u64; n as usize / 8 + 1];
+        let r = GetTokenInformation(t, TokenUser, Some(b.as_mut_ptr() as _), n, &mut n);
+        let _ = CloseHandle(t);
+        r?;
+        let mut s = PWSTR::null();
+        ConvertSidToStringSidW((*(b.as_ptr() as *const TOKEN_USER)).User.Sid, &mut s)?;
+        let text = s.to_string()?;
+        let _ = LocalFree(Some(HLOCAL(s.0 as _)));
+        Ok(text)
+    }
+}
+/// Everything the task runs lies in folders only an administrator can change, so it can't be used to gain rights.
+fn task_xml(user: &str, rundll: &Path, dll: &Path, name: &str) -> String {
+    let safe = |s: String| s.replace('&', "&amp;").replace('<', "&lt;");
+    format!(r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo><Description>Gives the {n} webcam its plain name after Windows starts.</Description></RegistrationInfo>
+<Triggers><LogonTrigger><UserId>{user}</UserId></LogonTrigger></Triggers>
+<Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+<Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT1M</ExecutionTimeLimit><Hidden>true</Hidden></Settings>
+<Actions Context="Author"><Exec><Command>{r}</Command><Arguments>"{d}",RestoreCameraName {n}</Arguments></Exec></Actions>
+</Task>"#, n = safe(name.into()), r = safe(rundll.display().to_string()), d = safe(dll.display().to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_dll_in_use_is_moved_aside() {
+        let d = std::env::temp_dir().join(format!("iris-dll-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("iris_camera.dll");
+        std::fs::copy(std::env::current_exe().unwrap(), &f).unwrap();
+        // A running program is locked the same way as a loaded DLL.
+        let mut run = std::process::Command::new(&f).arg("--list").stdout(std::process::Stdio::piped()).spawn().unwrap();
+        discard(&f).unwrap();
+        assert!(!f.exists());
+        discard(&f).unwrap();
+        let _ = run.wait();
+        let _ = std::fs::remove_dir_all(d);
+    }
+    #[test]
+    fn the_task_runs_only_protected_files() {
+        let x = task_xml(&user().unwrap(), &known(&FOLDERID_System).unwrap().join("rundll32.exe"), Path::new(r"C:\Program Files\A&B\iris_camera.dll"), "A&B");
+        assert!(x.contains("<UserId>S-1-5-") && x.contains(r#""C:\Program Files\A&amp;B\iris_camera.dll",RestoreCameraName A&amp;B<"#) && x.to_lowercase().contains(r"\system32\rundll32.exe</command>"));
     }
 }

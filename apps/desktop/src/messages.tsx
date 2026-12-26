@@ -17,10 +17,10 @@ function Address({ url, say }: { url: string; say(t: string): void }) {
 const use = (via: Via) => () => api.send({ do: 'use', via })
 
 const TAILSCALE: Record<string, [string, string]> = {
-  notInstalled: ['Install Tailscale on this PC', 'Get it from tailscale.com on this PC and on your iPhone, and sign in to the same account on both.'],
-  signedOut: ['Sign in to Tailscale', 'Open Tailscale on this PC and sign in. Use the same account on your iPhone.'],
-  stopped: ['Turn Tailscale on', 'Tailscale is installed but not connected. Open it on this PC and connect.'],
-  noHttps: ['Turn on HTTPS in Tailscale', 'In the Tailscale admin console, open DNS and turn on MagicDNS and HTTPS Certificates. This PC’s name then appears in public certificate logs.'],
+  notInstalled: ['Install Tailscale on this PC', 'Get it from tailscale.com, on the iPhone too. Use one account for both.'],
+  signedOut: ['Sign in to Tailscale', 'Use the same account on this PC and your iPhone.'],
+  stopped: ['Turn Tailscale on', 'Open Tailscale on this PC and connect.'],
+  noHttps: ['Turn on HTTPS in Tailscale', 'In the Tailscale admin console under DNS, turn on MagicDNS and HTTPS Certificates. This makes the PC’s name public in certificate logs.'],
 }
 
 function Waiting({ s, say }: { s: State; say(t: string): void }) {
@@ -30,40 +30,41 @@ function Waiting({ s, say }: { s: State; say(t: string): void }) {
   if (!s.code) {
     if (s.prefer === 'tailscale') {
       const t = TAILSCALE[s.tailscale?.state ?? '']
-      return t ? <Ask icon="Tailscale" title={t[0]} buttons={<>{swap}{back}</>}><p>{t[1]}</p><p className="note">{s.app} checks every few seconds and continues on its own.</p></Ask>
+      return t ? <Ask icon="Tailscale" title={t[0]} buttons={<>{swap}{back}</>}><p>{t[1]}</p><p className="note">Continues by itself.</p></Ask>
         : <div><div className="spin" /><h2>Getting the certificate</h2><p>The first time can take a minute.</p></div>
     }
-    return <Ask icon="Home" title="This PC isn't on a home network" buttons={<>{swap}{back}</>}><p>Connect to Wi-Fi or a network cable. A public or guest network won't work.</p></Ask>
+    return <Ask icon="Home" title="This PC isn't on a home network" buttons={<>{swap}{back}</>}><p>Connect to Wi-Fi or a cable. Guest networks don't work.</p></Ask>
   }
   const { url, qr } = s.code
   return <div className="pair"><Qr svg={qr} label="Pairing QR code" />
-    <div><h2>Scan with your iPhone</h2><p>Point the Camera app at the code. It works once.</p>
+    <div><h2>Scan with your iPhone</h2><p>Point the Camera app at the code.</p>
       <Address url={url} say={say} />
-      <p className="note">{s.code.via === 'tailscale' ? 'Tailscale has to be on, on the phone too.' : 'The phone has to be on the same network.'}{!!s.devices.length && ' Approved phones connect when you open the page in Safari again.'}</p>
+      <p className="note">{s.code.via === 'tailscale' ? 'Turn on Tailscale on the phone too.' : 'Use the same network on both.'}{!!s.devices.length && ' Known phones need no code.'}</p>
       <div className="btns">{swap}{back}</div></div></div>
 }
 
 const Steps = ({ s }: { s: State }) => <div className="pair"><Qr svg={s.steps!.qr} label="Certificate QR code" />
   <div><h2>Trust this PC once</h2>
-    <ol><li>Scan the code and allow the download.</li><li>Open Settings, tap <b>Profile Downloaded</b>, then Install.</li><li>Go to General, About, <b>Certificate Trust Settings</b> and turn on <b>{s.steps!.name}</b>.</li></ol>
-    <p className="note">The certificate was made on this PC and only works for private network addresses.</p>
+    <ol className="steps"><li><span>Scan and tap <b>Allow</b></span></li><li><small>Settings</small><span><b>Profile Downloaded</b> › Install</span></li><li><small>Settings › General › About</small><span><b>Certificate Trust Settings</b> › turn on <b>{s.steps!.name}</b></span></li></ol>
+    <p className="note">Made on this PC, for private networks only.</p>
     <div className="btns"><Btn main onClick={() => api.send({ do: 'certificateSteps', open: false })}>Done</Btn>{!s.useTailscale && <Btn onClick={use('tailscale')}>Use Tailscale instead</Btn>}</div></div></div>
 
 export function message(s: State, say: (t: string) => void): ReactNode {
   const code = <Btn onClick={() => api.send({ do: 'showCode' })}>Pair again</Btn>
   switch (s.phase) {
-    case 'firstRun': return <Ask icon="Phones" title="How will your iPhone connect?"><p>Both options are secure. You can add the other one later.</p><div className="picks">
-      <button className="soft pick" onClick={use('tailscale')}><Icon name="Tailscale" /><span>Tailscale<small>Works at home and away, with no certificate to install. This PC’s name will appear in public certificate logs.</small></span></button>
-      <button className="soft pick" onClick={use('local')}><Icon name="Home" /><span>Home network only<small>Works without an account. You install and trust a certificate on the iPhone once.</small></span></button></div></Ask>
-    case 'waiting': return s.steps ? <Steps s={s} /> : <Waiting s={s} say={say} />
+    case 'firstRun': return <Ask icon="Phones" title="How will your iPhone connect?"><p>Both are secure. You can change it later.</p><div className="picks">
+      <button className="soft pick" onClick={use('tailscale')}><Icon name="Tailscale" /><span>Tailscale<small>Home and away. Makes this PC’s name public in certificate logs.</small></span></button>
+      <button className="soft pick" onClick={use('local')}><Icon name="Home" /><span>Home network only<small>No account. You install a certificate on the iPhone once.</small></span></button></div></Ask>
+    case 'waiting': if (s.firewallBlocks) return <Ask icon="Locked" title="Windows is blocking your phone" buttons={<Btn main onClick={() => api.send({ do: 'firewallAllow' })}>Allow phones</Btn>}><p>This happens when the network question is dismissed.</p><p className="note">Opens {s.app} to your own network and Tailscale only. Windows asks for permission once.</p></Ask>
+      return s.steps ? <Steps s={s} /> : <Waiting s={s} say={say} />
     case 'approval': { const a = s.approval; return a && <Ask icon="Phones" title={`Allow this ${a.name === 'Phone' ? 'phone' : a.name}?`} buttons={<><Btn main onClick={() => api.send({ do: 'decide', id: a.id, allow: true })}>Allow</Btn><Btn onClick={() => api.send({ do: 'decide', id: a.id, allow: false })}>Reject</Btn></>}>
       <p>Check that the phone shows the same number.</p><div className="digits" role="group" aria-label={a.digits}>{[...a.digits].map((d, i) => <b key={i}>{d}</b>)}</div><p className="note">You only do this once.</p></Ask> }
     case 'connecting': return <div><div className="spin" /><h2>{s.camera ? 'Connecting to your phone' : 'Tap Start camera on your phone'}</h2><div className="btns"><Btn onClick={() => api.send({ do: 'showCode' })}>Show the code</Btn></div></div>
-    case 'reconnecting': return <Ask title="Connection lost. Reconnecting…" buttons={code}><p>The picture returns on its own when the phone is back.</p></Ask>
-    case 'background': return <Ask icon="Locked" title={`Open ${s.app} on your iPhone`} buttons={code}><p>iOS stops the camera when Safari is in the background or the phone is locked. The picture returns when you open Safari again.</p></Ask>
+    case 'reconnecting': return <Ask title="Connection lost. Reconnecting…" buttons={code}><p>The picture returns by itself.</p></Ask>
+    case 'background': return <Ask icon="Locked" title={`Open ${s.app} on your iPhone`} buttons={code}><p>iOS pauses the camera while the phone is locked or shows another app.</p></Ask>
     case 'stopped': return <Ask icon="Video" title="Camera stopped on the phone" buttons={code}><p>Tap Start camera on the phone to continue.</p></Ask>
-    case 'denied': return <Ask icon="Camera" title="Safari blocked the camera"><p>On the iPhone, open the page menu in the address bar, choose Website Settings, and set Camera to Allow. Then tap Try again.</p></Ask>
-    case 'cameraFailed': return <Ask icon="Warning" title="The phone's camera didn't start"><p>Close other apps that use the camera, then tap Try again on the phone.</p>{s.camera?.detail && <p className="note">Safari reported: {s.camera.detail}</p>}</Ask>
+    case 'denied': return <Ask icon="Camera" title="The iPhone blocked the camera"><p>In Safari, open the page menu › Website Settings › Camera › <b>Allow</b>. Then tap Try again.</p></Ask>
+    case 'cameraFailed': return <Ask icon="Warning" title="The phone's camera didn't start"><p>Close other camera apps on the phone, then tap Try again there.</p>{s.camera?.detail && <p className="note">The phone says: {s.camera.detail}</p>}</Ask>
     case 'error': return <Ask icon="Warning" title={`${s.app} can't start its phone connection`} buttons={<Btn main onClick={() => api.send({ do: 'retry' })}>Try again</Btn>}><p>{s.problem}</p></Ask>
     default: return null
   }
