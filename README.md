@@ -56,3 +56,7 @@ The phone protocol (`crates/iris-core/src/protocol.rs`) is versioned and does no
 ## Remove it
 
 Settings, phones and certificates are in `%LOCALAPPDATA%\dev.iris.desktop`. Delete that folder and the app. On the iPhone, remove the profile under Settings, General, VPN & Device Management. If Windows asked about network access, remove the "iris-desktop" entries in Windows Firewall.
+
+## Icons
+
+The interface uses icons from the free Nucleo UI Essential set (`nucleo-ui-essential-outline-18` on npm). The package and Nucleo's website state no license terms for the free sets, so ask Nucleo before a public release.
