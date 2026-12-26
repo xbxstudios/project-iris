@@ -2,6 +2,7 @@
 //! It hands out whatever frame the app last wrote, or a placeholder while there is none.
 #![allow(non_snake_case, linker_messages)]
 pub mod link;
+pub mod name;
 mod source;
 
 use std::{ffi::c_void, ptr::null_mut, sync::{atomic::{AtomicI32, Ordering::SeqCst}, Mutex}};

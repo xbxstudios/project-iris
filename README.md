@@ -43,7 +43,11 @@ The phone protocol (`crates/iris-core/src/protocol.rs`) is versioned and does no
 
 Open **Webcam** in the sidebar and choose **Set up webcam**. Windows asks for admin permission once, to copy the camera file to `Program Files\Iris` and register it. Running Iris needs no admin rights.
 
-Then choose the camera named "Iris" in the other app. Windows adds "(Windows Virtual Camera)" to the name, in your language. Removing that needs our own driver ([issue 1](https://github.com/xbxstudios/project-iris/issues/1)).
+Then choose the camera named "Iris" in the other app.
+
+Windows adds "(Windows Virtual Camera)" to such cameras, in your language. Only a program with admin rights can give the camera its plain name, and Windows forgets it when its camera service restarts. So setup also adds a hidden Windows task, "Iris webcam name", which restores the name at sign-in and when Iris notices the long one. It only runs files in `System32` and `Program Files\Iris`. If the task fails, the webcam still works under the long name.
+
+To see what Windows says about the webcam: `cargo run -p iris-media --example webcam -- list start list`.
 
 It delivers the preview picture in 1080p. The camera stays listed when Iris is closed and shows a placeholder, so other apps keep it selected.
 
@@ -55,6 +59,14 @@ On the paired iPhone, tap **Add to Home Screen** on the start page and follow th
 - The app and Safari count as one phone. Removing the phone on the PC ends both.
 - After pairing the phone again, remove the old icon and add it again.
 - iOS may ask for camera permission each time the app is opened.
+
+## If no phone can connect
+
+Dismissing the Windows network question makes Windows Firewall block Iris. The app then shows **Windows is blocking your phone** with an **Allow phones** button. It replaces the blocking rules with one that lets in your own network and Tailscale only. The same button is under **Settings**, **Connection**.
+
+## Updates
+
+**Settings**, **About** asks GitHub for a newer release when you click **Check**, and opens the download page. Nothing is checked in the background or installed by itself. It finds nothing while the repository is private or has no release.
 
 ## Security
 
@@ -74,7 +86,7 @@ On the paired iPhone, tap **Add to Home Screen** on the start page and follow th
 
 ## Remove it
 
-Settings, phones and certificates are in `%LOCALAPPDATA%\dev.iris.desktop`. First choose **Webcam**, **Remove webcam** in the app. Then delete that folder and the app. On the iPhone, remove the profile under Settings, General, VPN & Device Management. If Windows asked about network access, remove the "iris-desktop" entries in Windows Firewall.
+Settings, phones and certificates are in `%LOCALAPPDATA%\dev.iris.desktop`. First choose **Webcam**, **Remove webcam** in the app. Then delete that folder and the app. On the iPhone, remove the profile under Settings, General, VPN & Device Management. Turn off **Open when Windows starts** first if you used it, and remove the "Iris" entries in Windows Firewall.
 
 ## Icons
 

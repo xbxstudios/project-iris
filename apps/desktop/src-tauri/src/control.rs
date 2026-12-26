@@ -1,11 +1,11 @@
 //! Owns everything that changes over time. All inputs arrive in one queue, so there is no shared state to lock,
 //! and the interface gets one complete description of what to show.
-use crate::store::Store;
+use crate::{store::Store, windows};
 use anyhow::Result;
 use iris_core::{certs::*, net, pairing::*, phase::*, protocol::*, qr_svg, server::*, tailscale, unix_now, APP_NAME, CERT_PORT, HTTPS_PORT};
 use iris_media::{receive, webcam, Engine, Session, SessionEvent, Stats};
 use serde::{Deserialize, Serialize};
-use std::{net::{Ipv4Addr, SocketAddr}, sync::{Arc, Mutex}, time::{Duration, Instant}};
+use std::{net::{Ipv4Addr, SocketAddr}, sync::{atomic::{AtomicBool, Ordering::SeqCst}, Arc, Mutex}, time::{Duration, Instant}};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
@@ -33,10 +33,20 @@ pub enum Command {
     /// Installs or updates the webcam. Windows asks for admin rights.
     WebcamSetUp,
     WebcamRemove,
+    /// Replaces the blocking firewall rules. Windows asks for admin rights.
+    FirewallAllow,
+    /// Turns one way to connect on or off. The last one stays on.
+    Connection { via: Via, on: bool },
+    StartWithWindows { on: bool },
+    Open { what: Place },
     Retry,
 }
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Place { Source, Releases, Data }
+const SOURCE: &str = "https://github.com/xbxstudios/project-iris";
 
-pub enum Input { Ui(Command), Server(Event), Media { run: u64, event: SessionEvent }, Tailscale(tailscale::Status), Certificate(String, Result<rustls::sign::CertifiedKey>), Webcam(Result<Option<WebcamStatus>>), WebcamUse(bool), Tick }
+pub enum Input { Ui(Command), Server(Event), Media { run: u64, event: SessionEvent }, Tailscale(tailscale::Status), Certificate(String, Result<rustls::sign::CertifiedKey>), Webcam(Result<Option<WebcamStatus>>), WebcamUse(bool), WebcamName(String), Firewall(Result<bool>), /** The picture may have a new shape. */ Look, Tick }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -54,7 +64,7 @@ pub struct Steps { url: String, qr: String, name: String }
 pub enum WebcamStatus { Missing, Outdated, Working, Ready }
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Webcam { status: WebcamStatus, in_use: bool, problem: Option<String> }
+pub struct Webcam { status: WebcamStatus, in_use: bool, problem: Option<String>, /** As other apps list it. */ name: String }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,11 +88,14 @@ pub struct UiState {
     lan: Option<Ipv4Addr>,
     can_close_code: bool,
     webcam: Webcam,
+    firewall_blocks: bool,
+    starts_with_windows: bool,
+    version: &'static str,
 }
-const NO_WEBCAM: Webcam = Webcam { status: WebcamStatus::Missing, in_use: false, problem: None };
+fn no_webcam() -> Webcam { Webcam { status: WebcamStatus::Missing, in_use: false, problem: None, name: APP_NAME.into() } }
 impl Default for UiState {
     fn default() -> Self {
-        Self { app: APP_NAME.into(), phase: Phase::Connecting, problem: None, code: None, steps: None, approval: None, devices: vec![], connected: None, camera: None, want: Default::default(), stats: None, picture: None, use_tailscale: false, use_local: false, prefer: None, tailscale: None, lan: None, can_close_code: false, webcam: NO_WEBCAM }
+        Self { app: APP_NAME.into(), phase: Phase::Connecting, problem: None, code: None, steps: None, approval: None, devices: vec![], connected: None, camera: None, want: Default::default(), stats: None, picture: None, use_tailscale: false, use_local: false, prefer: None, tailscale: None, lan: None, can_close_code: false, webcam: no_webcam(), firewall_blocks: false, starts_with_windows: false, version: env!("CARGO_PKG_VERSION") }
     }
 }
 
@@ -100,7 +113,7 @@ pub struct Control {
     expecting: Option<Instant>,
     tailscale: Option<tailscale::Status>, asked_tailscale: Option<Instant>, certificate: Option<Instant>, fetching: bool,
     bound: Vec<SocketAddr>, lan: Option<Ipv4Addr>, issued_for: Option<Ipv4Addr>, issued: Option<Instant>, test: Option<u16>,
-    webcam: Webcam,
+    webcam: Webcam, webcam_checked: Instant, keeping: Arc<AtomicBool>, firewall_blocks: bool, allowing: bool, starts_with_windows: bool,
     /// Settings changed since they were last written. Dragging a slider changes them many times per second.
     dirty: bool,
 }
@@ -118,7 +131,7 @@ impl Control {
         let test = std::env::var("IRIS_LOOPBACK_PORT").ok().and_then(|p| p.parse().ok());
         let mut c = Self {
             app, tx: tx.clone(), store, engine, latest, access, certs, ca, server, set, conn: None, lost: None, runs: 0, last_device: None, code: None, show_code: false,
-            steps: None, steps_open: false, problem: None, blocked: None, expecting: None, tailscale: None, asked_tailscale: None, certificate: None, fetching: false, bound: vec![], lan: None, issued_for: None, issued: None, test, webcam: NO_WEBCAM, dirty: false,
+            steps: None, steps_open: false, problem: None, blocked: None, expecting: None, tailscale: None, asked_tailscale: None, certificate: None, fetching: false, bound: vec![], lan: None, issued_for: None, issued: None, test, webcam: no_webcam(), webcam_checked: Instant::now(), keeping: Default::default(), firewall_blocks: false, allowing: false, starts_with_windows: windows::starts_with_windows(), dirty: false,
         };
         let (ev, tick) = (tx.clone(), tx.clone());
         tauri::async_runtime::spawn(async move { while let Some(e) = erx.recv().await { if ev.send(Input::Server(e)).is_err() { break } } });
@@ -129,10 +142,11 @@ impl Control {
         // Test runs leave the real webcam alone unless told otherwise.
         if test.is_none() || std::env::var_os("IRIS_WEBCAM").is_some() {
             c.webcam.status = WebcamStatus::Working;
-            c.webcam_job(|| match webcam::installed() {
-                webcam::Installed::No => Ok(Some(WebcamStatus::Missing)),
-                webcam::Installed::Outdated => webcam::start(APP_NAME).map(|_| Some(WebcamStatus::Outdated)),
-                webcam::Installed::Yes => webcam::start(APP_NAME).map(|_| Some(WebcamStatus::Ready)),
+            let named = c.tx.clone();
+            c.webcam_job(move || {
+                let r = match webcam::installed() { webcam::Installed::No => return Ok(Some(WebcamStatus::Missing)), webcam::Installed::Outdated => WebcamStatus::Outdated, webcam::Installed::Yes => WebcamStatus::Ready };
+                let _ = named.send(Input::WebcamName(webcam::ensure(APP_NAME)?));
+                Ok(Some(r))
             });
             let (tx, engine) = (tx.clone(), c.engine.clone());
             std::thread::spawn(move || {
@@ -182,7 +196,14 @@ impl Control {
                 (self.webcam.status, self.webcam.problem) = match r { Ok(s) => (s.unwrap_or(before), None), Err(e) => (before, Some(format!("{e:#}"))) };
             }
             Input::WebcamUse(on) => self.webcam.in_use = on,
-            Input::Tick => { if std::mem::take(&mut self.dirty) { self.save() } self.network() }
+            Input::Look => {}
+            Input::WebcamName(n) => self.webcam.name = n,
+            Input::Firewall(r) => { self.allowing = false; if let Err(e) = r { self.problem = Some(format!("{e:#}")); } self.firewall_blocks = windows::firewall_blocks(); }
+            Input::Tick => {
+                if self.test.is_none() && self.conn.is_none() { self.firewall_blocks = windows::firewall_blocks(); }
+                self.keep_webcam();
+                if std::mem::take(&mut self.dirty) { self.save() } self.network()
+            }
         }
         if self.phase() == Phase::Waiting { self.lost = None; self.renew_code() } else if self.code.take().is_some() { self.access.cancel_token() }
     }
@@ -226,16 +247,58 @@ impl Control {
             Command::WebcamSetUp => {
                 (self.webcam.status, self.webcam.problem) = (WebcamStatus::Working, None);
                 let w = self.window();
-                self.webcam_job(move || { if !webcam::elevate(true, w)? { return Ok(None) } webcam::start(APP_NAME)?; Ok(Some(WebcamStatus::Ready)) });
+                let named = self.tx.clone();
+                self.webcam_job(move || {
+                    let r = webcam::elevate("--webcam-install", w);
+                    // Whatever happened, a camera that is still installed comes back.
+                    if webcam::installed() != webcam::Installed::No { let _ = named.send(Input::WebcamName(webcam::ensure(APP_NAME)?)); }
+                    Ok(r?.then_some(WebcamStatus::Ready))
+                });
             }
             Command::WebcamRemove => {
                 (self.webcam.status, self.webcam.problem) = (WebcamStatus::Working, None);
                 let w = self.window();
-                // The camera itself goes first, while its DLL still exists. It comes back if the user declines.
-                self.webcam_job(move || { let _ = webcam::remove(APP_NAME); if !webcam::elevate(false, w)? { webcam::start(APP_NAME)?; return Ok(None) } Ok(Some(WebcamStatus::Missing)) });
+                // Nothing is touched before Windows has the user's yes.
+                self.webcam_job(move || match webcam::elevate("--webcam-remove", w) {
+                    Ok(true) => Ok(Some(WebcamStatus::Missing)),
+                    r => { if webcam::installed() != webcam::Installed::No { webcam::ensure(APP_NAME)?; } r.map(|_| None) }
+                });
             }
+            Command::FirewallAllow => if !self.allowing {
+                self.allowing = true;
+                let (tx, w) = (self.tx.clone(), self.window());
+                std::thread::spawn(move || { let _ = tx.send(Input::Firewall(webcam::elevate("--firewall-allow", w))); });
+            },
+            Command::Connection { via, on } => {
+                let (ts, local) = match via { Via::Tailscale => (on, self.set.local), Via::Local => (self.set.tailscale, on) };
+                if !ts && !local { return }
+                (self.set.tailscale, self.set.local, self.code) = (ts, local, None);
+                if !on && self.set.prefer == Some(via) { self.set.prefer = Some(if via == Via::Local { Via::Tailscale } else { Via::Local }); }
+                if !on && via == Via::Local { self.steps_open = false; }
+                self.asked_tailscale = None;
+                self.save();
+                self.network();
+            }
+            Command::StartWithWindows { on } => {
+                if let Err(e) = windows::start_with_windows(on) { self.problem = Some(format!("Windows did not accept the change. {e:#}")); }
+                self.starts_with_windows = windows::starts_with_windows();
+            }
+            Command::Open { what } => match what {
+                Place::Source => windows::open(SOURCE),
+                Place::Releases => windows::open(&format!("{SOURCE}/releases")),
+                Place::Data => windows::open(&self.store.path("").to_string_lossy()),
+            },
             Command::Retry => { (self.problem, self.blocked) = (None, None); self.bound.clear(); self.asked_tailscale = None; let _ = self.server.listen(&[], &[]); self.network(); }
         }
+    }
+    /// Windows forgets the camera's plain name when its camera service restarts. Checked now and then, never while an app uses it.
+    fn keep_webcam(&mut self) {
+        // Names it could not restore are tried less often.
+        let wait = if self.webcam.name == APP_NAME { 20 } else { 600 };
+        if self.webcam.status != WebcamStatus::Ready || self.webcam.in_use || self.webcam_checked.elapsed().as_secs() < wait || self.keeping.swap(true, SeqCst) { return }
+        self.webcam_checked = Instant::now();
+        let (tx, busy) = (self.tx.clone(), self.keeping.clone());
+        std::thread::spawn(move || { if let Ok(n) = webcam::ensure(APP_NAME) { let _ = tx.send(Input::WebcamName(n)); } busy.store(false, SeqCst); });
     }
     fn window(&self) -> isize { self.app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize) }
     fn note(&mut self, f: impl FnOnce(&Access) -> Result<()>) { if let Err(e) = f(&self.access) { self.problem = Some(format!("The list of phones could not be saved. {e:#}")); } }
@@ -394,6 +457,7 @@ impl Control {
             devices: self.access.devices(), connected: device.map(|d| d.id.clone()), camera: self.conn.as_ref().map(|c| c.report.clone()), want: self.set.want.clone(),
             stats: self.conn.as_ref().and_then(|c| c.stats.clone()), picture: self.engine.size(), use_tailscale: self.set.tailscale, use_local: self.set.local, prefer: self.set.prefer,
             tailscale: self.tailscale.clone(), lan: self.lan, can_close_code: self.conn.is_some() || self.lost.is_some(), webcam: self.webcam.clone(),
+            firewall_blocks: self.firewall_blocks, starts_with_windows: self.starts_with_windows, version: env!("CARGO_PKG_VERSION"),
         };
         let mut old = self.latest.lock().unwrap();
         if *old != s { *old = s.clone(); drop(old); let _ = self.app.emit("state", s); }
