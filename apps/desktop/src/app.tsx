@@ -356,10 +356,12 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
   const [color, text] = STATUS[s.phase],
     name = s.devices.find(d => d.id === s.connected)?.name ?? 'Phone',
     t = s.stats
+  // The finished picture, turned and cropped as it is shown. The camera's own size says nothing about that.
+  const [across, down] = s.picture ?? [t?.width, t?.height]
   const stats =
     live && t?.width
       ? [
-          `${t.width} × ${t.height}`,
+          `${across} × ${down}`,
           `${t.fps.toFixed(0)} fps`,
           rate(t.kbps),
           t.rttMs != null && `${Math.round(t.rttMs)} ms round trip`,

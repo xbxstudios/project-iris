@@ -39,6 +39,7 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 
 - [ ] The preview is smooth, also at 4K, and stays in place while the window changes size and panels open.
 - [ ] The panel, its background and the live picture move as one when a panel opens or closes, also when you click **Phones** several times quickly.
+- [ ] With the iPhone upright, the video has four round corners, sits in the middle above the zoom buttons and reaches down to the status line, also after maximizing the window while a panel opens.
 - [ ] Every adjustment, crop and preset looks the same in the preview, the webcam and a recording.
 - [ ] Iris offers **Update webcam** once, because the camera's source files changed, and not again afterwards.
 - [ ] **Allow phones** unblocks the firewall, and a phone can pair afterwards.
