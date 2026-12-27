@@ -2,6 +2,8 @@
 
 Dismissing the Windows network question makes Windows Firewall block Iris. The app then shows **Windows is blocking your phone**. **Allow phones** replaces the blocking rules with one that lets in only your own network and Tailscale. The button is also under **Settings**, **Connection**.
 
+![The message that Windows is blocking the phone, with the Allow phones button](../images/firewall.webp)
+
 A phone paired over the home network has to pair again if the PC's address changes, because browsers remember sites by address. Tailscale does not have this limit.
 
 **On Linux** Iris looks for ufw and firewalld. **Allow phones** asks for your password and opens ports 8443 and 8480, with ufw only for private networks and Tailscale. With firewalld the ports are open in the default zone, and Iris itself listens only on private addresses. For any other firewall, open these ports yourself.
@@ -10,7 +12,7 @@ A phone paired over the home network has to pair again if the PC's address chang
 
 ## When something goes wrong
 
-Iris writes errors and key events to a log: **Settings**, **General**, **Log**, **Show** opens its folder with `iris.log` selected. Attach that file to a bug report, and `iris.old.log` too if it is there. If Iris doesn't open, the folder is `%LOCALAPPDATA%\wtf.xbx.iris\logs`, on Linux `~/.local/share/wtf.xbx.iris/logs`.
+Iris writes errors and key events to a log: **Settings**, **General**, **Log**, **Open** opens its folder with `iris.log` selected. Attach that file to a bug report, and `iris.old.log` too if it is there. If Iris doesn't open, the folder is `%LOCALAPPDATA%\wtf.xbx.iris\logs`, on Linux `~/.local/share/wtf.xbx.iris/logs`.
 
 - Pairing codes, the OBS feed's key, certificate keys, the names of your phones, your user folder and the PC's Tailscale name are left out. Addresses in your own network, the graphics card and the system's version can be in it.
 - Attach only files from `logs`. The folder above it holds your phones and certificates.

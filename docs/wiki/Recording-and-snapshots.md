@@ -1,5 +1,7 @@
 **Record** and the snapshot button are under the video, or press `R` and `S`. **Settings**, **Recording** has the folder and how much still fits.
 
+![A running recording, with its time at the bottom right](../images/recording.webp)
+
 - A recording holds the finished picture, with crop and adjustments, in the size it had when you started. If you change the crop meanwhile, black bars fill the rest.
 - When the phone is gone or its camera paused, the recording pauses and goes on by itself. After two minutes without the phone it ends and is saved.
 - Quitting Iris saves the recording first.

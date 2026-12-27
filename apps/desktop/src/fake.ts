@@ -1,5 +1,5 @@
 // Development only: lets the interface run in a normal browser, in any state. Try ?s=approval.
-import type { Api, Lens, LensKind, Look, Phase, Recording, State, WebcamStatus } from './api'
+import type { Api, Lens, LensKind, Look, Phase, Recording, State, Thumb, WebcamStatus } from './api'
 const q = new URLSearchParams(location.search)
 const qr =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h2v1H6zM5 7h2v1H5z"/></svg>'
@@ -210,7 +210,8 @@ const set = (p: Partial<State>) => {
   s = { ...s, ...p }
   tell(s)
 }
-let look: Partial<Look> = {}
+let look: Partial<Look> = {},
+  own: (() => Thumb) | null = null
 const calls: unknown[] = []
 Object.assign(window, {
   fake: {
@@ -221,6 +222,9 @@ Object.assign(window, {
     },
     calls,
     look: () => look,
+    thumb: (f: () => Thumb) => {
+      own = f
+    },
     state: () => s,
   },
 })
@@ -311,6 +315,8 @@ export const fake: Api = {
     calls.push({ do: 'place', ...p })
   },
   async thumb() {
+    // The pictures for the guide bring their own, see scripts/pictures.mjs.
+    if (own) return own()
     const width = 240,
       height = 135,
       rgba = new Uint8ClampedArray(width * height * 4)

@@ -1,5 +1,7 @@
 Browsers allow the camera only on secure pages, and there are two ways to get one. At the first start Iris asks **Where will you use your phone?** You can add the other way later under **Settings**, **Connection**.
 
+![Iris asks where you will use your phone: at home or anywhere](../images/first-start.webp)
+
 | | Anywhere, with Tailscale | At home, on your own network |
 | --- | --- | --- |
 | Needs | A Tailscale account, and Tailscale on both devices | The phone has to trust your PC once |
@@ -8,11 +10,17 @@ Browsers allow the camera only on secure pages, and there are two ways to get on
 
 Both end the same way: scan the QR code with the phone's camera, follow the page, allow the phone on the PC, and press **Start camera** on the phone. From then on it reconnects by itself.
 
+![The PC and the phone show the same number, and the PC asks whether to allow the phone](../images/allow.webp)
+
 ## At home
+
+![The QR code on the PC, and the page it opens on the phone](../images/scan-at-home.webp)
 
 ### iPhone
 
 One QR code does everything. The page it opens lets you download the certificate, names the two places in the iPhone's settings, and goes on by itself once the iPhone trusts your PC. If it doesn't notice, press **Continue** there. If the page doesn't help at all, choose **Do it by hand** on the PC: then there is one code for the certificate and, after **Done**, one for pairing.
+
+![The phone page: the two steps in the settings, the start page, and the live camera](../images/phone.webp)
 
 ### Android
 
@@ -28,6 +36,8 @@ Use Chrome or Samsung Internet there. Firefox ignores such certificates until yo
 ## Anywhere, with Tailscale
 
 Iris guides you through Tailscale and ticks off what is done:
+
+![The Tailscale guide with its first step done and a QR code for the app](../images/tailscale.webp)
 
 1. **This PC:** install Tailscale and log in.
 2. **Your phone:** choose iPhone or Android, get the app with the code and log in with the same account. If Iris doesn't notice, press **It's connected**.
