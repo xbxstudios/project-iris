@@ -44,7 +44,7 @@ The display name is `productName` in [`tauri.conf.json`](../apps/desktop/src-tau
 | Tray icon, closing to it, quiet start | `apps/desktop/src-tauri/src/tray.rs` (icon and menu), `control/window.rs` (what closing means), `apps/desktop/src/closing.tsx` (the question) |
 | Firewall, start with Windows, folders | `apps/desktop/src-tauri/src/windows.rs` |
 | Updates, installer, release workflow | `updater.rs`, `installer.json`, `windows/hooks.nsh`, `.github/workflows` |
-| Settings | `apps/desktop/src/settings.tsx` |
+| Settings | `apps/desktop/src/settings.tsx`. Starting the setup again and resetting: `control/restart.rs` |
 | Log file: size, and what is cut out | `apps/desktop/src-tauri/src/log_file.rs`. `control/journal.rs` writes down what changed in the state |
 | Phone page and Home Screen app | `apps/phone`. Its script is in `src/`: `pairing.ts`, `camera.ts`, `connection.ts`, the interface in `page.ts`, `controls.ts` and `sheet.ts`, and `session.ts`, which starts and stops everything |
 | Linux: decoding, adjustments, recording, feed, webcam | `crates/iris-media/src/linux`, each file the twin of the one in `windows` |
@@ -69,6 +69,7 @@ Run these in the repository's folder unless a line names another. The `pnpm` one
 | `node checks/e2e.mjs rec.mjs` | The same for recording: pausing, a crash, closing while recording |
 | `node checks/e2e.mjs feed.mjs` | The same for the OBS feed: picture, speed, phone gone, off and on again |
 | `node checks/e2e.mjs switch.mjs` | The same for scenes: saving two with different lenses, switching with the keys, what is stored |
+| `node checks/e2e.mjs restart.mjs` | The same for starting the setup again, going back, and resetting: what stays, what is gone, and that the old phone is refused |
 | `IRIS_TRAY=1 node checks/e2e.mjs tray.mjs` | Linux only: closing, the tray icon, its menu and the quiet start, with `checks/tray.py` as the desktop's tray. Needs `python3-gi`, and `PYTHON` if that belongs to another Python. |
 | `cargo test -p iris-media -- --ignored webcam` | Linux only: sets the webcam up, watches it, removes it. Changes the system and asks for the password. |
 | `bash checks/update.sh` | Installs, updates and removes a test copy for real. Close Iris first. |
@@ -102,7 +103,8 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **Android and the certificate:** since Android 11 no page can start the installation, it has to begin in the settings. Chrome accepts what was added there, Firefox doesn't by default.
 - **Shortcuts** go by the letter on the key, but digits and letters of other alphabets go by their place. French keyboards need Shift for digits, and Russian ones report no R.
 - **Scenes** send lens and zoom in one `camera` command, because a lens on its own starts at its default zoom. `target` in `scenes.tsx` decides which lens stands in for a missing one, and `limit` in `control/phone.rs` takes over the zoom that the phone really reached.
-- **Onboarding:** `onboarding.tsx`, shown until the first picture and never to someone with a paired phone. `?s=firstRun` starts it, `?s=setPhone` and the other `set…` states open one screen. `welcomed` in the saved preferences ends it.
+- **Onboarding:** `onboarding.tsx`, shown until the first picture and never to someone with a paired phone. `?s=firstRun` starts it, `?s=setPhone` and the other `set…` states open one screen. `welcomed` in the saved preferences ends it. **Start again** in the settings shows it to someone with a paired phone (`control/restart.rs`): `again` in the state is on until a phone connects or the user goes back, and the old ways to connect are kept until then.
+- **Reset:** happens in the running app, without a restart. Whatever a new part of Iris remembers has to be forgotten in `reset` too, unless it is in `settings.json`, `interface.json` or `phones.json`. The data folder itself stays, because without it the next start would take over the folder of a copy from before the ID changed.
 - **One code at home:** its address is `http://…:8480/start/<setup token>#<pairing token>`. The page (`apps/phone/setup.js`) asks the secure address until the phone trusts it, then goes there. Browsers never send what is behind the `#`.
 - **Pairing link:** it can ask up to five times until the user decides, because scanners open it in a preview with cookies of its own before Safari gets it. So the page keeps the address until it is paired, and the controller keeps the code while a number is on screen.
 - **Tailscale's state** is asked for before the user chose anything, because that publishes nothing. The certificate, which publishes the PC's name, only after.

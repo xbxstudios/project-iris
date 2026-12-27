@@ -22,7 +22,7 @@ The onboarding, the OBS feed, the split for Linux, the formatting, the interface
 
 ## Onboarding
 
-Tried with simulated phones only, in Chromium and in the real app on Linux. How Safari behaves here is a guess until someone tries it. To see it again, close Iris and move its data folder away.
+Tried with simulated phones only, in Chromium and in the real app on Linux. How Safari behaves here is a guess until someone tries it. To see it again, use **Settings**, **General**, **Start again**, or **Reset** for a real first start.
 
 - [ ] **At home**, on an iPhone that never trusted this PC: one scan leads through the certificate, and pairing begins without a second scan.
 - [ ] Coming back from Settings, the page goes on by itself. If not, **Continue** does.
@@ -35,6 +35,8 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] With Tailscale on both already, the guide is skipped.
 - [ ] A second phone pairs at home through **Settings**, **Connection**, **Show steps**.
 - [ ] The first picture opens smoothly, **Set up webcam** works there, and "in your call" appears once an app uses it.
+- [ ] **Start again** in the settings leads through the setup with a phone that is already paired, and **Cancel** brings its picture back.
+- [ ] **Reset** forgets the phone, which then says so. It pairs again at home after trusting the new certificate. On Windows, starting with Windows is off afterwards. Tried on Linux with a simulated phone only.
 - [ ] An installed copy with a paired phone starts as before, without the onboarding.
 - [ ] A copy from before the ID changed to `wtf.xbx.iris` keeps its phones, certificates and settings: `%LOCALAPPDATA%\dev.iris.desktop` is gone and `wtf.xbx.iris` is there instead. Right after an update it may take one more start. Tried on Linux only.
 

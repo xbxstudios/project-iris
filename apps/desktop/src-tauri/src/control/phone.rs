@@ -111,7 +111,10 @@ impl Control {
             }
             // The number is read from `access`, and a code that is used up is replaced once it comes to nothing.
             Event::PairRequested(_) => {}
-            Event::PairDone(_) => self.show_code = false,
+            Event::PairDone(_) => {
+                self.show_code = false;
+                self.set_up_done();
+            }
             Event::Connected { conn, device, out } => {
                 if let Some(old) = self.conn.take() {
                     let _ = old.out.send(ServerMsg::Bye { reason: ByeReason::Replaced });
@@ -123,6 +126,7 @@ impl Control {
                 }
                 (self.last_device, self.show_code, self.steps_open, self.expecting) =
                     (Some(device.id.clone()), false, false, None);
+                self.set_up_done();
                 let had = back && self.lost.is_some();
                 self.lost = None;
                 self.conn = Some(Conn {

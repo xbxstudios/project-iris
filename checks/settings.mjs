@@ -63,6 +63,23 @@ ok(
   'the log opens',
   (await calls()).some(c => c.do === 'open' && c.what === 'log'),
 )
+const row = t => `[...document.querySelectorAll('.card button')].find(x=>x.textContent==='${t}')`,
+  did = async c => (await calls()).some(x => x.do === c)
+await b.ev(row('Reset') + '.click()')
+await b.sleep(100)
+ok(
+  'reset asks first',
+  !(await did('reset')) && (await b.ev("/be undone/.test(document.querySelector('.sure').textContent)")),
+)
+ok('Enter is the way out', await b.ev("document.activeElement.textContent==='Cancel'"))
+await b.shot(D + '/out/st-Reset.png')
+await b.ev(row('Cancel') + '.click()')
+await b.sleep(60)
+ok('and can be left', !(await did('reset')) && (await b.ev("!document.querySelector('.sure')")))
+await b.ev("window.fake.set({capture:{...window.fake.state().capture,recording:'on'}})")
+await b.sleep(60)
+ok('neither during a recording', await b.ev(`${row('Reset')}.disabled&&${row('Start again')}.disabled`))
+await b.ev("window.fake.set({capture:{...window.fake.state().capture,recording:'off'}})")
 await page('Connection')
 await b.sleep(250)
 await b.shot(D + '/out/st-Connection.png')

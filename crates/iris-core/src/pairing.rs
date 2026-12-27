@@ -298,6 +298,14 @@ impl Access {
         let _ = self.revoked.send(id.into());
         self.save(&i)
     }
+    /// Forgets every phone, and whatever code, link or request was still open.
+    pub fn revoke_all(&self) -> Result<()> {
+        let mut i = self.inner.lock().unwrap();
+        for d in std::mem::take(&mut *i).devices {
+            let _ = self.revoked.send(d.id);
+        }
+        self.save(&i)
+    }
     pub fn on_revoke(&self) -> broadcast::Receiver<String> {
         self.revoked.subscribe()
     }
@@ -414,6 +422,22 @@ mod tests {
         a.revoke(&id).unwrap();
         assert!(a.device(&c).is_none());
         assert_eq!(gone.try_recv().unwrap(), id);
+    }
+
+    #[test]
+    fn forgetting_everyone_leaves_nothing_open() {
+        let a = Access::open(None).unwrap();
+        let mut gone = a.on_revoke();
+        let phones = [paired(&a), paired(&a)];
+        let ids = phones.each_ref().map(|c| a.device(c).unwrap().id);
+        let link = a.issue_install(&ids[0], 0);
+        let (t, _) = a.issue_token(0);
+        let k = a.redeem(&t, "x", 1).unwrap();
+        a.revoke_all().unwrap();
+        assert!(a.devices().is_empty() && phones.iter().all(|c| a.device(c).is_none()));
+        assert_eq!([gone.try_recv().unwrap(), gone.try_recv().unwrap()], ids);
+        assert!(!a.token_ok(&t, 2) && !a.install_ok(&link, 2) && a.pending(2).is_none());
+        assert_eq!(a.claim(&k.secret, 2).unwrap(), Claim::Refused);
     }
 
     #[test]

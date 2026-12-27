@@ -30,6 +30,12 @@ impl Store {
             .map_err(|e| log::error!("{name} is damaged at line {}, column {}, and not used", e.line(), e.column()))
             .ok()
     }
+    pub fn remove(&self, name: &str) -> Result<()> {
+        match std::fs::remove_file(self.path(name)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
+    }
     /// Written beside the real file first, so a crash cannot leave half a file.
     pub fn save<T: Serialize>(&self, name: &str, v: &T) -> Result<()> {
         let tmp = self.path(&format!("{name}.tmp"));

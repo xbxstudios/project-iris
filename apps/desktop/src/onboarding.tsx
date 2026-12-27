@@ -103,7 +103,7 @@ const LinkUp = ({ on, busy }: { on: boolean[]; busy: string }) => {
 /* Screens */
 const startOver = () => api.send({ do: 'startOver' })
 
-function Doors({ s }: { s: State }) {
+function Doors({ s, leave }: { s: State; leave(): void }) {
   const go = (via: Via) => (e: MouseEvent) => {
     last = spot(e.currentTarget)
     api.send({ do: 'use', via })
@@ -126,6 +126,11 @@ function Doors({ s }: { s: State }) {
           <small>Needs an account, and the app on both. {LOG}</small>
         </button>
       </div>
+      {s.again && (
+        <button className="quiet" onClick={leave}>
+          Cancel
+        </button>
+      )}
     </div>
   )
 }
@@ -251,7 +256,7 @@ const Scan = ({ s, qr }: { s: State; qr: string }) => (
     </Tile>
     <h2>Scan with your phone</h2>
     <p>{s.prefer === 'local' ? 'It guides you from there.' : 'Keep Tailscale on there.'}</p>
-    {!s.devices.length && (
+    {(!s.devices.length || s.again) && (
       <button className="quiet" onClick={startOver}>
         <Icon name={s.prefer === 'local' ? 'Home' : 'Tailscale'} />
         {s.prefer === 'local' ? 'Home network' : 'Tailscale'} · Change
@@ -297,7 +302,7 @@ const Digits = ({ s }: { s: State }) => {
 }
 
 /** The screen for this state while the first phone is set up, with its name. `null` leaves it to the usual messages. */
-export function useOnboarding(s: State, on: boolean, manual: ReactNode): [string, ReactNode] | null {
+export function useOnboarding(s: State, on: boolean, manual: ReactNode, leave: () => void): [string, ReactNode] | null {
   const [skipped, setSkipped] = useState(false),
     [passed, setPassed] = useState(false),
     [again, setAgain] = useState(false),
@@ -321,7 +326,7 @@ export function useOnboarding(s: State, on: boolean, manual: ReactNode): [string
     return () => clearTimeout(t)
   }, [missing])
   if (!on) return null
-  if (first) return ['hello', <Doors s={s} />]
+  if (first) return ['hello', <Doors s={s} leave={leave} />]
   if (s.phase === 'approval' && s.approval) return ['number', <Digits s={s} />]
   const parts = away ? 2 : 3
   if (s.phase === 'connecting') return ['wait', <Wait at={parts - 1} of={parts} />]

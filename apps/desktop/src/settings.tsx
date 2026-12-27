@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type State } from './api'
 import { lasts } from './capture'
-import { Icon, Row, type IconName } from './controls'
+import { Icon, Row, Sure, type IconName } from './controls'
 import icon from './icon.png'
 import { Address } from './messages'
 import { Shortcuts, type ShortcutProps } from './shortcuts'
@@ -35,7 +35,47 @@ const Toggle = ({
   </button>
 )
 
-function General({ s, say, go }: { s: State; say(t: string): void; go(tab: 'Webcam'): void }) {
+type Restart = { setUp(): void; reset(): void }
+function StartAgain({ s, setUp, reset }: { s: State } & Restart) {
+  const [ask, setAsk] = useState(false),
+    off = s.capture.recording !== 'off',
+    why = off ? 'Stop the recording first' : undefined
+  return (
+    <div className="card">
+      <Row title="Setup" note="Everything saved stays">
+        <button className="soft" disabled={off} title={why} onClick={setUp}>
+          Start again
+        </button>
+      </Row>
+      {ask ? (
+        <div className="sure" role="group" aria-label={`Reset ${s.app}?`}>
+          <span>
+            Delete all phones, scenes, presets and settings?
+            <small>This can’t be undone. Recordings and snapshots stay.</small>
+          </span>
+          <Sure yes={`Reset ${s.app}`} no="Cancel" onYes={() => !off && reset()} onNo={() => setAsk(false)} />
+        </div>
+      ) : (
+        <Row title={`Reset ${s.app}`} note="Like the first start">
+          <button className="soft" disabled={off} title={why} onClick={() => setAsk(true)}>
+            Reset
+          </button>
+        </Row>
+      )}
+    </div>
+  )
+}
+function General({
+  s,
+  say,
+  go,
+  restart,
+}: {
+  s: State
+  say(t: string): void
+  go(tab: 'Webcam'): void
+  restart: Restart
+}) {
   const w = s.webcam
   return (
     <>
@@ -86,6 +126,7 @@ function General({ s, say, go }: { s: State; say(t: string): void; go(tab: 'Webc
           </div>
         )}
       </div>
+      <StartAgain s={s} {...restart} />
     </>
   )
 }
@@ -285,6 +326,7 @@ export function Settings({
   onClose,
   go,
   keys,
+  restart,
 }: {
   s: State
   say(t: string): void
@@ -292,6 +334,7 @@ export function Settings({
   onClose(): void
   go(tab: 'Webcam'): void
   keys: ShortcutProps
+  restart: Restart
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     [page, setPage] = useState<(typeof PAGES)[number]>('General')
@@ -336,7 +379,7 @@ export function Settings({
           </header>
           <div className="page" key={page}>
             {page === 'General' ? (
-              <General s={s} say={say} go={go} />
+              <General s={s} say={say} go={go} restart={restart} />
             ) : page === 'Recording' ? (
               <Recording s={s} />
             ) : page === 'Connection' ? (

@@ -69,6 +69,8 @@ export type Command =
   | { do: 'showCode'; via?: Via }
   | { do: 'hideCode' }
   | { do: 'startOver' }
+  | { do: 'setUpAgain' }
+  | { do: 'reset' }
   | { do: 'certificateSteps'; open: boolean }
   | { do: 'decide'; id: string; allow: boolean }
   | { do: 'rename'; id: string; name: string }
@@ -177,6 +179,10 @@ export type State = {
   linux: boolean
   phase: Phase
   problem: string | null
+  /**
+   * The setup was started again from the settings, and the user can still go back.
+   */
+  again: boolean
   code: Code | null
   steps: Steps | null
   approval: Approval | null
