@@ -58,6 +58,12 @@ pub struct UiState {
     pub(super) webcam: Webcam,
     pub(super) firewall_blocks: bool,
     pub(super) starts_with_windows: bool,
+    /// The desktop shows the tray icon. Without it, closing the window quits.
+    pub(super) tray: bool,
+    /// Closing the window leaves the app in the tray.
+    pub(super) keeps_running: bool,
+    /// The window was closed for the first time, and the user should say what that means.
+    pub(super) ask_close: bool,
     /// The packaged version, which is also what the updater compares.
     pub(super) version: String,
     pub(super) update: updater::Status,
@@ -92,6 +98,9 @@ impl Default for UiState {
             webcam: no_webcam(),
             firewall_blocks: false,
             starts_with_windows: false,
+            tray: false,
+            keeps_running: true,
+            ask_close: false,
             version: String::new(),
             update: updater::Status::start(),
             updates_itself: true,

@@ -21,11 +21,11 @@ export const list = async p => {
 }
 
 /** `dbg` is a free port. `gone()` tells whether the app has ended, `kill()` ends it without a goodbye. */
-export async function start({ data, port, dbg, stdio = 'ignore' }) {
+export async function start({ data, port, dbg, stdio = 'ignore', args = [] }) {
   const env = { ...process.env, IRIS_DATA: data, IRIS_LOOPBACK_PORT: String(port) }
   if (!linux) {
     let over = false
-    const p = spawn(EXE, [], {
+    const p = spawn(EXE, args, {
       env: { ...env, IRIS_WEBVIEW_ARGS: `--remote-debugging-port=${dbg}` },
       stdio: ['ignore', stdio, stdio],
     })
@@ -63,7 +63,7 @@ export async function start({ data, port, dbg, stdio = 'ignore' }) {
     }
   }
   const { sessionId } = await call('', {
-    capabilities: { alwaysMatch: { 'webkitgtk:browserOptions': { binary: fs.realpathSync(EXE), args: [] } } },
+    capabilities: { alwaysMatch: { 'webkitgtk:browserOptions': { binary: fs.realpathSync(EXE), args } } },
   })
   const pid = +execFileSync('pgrep', ['-P', driver.pid, '-f', 'iris-desktop']).toString().split('\n')[0],
     gone = () => {

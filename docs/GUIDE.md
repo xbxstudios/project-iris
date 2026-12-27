@@ -38,13 +38,23 @@ Linux has no virtual cameras of its own, so Iris uses the kernel module [v4l2loo
 options v4l2loopback devices=2 exclusive_caps=1,1 card_label="OBS Virtual Camera,Iris"
 ```
 
+## In the background
+
+Once a phone is paired, Iris can go on without its window, so the webcam, a running recording and the OBS feed stay on.
+
+- **Closing the window** asks once whether Iris keeps running. Change it later under **Settings**, **General**, **Keep running when closed**.
+- **The tray icon** shows that Iris is running. A click opens the window. Its menu says how the phone is doing and has **Quit Iris**, which saves a running recording first. Windows may hide the icon behind the arrow by the clock. Drag it out to keep it in sight.
+- **Start Iris with Windows**, or **when you sign in** on Linux, starts it quietly: only the icon appears. Before the first phone is paired, the window opens.
+
+**On Linux** not every desktop has a tray. GNOME needs an extension such as AppIndicator, which Ubuntu brings along. Without a tray, closing the window quits Iris, and starting at sign-in opens the window. If the tray disappears while Iris is hidden, the window comes back after a few seconds.
+
 ## Recording and snapshots
 
 **Record** and the snapshot button are under the video, or press `R` and `S`. **Settings**, **Recording** has the folder and how much still fits.
 
 - A recording holds the finished picture, with crop and adjustments, in the size it had when you started. If you change the crop meanwhile, black bars fill the rest.
 - When the phone is gone or its camera paused, the recording pauses and goes on by itself. After two minutes without the phone it ends and is saved.
-- Closing Iris saves the recording first.
+- Quitting Iris saves the recording first.
 - While recording, the file is called `….recording.mp4`. It stays readable if the PC loses power, up to about the last two seconds. Iris turns it into a normal MP4 at the end, or at the next start after a crash.
 - With less than ten minutes of space left, Iris says so. Before the disk is full, it stops and saves.
 - There is no sound, because the phone's microphone is not used.
@@ -106,4 +116,4 @@ While the GitHub repository is private, no installed app can see its releases. *
 
 **On Linux:** run `sudo apt remove iris`, which also removes the webcam and the ufw rule. Then delete `~/.local/share/dev.iris.desktop`, and `~/.config/autostart/dev.iris.desktop.desktop` if Iris started by itself. With firewalld, close the ports with `sudo firewall-cmd --permanent --remove-port=8443/tcp --remove-port=8480/tcp`.
 
-For a build without the installer: choose **Webcam**, **Remove webcam**, turn off **Open Iris when Windows starts**, remove the "Iris" entries in Windows Firewall, and delete the folder above and the program.
+For a build without the installer: choose **Webcam**, **Remove webcam**, turn off **Start Iris with Windows**, remove the "Iris" entries in Windows Firewall, and delete the folder above and the program.
