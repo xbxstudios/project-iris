@@ -24,7 +24,7 @@ export function CaptureBar({ s, live, say, keys }: { s: State; live: boolean; sa
     [flash, setFlash] = useState(0)
   useEffect(() => {
     if (c.count > seen.current) {
-      if (c.saved?.endsWith('.png')) {
+      if (c.saved && !c.saved.endsWith('.mp4')) {
         say('Snapshot saved')
         setFlash(f => f + 1)
       } else say('Recording saved')

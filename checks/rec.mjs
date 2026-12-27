@@ -22,9 +22,19 @@ export default async ({ ui, ph, st, cmd, ok, sleep, app, data, port }) => {
   const png = ls().find(f => f.endsWith('.png')),
     b = fs.readFileSync(path.join(dir, png))
   ok('snapshot in full size', b.readUInt32BE(16) === 1920 && b.readUInt32BE(20) === 1080, `${png} ${b.length}`)
+  await cmd({ do: 'captureChoice', choice: { quality: 'small', largest: 'p720', snapshots: 'jpeg' } })
+  s = await wait(v => v.capture.choice.largest === 'p720')
+  ok('a recording can be smaller', s?.capture.size.join() === '1280,720', JSON.stringify(s?.capture))
+  await cmd({ do: 'snapshot' })
+  s = await wait(v => v.capture.count === 2)
+  const jpg = ls().find(f => f.endsWith('.jpg'))
+  ok('snapshot as JPEG', jpg && fs.readFileSync(path.join(dir, jpg)).readUInt16BE(0) === 0xffd8, ls().join())
   await ui.ev("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'r',bubbles:true}))")
   s = await wait(v => v.capture.recording === 'on')
   ok('records', s)
+  await cmd({ do: 'captureChoice', choice: { quality: 'high', largest: 'full', snapshots: 'png' } })
+  await sleep(300)
+  ok('choices wait for the end', (await st()).capture.choice.quality === 'small')
   await wait(v => v.capture.seconds >= 4)
   ok(
     'crash-safe file is there',
@@ -39,7 +49,7 @@ export default async ({ ui, ph, st, cmd, ok, sleep, app, data, port }) => {
   s = await wait(v => v.capture.seconds >= at + 2)
   ok('goes on when it returns', s, `${at} -> ${s?.capture.seconds}`)
   await cmd({ do: 'record', on: false })
-  s = await wait(v => v.capture.count === 2)
+  s = await wait(v => v.capture.count === 3)
   ok(
     'saved',
     s?.capture.saved?.endsWith('.mp4') && s.capture.recording === 'off' && !ls().some(f => /recording|saving/.test(f)),

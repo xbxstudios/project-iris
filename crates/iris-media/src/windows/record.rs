@@ -1,8 +1,8 @@
 //! Recording and snapshots of the finished picture. The engine draws each frame into an NV12 texture and a thread of its
 //! own hands it to the hardware encoder. While recording, the file is a fragmented MP4, which stays readable if the app or
 //! the PC stops. Afterwards it is repacked, without encoding again, into the plain MP4 every editor opens.
-pub use crate::recording::{bitrate, rescue, RecordEvent};
 use crate::recording::{finish, part, Clock, Notify, SECOND};
+pub use crate::recording::{rescue, Largest, Plan, Quality, RecordEvent};
 use anyhow::{bail, ensure, Context, Result};
 use std::{
     os::windows::ffi::OsStrExt,
@@ -115,8 +115,8 @@ fn writer(
 }
 
 impl Recording {
-    pub fn start(dev: &ID3D11Device, path: &Path, size: (u32, u32), fps: u32, notify: Notify) -> Result<Self> {
-        let size = (size.0 & !1, size.1 & !1);
+    pub fn start(dev: &ID3D11Device, path: &Path, picture: (u32, u32), plan: Plan, notify: Notify) -> Result<Self> {
+        let (size, fps, bits) = (plan.size(picture), plan.fps, plan.bitrate(picture));
         ensure!(size.0 >= 64 && size.1 >= 64, "the picture is too small to record");
         let half = part(path);
         unsafe {
@@ -134,7 +134,7 @@ impl Recording {
                     Ok(())
                 })?;
                 let out = video(&MFVideoFormat_H264, size, fps)?;
-                out.SetUINT32(&MF_MT_AVG_BITRATE, bitrate(size, fps))?;
+                out.SetUINT32(&MF_MT_AVG_BITRATE, bits)?;
                 out.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High.0 as u32)?;
                 // A fragment starts at a full picture, so this is also what a crash can cost.
                 out.SetUINT32(&MF_MT_MAX_KEYFRAME_SPACING, fps * 2)?;
@@ -266,6 +266,13 @@ pub fn free(folder: &Path) -> Option<u64> {
 
 /// Saves BGRA rows as a PNG.
 pub fn save_png(path: &Path, w: u32, h: u32, bgra: &[u8]) -> Result<()> {
+    save(path, &GUID_ContainerFormatPng, w, h, bgra)
+}
+/// Saves BGRA rows as a JPEG, which is much smaller than a PNG.
+pub fn save_jpeg(path: &Path, w: u32, h: u32, bgra: &[u8]) -> Result<()> {
+    save(path, &GUID_ContainerFormatJpeg, w, h, bgra)
+}
+fn save(path: &Path, format: &GUID, w: u32, h: u32, bgra: &[u8]) -> Result<()> {
     // Opaque, so no program shows it see-through.
     let rgb: Vec<u8> = bgra.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
     let name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
@@ -276,7 +283,7 @@ pub fn save_png(path: &Path, w: u32, h: u32, bgra: &[u8]) -> Result<()> {
                 let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
                 let s = f.CreateStream()?;
                 s.InitializeFromFilename(PCWSTR(name.as_ptr()), GENERIC_WRITE.0)?;
-                let e = f.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
+                let e = f.CreateEncoder(format, std::ptr::null())?;
                 e.Initialize(&s, WICBitmapEncoderNoCache)?;
                 let mut frame = None;
                 e.CreateNewFrame(&mut frame, null_mut())?;

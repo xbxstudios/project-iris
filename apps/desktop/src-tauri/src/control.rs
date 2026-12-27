@@ -13,7 +13,12 @@ mod window;
 
 pub use state::UiState;
 
-use crate::{capture::Capture, log_file, store::Store, system, updater};
+use crate::{
+    capture::{Capture, Choice},
+    log_file,
+    store::Store,
+    system, updater,
+};
 use anyhow::Result;
 use iris_core::{
     certs::*,
@@ -130,6 +135,10 @@ pub enum Command {
         on: bool,
     },
     Snapshot,
+    /// How recordings and snapshots are saved from now on.
+    CaptureChoice {
+        choice: Choice,
+    },
     /// Opens Windows' folder window.
     ChooseFolder,
     /// Opens the folder, at the newest file if there is one.
@@ -607,6 +616,7 @@ impl Control {
             Command::Record { on: true } => self.start_recording(),
             Command::Record { on: false } => self.stop_recording(),
             Command::Snapshot => self.snapshot(),
+            Command::CaptureChoice { choice } => self.choose_capture(choice),
             Command::ChooseFolder => self.choose_folder(),
             Command::ShowCaptures => self.show_captures(),
             Command::Retry => self.retry(),

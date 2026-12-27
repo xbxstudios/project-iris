@@ -6,7 +6,7 @@ use crate::{
     glide::Place,
     gpu::{Gpu, Pass, Target},
     look::{Color, Look, Params, View, GLOW},
-    record::{RecordEvent, Recording},
+    record::{Plan, RecordEvent, Recording},
     stream::{Output, Streaming},
     webcam::{Feed, Watch},
 };
@@ -293,10 +293,15 @@ impl Engine {
     }
 
     /// Records the finished picture from the next frame on. `notify` runs on the recording's own thread.
-    pub fn start_recording(&self, path: &Path, fps: u32, notify: impl Fn(RecordEvent) + Send + 'static) -> Result<()> {
+    pub fn start_recording(
+        &self,
+        path: &Path,
+        plan: Plan,
+        notify: impl Fn(RecordEvent) + Send + 'static,
+    ) -> Result<()> {
         let size = self.size().context("There is no picture to record.")?;
         // Opening the encoder takes a while. The live picture goes on meanwhile.
-        let r = Recording::start(path, size, fps, Box::new(notify))?;
+        let r = Recording::start(path, size, plan, Box::new(notify))?;
         let mut i = self.0.lock().unwrap();
         let to = planes(&i.gpu, r.size);
         i.recording = Some((r, to));

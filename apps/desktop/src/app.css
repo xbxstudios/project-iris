@@ -1400,6 +1400,22 @@ kbd {
   flex: none;
   background: #242424;
 }
+.set-row .seg {
+  flex: none;
+}
+.set-row .seg button {
+  padding: 0 14px;
+}
+.seg.two button {
+  height: 42px;
+}
+.seg.two small {
+  justify-content: center;
+  font-size: 11px;
+}
+.seg button:disabled {
+  opacity: 0.5;
+}
 .set-row .soft.main {
   background: var(--vio);
 }

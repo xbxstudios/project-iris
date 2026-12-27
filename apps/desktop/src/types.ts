@@ -52,12 +52,23 @@ export type Capture = {
    */
   room: number | null
   low: boolean
+  choice: CaptureChoice
+  /**
+   * The size a recording would get now, and what a minute of it needs.
+   */
+  size: [number, number] | null
+  minute: Minute | null
   /**
    * Name of the newest file, and how many there were since the start, so the interface notices each one.
    */
   saved: string | null
   count: number
 }
+
+/**
+ * What the user chose for recordings and snapshots.
+ */
+export type CaptureChoice = { quality: Quality; largest: Largest; snapshots: SnapshotKind }
 
 export type Code = { url: string; qr: string; via: Via; expires: number }
 
@@ -92,11 +103,17 @@ export type Command =
   | { do: 'updateByItself'; on: boolean }
   | { do: 'record'; on: boolean }
   | { do: 'snapshot' }
+  | { do: 'captureChoice'; choice: CaptureChoice }
   | { do: 'chooseFolder' }
   | { do: 'showCaptures' }
   | { do: 'retry' }
 
 export type Device = { id: string; name: string; added: number; lastSeen: number }
+
+/**
+ * The most lines a recording gets. A smaller picture stays as it is.
+ */
+export type Largest = 'full' | 'p1080' | 'p720'
 
 export type Lens = {
   id: string
@@ -132,6 +149,11 @@ export type Look = {
   turns: number
   mirror: boolean
 }
+
+/**
+ * Bytes for a minute of recording in each quality.
+ */
+export type Minute = { small: number; standard: number; high: number }
 
 export type Mode = 'call' | 'studio' | 'remote'
 
@@ -176,9 +198,13 @@ export type Place = {
   glide: boolean
 }
 
+export type Quality = 'small' | 'standard' | 'high'
+
 export type Range = { min: number; max: number; step: number }
 
 export type Recording = 'off' | 'on' | 'paused' | 'saving'
+
+export type SnapshotKind = 'png' | 'jpeg'
 
 export type State = {
   app: string

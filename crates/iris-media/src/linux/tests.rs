@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    record::{rescue, SOFTWARE},
+    record::{rescue, Largest, Quality, SOFTWARE},
     webcam,
 };
 use gstreamer::{self as gst, prelude::*};
@@ -249,7 +249,7 @@ fn a_recording_holds_the_finished_picture_and_survives_a_crash() {
     crate::init().unwrap();
     let dir = folder("rec");
     let (e, file, (tx, rx)) = (Engine::new(None).unwrap(), dir.join("Iris a.mp4"), mpsc::channel());
-    assert!(e.start_recording(&file, 30, |_| {}).is_err(), "nothing to record yet");
+    assert!(e.start_recording(&file, Plan::new(30), |_| {}).is_err(), "nothing to record yet");
     let px = paint(640, 360, RED, GREY);
     let run = |n: usize| {
         for _ in 0..n {
@@ -258,7 +258,7 @@ fn a_recording_holds_the_finished_picture_and_survives_a_crash() {
         }
     };
     run(1);
-    e.start_recording(&file, 30, move |x| {
+    e.start_recording(&file, Plan::new(30), move |x| {
         let _ = tx.send(x);
     })
     .unwrap();
@@ -307,6 +307,51 @@ fn a_recording_holds_the_finished_picture_and_survives_a_crash() {
     let (w, h, px) = e.snapshot().unwrap().unwrap();
     crate::record::save_png(&dir.join("s.png"), w, h, &px).unwrap();
     assert!(std::fs::read(dir.join("s.png")).unwrap().starts_with(b"\x89PNG"));
+    crate::record::save_jpeg(&dir.join("s.jpg"), w, h, &px).unwrap();
+    let jpeg = gst::parse::launch(
+        "filesrc name=in ! jpegdec ! videoconvert ! video/x-raw,format=BGRx ! appsink name=out sync=false",
+    )
+    .unwrap()
+    .downcast::<gst::Pipeline>()
+    .unwrap();
+    jpeg.by_name("in").unwrap().set_property("location", dir.join("s.jpg"));
+    let out = jpeg.by_name("out").unwrap().downcast::<gstreamer_app::AppSink>().unwrap();
+    jpeg.set_state(gst::State::Playing).unwrap();
+    let back = out.pull_sample().unwrap().buffer().unwrap().map_readable().unwrap().to_vec();
+    jpeg.set_state(gst::State::Null).unwrap();
+    assert_eq!(back.len(), px.len());
+    for x in [w / 4, w * 3 / 4] {
+        let at = ((h / 2 * w + x) * 4) as usize;
+        let (a, b) = (&back[at..at + 3], &px[at..at + 3]);
+        assert!(a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 4), "{a:?} is not {b:?}");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_recording_can_be_smaller_than_the_picture() {
+    crate::init().unwrap();
+    let dir = folder("small");
+    let (e, file, (tx, rx)) = (Engine::new(None).unwrap(), dir.join("a.mp4"), mpsc::channel());
+    let px = paint(1920, 1080, RED, GREY);
+    show(&e, &px, 1920, 1080);
+    let plan = Plan { fps: 30, quality: Quality::High, largest: Largest::P720 };
+    e.start_recording(&file, plan, move |x| {
+        let _ = tx.send(x);
+    })
+    .unwrap();
+    for _ in 0..20 {
+        show(&e, &px, 1920, 1080);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    e.stop_recording();
+    done(&rx).1.unwrap();
+    assert_eq!(e.size(), Some((1920, 1080)), "the live picture keeps its size");
+    let (size, all) = play(&file, &[(0.02, 0.02), (0.98, 0.98)]);
+    assert_eq!(size, (1280, 720));
+    let last = &all.last().unwrap().1;
+    close(last[0], RED);
+    close(last[1], GREY);
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -320,7 +365,7 @@ fn records_without_a_hardware_encoder_and_says_when_nothing_came() {
     SOFTWARE.set(true);
     let start = || {
         let tx = tx.clone();
-        e.start_recording(&file, 30, move |x| {
+        e.start_recording(&file, Plan::new(30), move |x| {
             let _ = tx.send(x);
         })
         .unwrap()
@@ -352,7 +397,7 @@ fn recording_4k_leaves_pictures_out_instead_of_stopping() {
     let (e, file, (tx, rx)) = (Arc::new(Engine::new(None).unwrap()), dir.join("a.mp4"), mpsc::channel());
     let t4 = [paint(3840, 2160, RED, GREY), paint(3840, 2160, GREY, RED)];
     show(&e, &t4[0], 3840, 2160);
-    e.start_recording(&file, 30, move |x| {
+    e.start_recording(&file, Plan::new(30), move |x| {
         let _ = tx.send(x);
     })
     .unwrap();

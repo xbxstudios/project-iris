@@ -83,6 +83,9 @@ const base: State = {
     folder: 'C:\\Users\\you\\Videos\\Iris',
     room: q.has('low') ? 240 : 52000,
     low: q.has('low'),
+    choice: { quality: 'standard', largest: 'full', snapshots: 'png' },
+    size: [1920, 1080],
+    minute: { small: 46656000, standard: 93312000, high: 186624000 },
     saved: null,
     count: 0,
   },
@@ -182,6 +185,9 @@ const long: Partial<State> = {
     folder: '\\\\nas-wohnzimmer\\Freigaben\\Videos\\Aleksandra Wiśniewska-Kowalczyk\\Iris',
     room: 3000,
     low: true,
+    choice: { quality: 'high', largest: 'full', snapshots: 'jpeg' },
+    size: [3840, 2160],
+    minute: { small: 300000000, standard: 600000000, high: 900000000 },
     saved: null,
     count: 3,
   },
@@ -259,8 +265,26 @@ export const fake: Api = {
         )
       }
     }
-    if (c.do === 'snapshot')
-      setTimeout(() => set({ capture: { ...s.capture, count: s.capture.count + 1, saved: 'Iris 1.png' } }), 80)
+    if (c.do === 'captureChoice') {
+      const { quality, largest } = c.choice,
+        [w, h] = s.picture ?? [1920, 1080],
+        k = Math.min(1, { full: h, p1080: 1080, p720: 720 }[largest] / h),
+        standard = Math.max(8e6, w * h * k * k * 6) * 7.5,
+        minute = { small: standard / 2, standard, high: standard * 2 }
+      set({
+        capture: {
+          ...s.capture,
+          choice: c.choice,
+          size: [w * k, h * k],
+          minute,
+          room: Math.round(4.85e12 / 60 / minute[quality]) * 60,
+        },
+      })
+    }
+    if (c.do === 'snapshot') {
+      const end = s.capture.choice.snapshots === 'png' ? 'png' : 'jpg'
+      setTimeout(() => set({ capture: { ...s.capture, count: s.capture.count + 1, saved: `Iris 1.${end}` } }), 80)
+    }
     if (c.do === 'updateCheck') {
       set({ update: { is: 'checking' } })
       setTimeout(() => set({ update: { is: 'downloading', version: '0.2.0', percent: 40 } }), 300)

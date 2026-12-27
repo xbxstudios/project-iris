@@ -1,7 +1,7 @@
 //! The finished picture as live H.264, for the OBS feed. Same behavior as ../windows/stream.rs, with an encoder from GStreamer.
 use crate::{
     record::{encoder, source, Line, SOFTWARE},
-    recording::{Clock, SECOND},
+    recording::{bitrate, Clock, SECOND},
 };
 use anyhow::{anyhow, ensure, Result};
 use gstreamer::{self as gst, prelude::*, ClockTime};
@@ -107,7 +107,7 @@ struct Stream {
 impl Stream {
     fn open(size: (u32, u32), out: Output) -> Result<Self> {
         ensure!(size.0 >= 64 && size.1 >= 64, "the picture is too small for a video");
-        let line = Line::new(&format!("{} ! {} ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au ! appsink name=out sync=false", source(size, FPS), encoder(size, FPS, true)?))?;
+        let line = Line::new(&format!("{} ! {} ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au ! appsink name=out sync=false", source(size, FPS), encoder(size, FPS, bitrate(size, FPS), true)?))?;
         let (src, sink) = (line.source()?, line.part("out")?.downcast::<AppSink>().map_err(|_| anyhow!("not a sink"))?);
         sink.set_callbacks(
             AppSinkCallbacks::builder()
