@@ -108,6 +108,8 @@ const first: Partial<State> = { ...off, devices: [], useTailscale: false, useLoc
 const away: Partial<State> = { ...first, useTailscale: true, prefer: 'tailscale' },
   home: Partial<State> = { ...first, useLocal: true, prefer: 'local' }
 const variants: Record<string, Partial<State>> = {
+  reconnecting: { camera: null, stats: null },
+  stalled: { stats: { ...base.stats!, fps: 0, kbps: 0 } },
   firstRun: { ...first, tailscale: { state: 'notInstalled' }, webcam: { ...base.webcam, status: 'missing' } },
   setTailscale: { ...away, tailscale: { state: 'notInstalled' } },
   setPhone: { ...away, tailscale: noHttps(false) },
@@ -186,6 +188,7 @@ const long: Partial<State> = {
 let s: State,
   tell: (s: State) => void = () => {}
 const PHASE: Record<string, Phase> = {
+  stalled: 'reconnecting',
   steps: 'waiting',
   waitingTailscale: 'waiting',
   setTailscale: 'waiting',

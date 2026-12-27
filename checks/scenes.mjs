@@ -184,6 +184,21 @@ ok(
   before + (await b.ev('JSON.stringify(fake.look())+document.querySelector(".win").className')),
 )
 await b.ev("fake.go('live')")
+// The lens gives no picture, but the phone is there: the way back to another lens must stay open.
+await b.sleep(300)
+await b.ev("fake.go('stalled')")
+await b.sleep(100)
+ok('panel stays without a picture', await b.ev("document.querySelector('.win').classList.contains('open')"))
+await b.key('2')
+await b.sleep(80)
+ok('keys work while a lens gives no picture', (await want()).lens === 'Telephoto')
+await b.ev("fake.go('reconnecting')")
+await b.sleep(100)
+before = await asked()
+await b.key('1')
+await b.sleep(80)
+ok('but not while the phone is gone', (await asked()) === before)
+await b.ev("fake.go('live')")
 // 7. deleting asks
 await b.sleep(300)
 await press('Delete')

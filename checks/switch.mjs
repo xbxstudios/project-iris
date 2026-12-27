@@ -26,14 +26,18 @@ export default async ({ ui, ph, st, cmd, ok, shot, sleep, data }) => {
       ),
     count = n => ui.until(`document.querySelectorAll('.scene img').length===${n}`)
   let s = await st()
-  const first = s.camera.lens,
-    other = s.camera.lenses.find(l => l.id !== first).id,
+  // Chromium's second test camera only gives a grey depth picture (Y16), which WebRTC never sends.
+  const [first, silent, other] = s.camera.lenses.map(l => l.id),
     wide = s.picture
   await tab('Scenes')
   await sleep(400)
   await press('Save current')
   await count(1)
   ok('first scene has its picture', true)
+  await cmd({ do: 'camera', lens: silent })
+  ok('a lens without a picture shows as such', await until(v => v.phase === 'reconnecting'))
+  await key('1')
+  ok('and the key of a scene leads out of it', await until(v => /live|weak/.test(v.phase) && v.camera?.lens === first))
   await cmd({ do: 'camera', lens: other })
   ok('another lens', await until(v => v.camera?.lens === other && v.want.lens === other))
   await tab('Camera')

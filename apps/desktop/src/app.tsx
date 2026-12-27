@@ -261,7 +261,10 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
     live = s.phase === 'live' || s.phase === 'weak',
     held = s.phase === 'reconnecting' || s.phase === 'background' || s.phase === 'stopped'
   const [settings, setSettings] = useState(false)
-  const usable = (t: Tab) => live || ((t === 'Phones' || t === 'Webcam') && s.phase !== 'firstRun')
+  // The picture can be gone for a moment while the phone changes its lens, or for good with a lens that gives none. The phone
+  // still listens then, so the next choice must get through.
+  const reachable = live || (s.phase === 'reconnecting' && s.camera?.status === 'live')
+  const usable = (t: Tab) => reachable || ((t === 'Phones' || t === 'Webcam') && s.phase !== 'firstRun')
   // Alone on the stage until the first picture. Someone with a paired phone never gets here.
   const solo = !prefs.welcomed || s.phase === 'firstRun'
   const open = prefs.open && usable(tab) && !solo
@@ -323,7 +326,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
         !e.metaKey &&
         !e.repeat &&
         !(e.target as Element).closest?.('input:not([type=range]),dialog')
-      if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key) && live) {
+      if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key) && reachable) {
         const x = presets[+e.key - 1]
         if (x) {
           e.preventDefault()
@@ -332,7 +335,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
         }
       } else if (plain && /^[1-9]$/.test(e.key)) {
         const x = scenes[+e.key - 1]
-        if (x && live) useScene(x)
+        if (x && reachable) useScene(x)
       } else if (plain && /^[rs]$/i.test(e.key)) {
         const r = s.capture.recording
         if (e.key.toLowerCase() === 's') {
