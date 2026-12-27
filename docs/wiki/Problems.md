@@ -10,7 +10,7 @@ A phone paired over the home network has to pair again if the PC's address chang
 
 ## When something goes wrong
 
-Iris writes errors and key events to a log: **Settings**, **General**, **Log**, **Show** opens its folder with `iris.log` selected. Attach that file to a bug report, and `iris.old.log` too if it is there. If Iris doesn't open, the folder is `%LOCALAPPDATA%\dev.iris.desktop\logs`, on Linux `~/.local/share/dev.iris.desktop/logs`.
+Iris writes errors and key events to a log: **Settings**, **General**, **Log**, **Show** opens its folder with `iris.log` selected. Attach that file to a bug report, and `iris.old.log` too if it is there. If Iris doesn't open, the folder is `%LOCALAPPDATA%\wtf.xbx.iris\logs`, on Linux `~/.local/share/wtf.xbx.iris/logs`.
 
 - Pairing codes, the OBS feed's key, certificate keys, the names of your phones, your user folder and the PC's Tailscale name are left out. Addresses in your own network, the graphics card and the system's version can be in it.
 - Attach only files from `logs`. The folder above it holds your phones and certificates.
