@@ -28,7 +28,7 @@
   <a href="#your-data">Your data</a>
 </p>
 
-> **In development.** The OBS feed is not built yet, and the webcam has not been tested in Zoom or Teams. "Iris" is a working name.
+> **In development.** The OBS feed has not been tried in OBS yet, and the webcam has not been tested in Zoom or Teams. "Iris" is a working name.
 
 ## What you can do
 
@@ -38,6 +38,7 @@
 - **Choose a mode.** Call for 1080p, Studio for up to 4K, Remote for slow connections. The real resolution, frame rate, bitrate and delay are always on screen.
 - **Frame and adjust.** Crop, rotate, mirror, brightness, contrast, saturation and temperature, with presets. The preview, the webcam and recordings show the same picture.
 - **Record and take snapshots.** MP4 video up to 4K and PNG pictures, in a folder you choose. If the phone drops out, the recording waits for it. If the app crashes, the next start saves what was recorded. There is no sound.
+- **Feed OBS directly.** A page for a Browser Source shows only the finished picture, in its full size, and is see-through while no phone is connected.
 - **Connect from anywhere.** At home over Wi-Fi, or away through your own Tailscale network.
 - **Put it on the Home Screen.** The phone page opens full screen from its own icon.
 
@@ -87,6 +88,7 @@ iPhone Safari ── HTTPS + WebSocket ──▶ iris-core     pairing, certific
               ── WebRTC, H.264 ──────▶ iris-media    decode ▶ one adjustment pass on the GPU ▶ preview
                                        iris-camera   the same picture ▶ shared memory ▶ webcam
                                        (iris-media)  the same picture ▶ hardware encoder ▶ MP4
+                                       (iris-media)  the same picture ▶ hardware encoder ▶ OBS feed
                                        apps/desktop  window, controller, interface
 ```
 
@@ -96,6 +98,7 @@ The video is a native layer under a see-through interface, so it never passes th
 | --- | --- |
 | [`apps/desktop/`](apps/desktop) | The Windows app: Tauri, with a React interface in [`src/`](apps/desktop/src) |
 | [`apps/phone/`](apps/phone) | The page the iPhone opens |
+| [`apps/obs/`](apps/obs) | The page for a Browser Source in OBS |
 | [`crates/iris-core/`](crates/iris-core) | Protocol, pairing, certificates and the HTTPS server. No video code. |
 | [`crates/iris-media/`](crates/iris-media) | WebRTC receiver, decoder, GPU pass, native preview, recorder |
 | [`crates/iris-camera/`](crates/iris-camera) | The webcam that Windows loads for other apps |
@@ -120,6 +123,7 @@ The display name is `productName` in [`tauri.conf.json`](apps/desktop/src-tauri/
 - A pairing code works once and expires after five minutes.
 - The local certificate authority is made on your PC. Its key is encrypted for your Windows account, and it can vouch only for private addresses.
 - While the certificate steps are on screen, port 8480 offers the public certificate over plain HTTP, with its own code.
+- The OBS feed is off until you turn it on. It listens on this PC only, port 8481, and answers only to its own address, which holds a secret key.
 - Updates install only if they are signed with the project's key, and only when you press the button.
 
 ## Your data
@@ -139,7 +143,7 @@ To remove everything, see [Uninstall](docs/GUIDE.md#uninstall).
 
 | Guide | What's in it |
 | --- | --- |
-| [Setup and help](docs/GUIDE.md) | Webcam, recording, Home Screen app, firewall, updates, uninstall |
+| [Setup and help](docs/GUIDE.md) | Webcam, recording, OBS, Home Screen app, firewall, updates, uninstall |
 | [Manual tests](docs/TESTING.md) | What a person still has to try on real devices |
 | [Releasing](docs/RELEASING.md) | Versions, the signing key and publishing |
 | [Handoff](docs/HANDOFF.md) | Where the work stands and what comes next |

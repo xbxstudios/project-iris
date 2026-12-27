@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- The OBS feed. Shows the finished picture and nothing else. See-through while there is none. -->
+<meta charset="utf-8">
+<title>{{APP}}</title>
+<style nonce="{{NONCE}}">html,body{height:100%;margin:0;background:transparent;overflow:hidden}canvas{display:block;width:100%;height:100%;object-fit:contain}</style>
+<canvas width="16" height="9"></canvas>
+<script nonce="{{NONCE}}">
+'use strict'
+const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d')
+// `blank` also drops pictures that were still being decoded when the phone went away.
+let blank = true
+const clear = () => { blank = true; ctx.clearRect(0, 0, canvas.width, canvas.height) }
+const draw = f => {
+  if (!blank) {
+    // Setting a canvas size clears it, so only when it changed.
+    if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) { canvas.width = f.displayWidth; canvas.height = f.displayHeight }
+    ctx.drawImage(f, 0, 0, canvas.width, canvas.height)
+  }
+  f.close()
+}
+
+/** The parameter set at the start of a full picture. It names the codec, and a new one means a new size. */
+const parameters = b => {
+  let from = -1
+  for (let i = 0; i + 3 < b.length; i++) if (!b[i] && !b[i + 1] && b[i + 2] === 1) {
+    if (from >= 0) return b.subarray(from, i)
+    if ((b[i + 3] & 31) === 7) from = i + 4
+  }
+  return null
+}
+const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('')
+
+function connect() {
+  const ws = new WebSocket(location.href.replace(/^http/, 'ws').replace(/\/?$/, '/live'))
+  ws.binaryType = 'arraybuffer'
+  let known = ''
+  // Any problem starts over, and starting over always begins with a full picture.
+  const decoder = new VideoDecoder({ output: draw, error: e => { console.warn(e.message); ws.close() } })
+  ws.onmessage = ({ data }) => {
+    if (!data.byteLength) return clear()
+    const v = new DataView(data), key = v.getUint8(0) === 1, h264 = new Uint8Array(data, 9)
+    try {
+      if (key) {
+        const p = parameters(h264), now = p ? hex(p) : ''
+        if (now && now !== known) {
+          known = now
+          decoder.configure({ codec: 'avc1.' + now.slice(0, 6), optimizeForLatency: true, colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false } })
+        }
+      }
+      if (!known) return
+      blank = false
+      decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: Number(v.getBigInt64(1, true)), data: h264 }))
+    } catch (e) { console.warn(e.message); ws.close() }
+  }
+  ws.onclose = () => { clear(); if (decoder.state !== 'closed') decoder.close(); setTimeout(connect, 1000) }
+}
+connect()
+</script>

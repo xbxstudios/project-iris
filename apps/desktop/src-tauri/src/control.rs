@@ -2,7 +2,7 @@
 //! and the interface gets one complete description of what to show.
 use crate::{capture::{self, Capture, Recording}, store::Store, updater, windows};
 use anyhow::{Context, Result};
-use iris_core::{certs::*, net, pairing::*, phase::*, protocol::*, qr_svg, server::*, tailscale, unix_now, APP_NAME, CERT_PORT, HTTPS_PORT};
+use iris_core::{certs::*, feed::{self, Feed, FeedEvent}, net, pairing::*, phase::*, protocol::*, qr_svg, server::*, tailscale, unix_now, APP_NAME, CERT_PORT, FEED_PORT, HTTPS_PORT};
 use iris_media::{receive, record::{self, RecordEvent}, webcam, Engine, Session, SessionEvent, Stats};
 use serde::{Deserialize, Serialize};
 use std::{net::{Ipv4Addr, SocketAddr}, path::PathBuf, sync::{atomic::{AtomicBool, Ordering::SeqCst}, Arc, Mutex}, time::{Duration, Instant}};
@@ -38,6 +38,8 @@ pub enum Command {
     /// Turns one way to connect on or off. The last one stays on.
     Connection { via: Via, on: bool },
     StartWithWindows { on: bool },
+    /// The page for a Browser Source in OBS.
+    Feed { on: bool },
     Open { what: Place },
     UpdateCheck,
     /// Restarts the app into the downloaded version.
@@ -57,11 +59,11 @@ pub enum Command {
 pub enum Place { Source, Releases, Data }
 const SOURCE: &str = "https://github.com/xbxstudios/project-iris";
 
-pub enum Input { Ui(Command), Server(Event), Media { run: u64, event: SessionEvent }, Tailscale(tailscale::Status), Certificate(String, Result<rustls::sign::CertifiedKey>), Webcam(Result<Option<WebcamStatus>>), WebcamUse(bool), WebcamName(String), Firewall(Result<bool>), /** The picture may have a new shape. */ Look, Update(updater::Status), UpdateReady(Box<updater::Ready>), UpdateRefused(Box<updater::Ready>), /** The encoder is open, or could not be. */ Started(Result<()>), Record(RecordEvent), Rescued(Vec<PathBuf>), Snapshot(Result<PathBuf>), Folder(Result<Option<PathBuf>>), /** The window was asked to close. */ Close, Tick }
+pub enum Input { Ui(Command), Server(Event), Media { run: u64, event: SessionEvent }, Tailscale(tailscale::Status), Certificate(String, Result<rustls::sign::CertifiedKey>), Webcam(Result<Option<WebcamStatus>>), WebcamUse(bool), Feed(FeedEvent), WebcamName(String), Firewall(Result<bool>), /** The picture may have a new shape. */ Look, Update(updater::Status), UpdateReady(Box<updater::Ready>), UpdateRefused(Box<updater::Ready>), /** The encoder is open, or could not be. */ Started(Result<()>), Record(RecordEvent), Rescued(Vec<PathBuf>), Snapshot(Result<PathBuf>), Folder(Result<Option<PathBuf>>), /** The window was asked to close. */ Close, Tick }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-struct Settings { tailscale: bool, local: bool, certificate_done: bool, prefer: Option<Via>, want: CameraRequest, /** Look for updates only when asked. */ manual_updates: bool, folder: Option<PathBuf> }
+struct Settings { tailscale: bool, local: bool, certificate_done: bool, prefer: Option<Via>, want: CameraRequest, /** Look for updates only when asked. */ manual_updates: bool, folder: Option<PathBuf>, feed: bool, /** Part of the feed's address. */ feed_key: Option<String> }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -106,11 +108,14 @@ pub struct UiState {
     update: updater::Status,
     updates_itself: bool,
     capture: Capture,
+    /// Where OBS finds the feed, while it is on.
+    feed: Option<String>,
+    feed_watched: bool,
 }
 fn no_webcam() -> Webcam { Webcam { status: WebcamStatus::Missing, in_use: false, problem: None, name: APP_NAME.into() } }
 impl Default for UiState {
     fn default() -> Self {
-        Self { app: APP_NAME.into(), phase: Phase::Connecting, problem: None, code: None, steps: None, approval: None, devices: vec![], connected: None, camera: None, want: Default::default(), stats: None, picture: None, use_tailscale: false, use_local: false, prefer: None, tailscale: None, lan: None, can_close_code: false, webcam: no_webcam(), firewall_blocks: false, starts_with_windows: false, version: String::new(), update: updater::Status::start(), updates_itself: true, capture: Capture::default() }
+        Self { app: APP_NAME.into(), phase: Phase::Connecting, problem: None, code: None, steps: None, approval: None, devices: vec![], connected: None, camera: None, want: Default::default(), stats: None, picture: None, use_tailscale: false, use_local: false, prefer: None, tailscale: None, lan: None, can_close_code: false, webcam: no_webcam(), firewall_blocks: false, starts_with_windows: false, version: String::new(), update: updater::Status::start(), updates_itself: true, capture: Capture::default(), feed: None, feed_watched: false }
     }
 }
 
@@ -130,6 +135,7 @@ pub struct Control {
     bound: Vec<SocketAddr>, lan: Option<Ipv4Addr>, issued_for: Option<Ipv4Addr>, issued: Option<Instant>, test: Option<u16>,
     webcam: Webcam, webcam_checked: Instant, keeping: Arc<AtomicBool>, firewall_blocks: bool, allowing: bool, starts_with_windows: bool,
     update: updater::Status, ready: Option<Box<updater::Ready>>, update_due: Instant,
+    feed: Feed, feed_watched: bool, was_live: bool,
     capture: Capture, starting: bool, newest: Option<PathBuf>, choosing: bool, closing: bool,
     /// Settings changed since they were last written. Dragging a slider changes them many times per second.
     dirty: bool,
@@ -143,14 +149,18 @@ impl Control {
         let ca = LocalCa::open(&store.path("certificates"))?;
         let (etx, mut erx) = unbounded_channel();
         let server = Server::new(access.clone(), certs.clone(), ca.der.clone(), phone_page(), etx)?;
-        let set: Settings = store.load("settings.json").unwrap_or_default();
+        let mut set: Settings = store.load("settings.json").unwrap_or_default();
+        let new_key = set.feed_key.is_none();
+        let (ftx, mut frx) = unbounded_channel();
+        let feed = Feed::new(set.feed_key.get_or_insert_with(feed::new_key).clone(), include_str!("../../../obs/index.html"), ftx);
         // Automated runs stay on this PC: loopback only, on their own port.
         let test = std::env::var("IRIS_LOOPBACK_PORT").ok().and_then(|p| p.parse().ok());
         let mut c = Self {
             app, tx: tx.clone(), store, engine, latest, access, certs, ca, server, set, conn: None, lost: None, runs: 0, last_device: None, code: None, show_code: false,
-            steps: None, steps_open: false, problem: None, blocked: None, expecting: None, tailscale: None, asked_tailscale: None, certificate: None, fetching: false, bound: vec![], lan: None, issued_for: None, issued: None, test, webcam: no_webcam(), webcam_checked: Instant::now(), keeping: Default::default(), firewall_blocks: false, allowing: false, starts_with_windows: windows::starts_with_windows(), update: updater::Status::start(), ready: None, update_due: Instant::now() + updater::FIRST, capture: Capture::default(), starting: false, newest: None, choosing: false, closing: false, dirty: false,
+            steps: None, steps_open: false, problem: None, blocked: None, expecting: None, tailscale: None, asked_tailscale: None, certificate: None, fetching: false, bound: vec![], lan: None, issued_for: None, issued: None, test, webcam: no_webcam(), webcam_checked: Instant::now(), keeping: Default::default(), firewall_blocks: false, allowing: false, starts_with_windows: windows::starts_with_windows(), update: updater::Status::start(), ready: None, update_due: Instant::now() + updater::FIRST, feed, feed_watched: false, was_live: false, capture: Capture::default(), starting: false, newest: None, choosing: false, closing: false, dirty: new_key,
         };
-        let (ev, tick) = (tx.clone(), tx.clone());
+        let (ev, tick, fed) = (tx.clone(), tx.clone(), tx.clone());
+        tauri::async_runtime::spawn(async move { while let Some(e) = frx.recv().await { if fed.send(Input::Feed(e)).is_err() { break } } });
         tauri::async_runtime::spawn(async move { while let Some(e) = erx.recv().await { if ev.send(Input::Server(e)).is_err() { break } } });
         tauri::async_runtime::spawn(async move {
             let mut t = tokio::time::interval(Duration::from_secs(1));
@@ -181,6 +191,7 @@ impl Control {
         }
         tauri::async_runtime::spawn(async move {
             c.server.set_want(c.set.want.clone());
+            if c.set.feed { c.open_feed(); }
             while let Some(i) = rx.recv().await {
                 c.handle(i);
                 c.publish();
@@ -217,6 +228,12 @@ impl Control {
                 (self.webcam.status, self.webcam.problem) = match r { Ok(s) => (s.unwrap_or(before), None), Err(e) => (before, Some(format!("{e:#}"))) };
             }
             Input::WebcamUse(on) => self.webcam.in_use = on,
+            Input::Feed(FeedEvent::Watched(on)) => {
+                self.feed_watched = on;
+                let input = self.feed.input();
+                self.engine.set_stream(on.then(|| Arc::new(move |key, time, h264: &[u8]| input.picture(key, time, h264)) as _));
+            }
+            Input::Feed(FeedEvent::Fresh) => self.engine.refresh_stream(),
             Input::Look => {}
             Input::Update(s) => self.update = s,
             Input::UpdateReady(r) => { self.update = updater::Status::Ready { version: r.version() }; self.ready = Some(r); }
@@ -338,6 +355,7 @@ impl Control {
                 if let Err(e) = windows::start_with_windows(on) { self.problem = Some(format!("Windows did not accept the change. {e:#}")); }
                 self.starts_with_windows = windows::starts_with_windows();
             }
+            Command::Feed { on } => { self.set.feed = on; self.save(); if on { self.open_feed() } else { self.feed.close() } }
             Command::Open { what } => match what {
                 Place::Source => windows::open(SOURCE),
                 Place::Releases => windows::open(&format!("{SOURCE}/releases")),
@@ -378,6 +396,10 @@ impl Control {
             },
             Command::Retry => { (self.problem, self.blocked) = (None, None); self.bound.clear(); self.asked_tailscale = None; let _ = self.server.listen(&[], &[]); self.network(); }
         }
+    }
+    fn open_feed(&mut self) {
+        let port = if self.test.is_some() { 0 } else { FEED_PORT };
+        if let Err(e) = self.feed.open(port) { self.problem = Some(format!("The OBS feed can't start: {e:#}. Another program may be using it.")); }
     }
     fn folder(&self) -> PathBuf { capture::folder(&self.set.folder, &self.store.path("")) }
     fn captured(&mut self, p: PathBuf) {
@@ -587,14 +609,17 @@ impl Control {
 
     fn publish(&mut self) {
         self.follow_phone();
-        self.engine.set_webcam(matches!(self.phase(), Phase::Live | Phase::Weak));
+        let live = matches!(self.phase(), Phase::Live | Phase::Weak);
+        self.engine.set_webcam(live);
+        // OBS shows what is behind the feed then, never a frozen picture.
+        if std::mem::replace(&mut self.was_live, live) && !live { self.feed.input().blank(); }
         let device = self.conn.as_ref().map(|c| &c.device).or(self.lost.as_ref().map(|l| &l.device));
         let s = UiState {
             app: APP_NAME.into(), phase: self.phase(), problem: self.blocked.clone().or(self.problem.clone()), code: self.code.clone(), steps: self.steps.clone(), approval: self.access.pending(unix_now()),
             devices: self.access.devices(), connected: device.map(|d| d.id.clone()), camera: self.conn.as_ref().map(|c| c.report.clone()), want: self.set.want.clone(),
             stats: self.conn.as_ref().and_then(|c| c.stats.clone()), picture: self.engine.size(), use_tailscale: self.set.tailscale, use_local: self.set.local, prefer: self.set.prefer,
             tailscale: self.tailscale.clone(), lan: self.lan, can_close_code: self.conn.is_some() || self.lost.is_some(), webcam: self.webcam.clone(),
-            firewall_blocks: self.firewall_blocks, starts_with_windows: self.starts_with_windows, version: self.app.package_info().version.to_string(), update: self.update.clone(), updates_itself: !self.set.manual_updates, capture: self.capture.clone(),
+            firewall_blocks: self.firewall_blocks, starts_with_windows: self.starts_with_windows, version: self.app.package_info().version.to_string(), update: self.update.clone(), updates_itself: !self.set.manual_updates, capture: self.capture.clone(), feed: self.feed.url(), feed_watched: self.feed_watched,
         };
         let mut old = self.latest.lock().unwrap();
         if *old != s { *old = s.clone(); drop(old); let _ = self.app.emit("state", s); }

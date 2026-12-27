@@ -29,6 +29,7 @@ Rules from the owner that still hold:
 | Pairing, certificates, HTTPS server, protocol | `crates/iris-core` |
 | Receiving, decoding, adjustments, native preview | `crates/iris-media/src/{rtc,decode,engine,look}.rs` |
 | Recording and snapshots | `crates/iris-media/src/record.rs`, `apps/desktop/src-tauri/src/capture.rs`, `apps/desktop/src/capture.tsx` |
+| OBS feed | `crates/iris-core/src/feed.rs` (server), `apps/obs` (page), `crates/iris-media/src/stream.rs` (encoder) |
 | Virtual webcam, its setup, its plain name | `crates/iris-camera`, `crates/iris-media/src/webcam.rs` |
 | Controller: one queue, one state for the interface | `apps/desktop/src-tauri/src/control.rs` |
 | Firewall, start with Windows, folders | `apps/desktop/src-tauri/src/windows.rs` |
@@ -38,10 +39,9 @@ Rules from the owner that still hold:
 
 ## Not built yet
 
-1. **OBS feed:** a clean local page for a Browser Source, without any interface. The webcam already works as the other way into OBS. It must stay local, on loopback, and the picture must be the finished one. The recorder's encoder path can probably serve it.
-2. **Final motion review** with the skills `improve-animations` and `review-animations`.
-3. **A 60-minute session** without a crash, growing memory or growing delay.
-4. **Measured latency, resolution and frame rate per mode**, written into the docs.
+1. **Final motion review** with the skills `improve-animations` and `review-animations`.
+2. **A 60-minute session** without a crash, growing memory or growing delay.
+3. **Measured latency, resolution and frame rate per mode**, written into the docs.
 
 ## Not tested on real devices
 
@@ -50,6 +50,7 @@ The owner was away from the PC, so everything below is only covered by simulated
 - **Waiting for a Windows permission prompt:** **Allow phones** (firewall), **Update webcam**, the plain name "Iris" and whether it survives a restart, uninstalling with a webcam installed. Dismissing the network question left block rules for the debug build, so the app will probably open on "Windows is blocking your phone".
 - **Discord, OBS, Zoom, Teams** with the current webcam. The one installed on this PC is older than the code, so the app will ask to update it.
 - **iPhone:** faster zoom, the new page, Home Screen app, recording a real stream. The list of paired phones was empty, so the phone has to pair again.
+- **OBS feed:** its encoder has never run. It was written away from the PC and only compiled for Windows. The server's tests ran under Wine, and the page played H.264 made by ffmpeg in Edge. First run `cargo test -p iris-media the_feed`, then `node checks/e2e.mjs feed.mjs`, then try it in OBS.
 - **Recording:** the folder window, and stopping on a full disk.
 
 ## Workflows: must be tested first
@@ -58,7 +59,7 @@ The release flow and the cheaper **Checks** were merged without a single run on 
 
 Only checked on a PC: the files are valid YAML, and release-please's own code raises the version in `Cargo.toml` and `Cargo.lock`. The build options were only tried on `iris-camera`. The recording tests have never run on GitHub either.
 
-1. **Lint** the workflows with [actionlint](https://github.com/rhysd/actionlint). It costs no minutes.
+1. **Lint**: done. [actionlint](https://github.com/rhysd/actionlint) 1.7.12 with shellcheck finds nothing.
 2. **Run Checks with its exact `cargo test` command on the PC**, for the time and to see that all tests pass with unoptimized dependencies. If the video tests get too slow, give only the packages they need `opt-level=2`.
 3. **Run Checks twice on GitHub**, by hand. Before, a run without a cache took 22 minutes. The second run shows what the cache saves. Look whether `aws-lc-sys` is compiled again there: it was once, despite the cache, and took about 3 minutes. The cause is unknown, `CARGO_LOG=cargo::core::compiler::fingerprint=info` names it.
 4. **Try the release flow** once the list in [RELEASING.md](RELEASING.md) is done and the owner agrees: `RELEASES_ENABLED`, the release pull request (does it say 0.1.0?), the draft, the installer, `latest.json`, and an update from an installed version.
@@ -78,6 +79,7 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 | `bash checks/all.sh` | Interface and phone page in headless Edge, with pictures in `checks/out`. Needs `pnpm dev` in `apps/desktop`. |
 | `node checks/e2e.mjs more.mjs` | The real app with a simulated phone: pairing, lenses, modes, reconnecting, removing |
 | `node checks/e2e.mjs rec.mjs` | The same for recording: pausing, a crash, closing while recording |
+| `node checks/e2e.mjs feed.mjs` | The same for the OBS feed: picture, speed, phone gone, off and on again |
 | `bash checks/update.sh` | Installs, updates and removes a test copy for real. Close Iris first. |
 
 The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `apps/desktop`. They use their own data folder and port, and leave the real webcam alone. `python checks/sheet.py checks/out sheet.png 3 0.6 name name…` puts pictures side by side.
@@ -88,6 +90,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **Version:** only in `Cargo.toml`. release-please raises it, see [RELEASING.md](RELEASING.md).
 - **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed (`build.rs` hashes it).
 - **Webcam name:** Windows adds "(Windows Virtual Camera)". Only an admin can set the plain name, and Windows forgets it when its camera service restarts. Hence the task "Iris webcam name".
+- **OBS feed:** the encoder is driven directly, because Windows' MP4 writer holds pictures back until the next full one. It runs only while somebody watches, and opens anew when the picture's size changes.
 - **Zoom:** send only the zoom. Sending torch or white balance with it makes Safari rebuild the camera, which is slow.
 - **Home Screen app:** iOS keeps its cookies apart from Safari's, so pairing passes over through a single-use link.
 - **Recording times** come from the camera, not from arrival. Opening the encoder takes about 0.4 s and must not hold the engine's lock.
