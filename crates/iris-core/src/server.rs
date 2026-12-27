@@ -460,7 +460,9 @@ impl Server {
             let srv = axum_server::from_tcp_rustls(l, self.tls.clone())?.handle(h.clone());
             let app = self.app.clone();
             tokio::spawn(async move {
-                let _ = srv.serve(app.into_make_service()).await;
+                if let Err(e) = srv.serve(app.into_make_service()).await {
+                    log::error!("the phone connection ended: {e}");
+                }
             });
             open.insert(at, h);
         }
@@ -530,7 +532,9 @@ impl Server {
         *cur = Some((
             at,
             tokio::spawn(async move {
-                let _ = axum::serve(l, app).await;
+                if let Err(e) = axum::serve(l, app).await {
+                    log::error!("the certificate page ended: {e}");
+                }
             }),
         ));
         Ok(Some(at))

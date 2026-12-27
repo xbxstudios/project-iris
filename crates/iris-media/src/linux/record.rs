@@ -176,7 +176,7 @@ impl Recording {
             drop(l);
             // What was written before a problem is still good, so the file is finished either way.
             if let Err(e) = &r {
-                eprintln!("recording broke off: {e:#}");
+                log::error!("recording broke off: {e:#}");
             }
             let done = if last.load(Relaxed) >= 0 {
                 finish(&path, r.is_err())

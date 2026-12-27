@@ -124,7 +124,9 @@ impl Feed {
         self.open = Some((
             at,
             tokio::spawn(async move {
-                let _ = axum::serve(l, app).await;
+                if let Err(e) = axum::serve(l, app).await {
+                    log::error!("the OBS feed ended: {e}");
+                }
             }),
         ));
         Ok(())
