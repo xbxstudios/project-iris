@@ -1,12 +1,5 @@
 //! What Windows asks of a camera DLL.
-use std::{
-    ffi::c_void,
-    ptr::null_mut,
-    sync::{
-        atomic::{AtomicI32, Ordering::SeqCst},
-        Mutex,
-    },
-};
+use std::{ffi::c_void, ptr::null_mut, sync::Mutex};
 use windows::{
     core::*,
     Win32::{
@@ -19,21 +12,6 @@ use windows_core::implement;
 
 pub const CLSID: GUID = GUID::from_u128(0x56B8C869_FD05_4BF6_8B4B_277DFB26E42B);
 pub const CLSID_TEXT: &str = "{56B8C869-FD05-4BF6-8B4B-277DFB26E42B}";
-
-/// Windows may unload the DLL once nothing from it is alive.
-static OBJECTS: AtomicI32 = AtomicI32::new(0);
-pub(crate) struct Alive;
-impl Alive {
-    pub fn new() -> Self {
-        OBJECTS.fetch_add(1, SeqCst);
-        Alive
-    }
-}
-impl Drop for Alive {
-    fn drop(&mut self) {
-        OBJECTS.fetch_sub(1, SeqCst);
-    }
-}
 
 pub(crate) fn attributes(n: u32) -> Result<IMFAttributes> {
     let mut a = None;
@@ -48,7 +26,6 @@ type G = *const GUID;
 struct Activator {
     attrs: IMFAttributes,
     src: Mutex<Option<IMFMediaSourceEx>>,
-    _a: Alive,
 }
 // Windows keeps its own notes on the activator, so all attribute calls go to a normal attribute store.
 macro_rules! forward { ($($n:ident($($a:ident: $t:ty),*) $(-> $r:ty)?;)*) => { $(forward!(@ $n($($a: $t),*) $(-> $r)?);)* };
@@ -104,11 +81,10 @@ impl IClassFactory_Impl for Factory_Impl {
         unsafe {
             attrs.SetUINT32(&MF_VIRTUALCAMERA_PROVIDE_ASSOCIATED_CAMERA_SOURCES, 1)?;
             attrs.SetGUID(&MFT_TRANSFORM_CLSID_Attribute, &CLSID)?;
-            IMFActivate::from(Activator { attrs, src: Mutex::new(None), _a: Alive::new() }).query(iid, out).ok()
+            IMFActivate::from(Activator { attrs, src: Mutex::new(None) }).query(iid, out).ok()
         }
     }
-    fn LockServer(&self, l: BOOL) -> Result<()> {
-        OBJECTS.fetch_add(if l.as_bool() { 1 } else { -1 }, SeqCst);
+    fn LockServer(&self, _: BOOL) -> Result<()> {
         Ok(())
     }
 }
@@ -126,11 +102,8 @@ pub unsafe extern "system" fn DllGetClassObject(class: G, iid: G, out: *mut *mut
     }
     IClassFactory::from(Factory).query(iid, out)
 }
+/// Never. A thread that is just ending would lose its code, and loading the DLL again costs the next app time.
 #[no_mangle]
 pub extern "system" fn DllCanUnloadNow() -> HRESULT {
-    if OBJECTS.load(SeqCst) == 0 {
-        S_OK
-    } else {
-        S_FALSE
-    }
+    S_FALSE
 }

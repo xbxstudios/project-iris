@@ -1,8 +1,4 @@
-use crate::{
-    camera::{attributes, Alive},
-    link::*,
-    picture::placeholder,
-};
+use crate::{camera::attributes, link::*, picture::placeholder};
 use std::{
     collections::VecDeque,
     ffi::c_void,
@@ -83,7 +79,6 @@ struct Stream {
     core: Arc<Core>,
     desc: IMFStreamDescriptor,
     attrs: IMFAttributes,
-    _a: Alive,
 }
 
 fn media_type(fps: u32) -> Result<IMFMediaType> {
@@ -144,14 +139,13 @@ impl Stream {
                 source: None,
             };
             let core = Arc::new(Core { st: Mutex::new(st), cv: Condvar::new(), empty: placeholder() });
-            let (c, alive) = (core.clone(), Alive::new());
+            let c = core.clone();
             std::thread::spawn(move || {
-                let _k = alive;
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
                 work(&c);
                 CoUninitialize();
             });
-            Ok(ComObject::new(Stream { core, desc, attrs, _a: Alive::new() }))
+            Ok(ComObject::new(Stream { core, desc, attrs }))
         }
     }
     fn q(&self) -> Result<IMFMediaEventQueue> {
@@ -189,22 +183,27 @@ impl Stream {
         }
     }
     fn shutdown(&self) {
-        let mut s = self.core.st.lock().unwrap();
-        (s.quit, s.source, s.alloc) = (true, None, None);
-        s.note(Step::Closed, 0);
-        s.tokens.clear();
-        if let Some(q) = s.queue.take() {
+        let (queue, _source, _alloc) = {
+            let mut s = self.core.st.lock().unwrap();
+            s.quit = true;
+            s.note(Step::Closed, 0);
+            s.tokens.clear();
+            self.core.cv.notify_all();
+            (s.queue.take(), s.source.take(), s.alloc.take())
+        };
+        // Outside the lock, because whoever waits for events is told now and may call back.
+        if let Some(q) = queue {
             unsafe {
                 let _ = q.Shutdown();
             }
         }
-        self.core.cv.notify_all();
     }
 }
 
 /// Answers one request at a time, paced to the chosen frame rate.
 fn work(c: &Core) {
-    let (mut link, mut last, mut seen) = (None::<Link>, Instant::now(), 0);
+    // Windows also loads this code into the app itself, which may not create the memory. There it stays without.
+    let (mut link, mut last, mut seen) = (Link::create().ok(), Instant::now(), 0);
     // The start whose first pictures were noted: any picture, and one from the phone.
     let (mut any, mut real) = (None, None);
     loop {
@@ -212,8 +211,6 @@ fn work(c: &Core) {
             let mut s = c.st.lock().unwrap();
             loop {
                 let running = s.state == MF_STREAM_STATE_RUNNING;
-                // Not earlier: Windows also loads this code into the app itself, which may not create the memory.
-                // Not later either: the app needs a moment to send the first picture.
                 if running && link.is_none() {
                     link = Link::create().ok();
                 }
@@ -402,7 +399,6 @@ struct Source {
     attrs: IMFAttributes,
     stream: ComObject<Stream>,
     selected: AtomicBool,
-    _a: Alive,
 }
 
 pub fn create(from: &IMFAttributes) -> Result<IMFMediaSourceEx> {
@@ -427,7 +423,6 @@ pub fn create(from: &IMFAttributes) -> Result<IMFMediaSourceEx> {
             attrs,
             stream: stream.clone(),
             selected: AtomicBool::new(false),
-            _a: Alive::new(),
         });
         let ex: IMFMediaSourceEx = o.to_interface();
         stream.core.st.lock().unwrap().source = Some(ex.cast()?);
@@ -582,5 +577,9 @@ mod tests {
             assert_eq!(next(&s), picture);
         }
         o.shutdown();
+        // The next test expects the memory to be gone.
+        while Link::attach().is_ok() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }

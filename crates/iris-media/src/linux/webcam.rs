@@ -54,6 +54,13 @@ pub fn ensure(name: &str) -> Result<String> {
     Ok(name.into())
 }
 
+/// A camera on Linux starts at once, so there is nothing to keep ready.
+pub fn hold(_: &str) {}
+pub struct Pause(());
+pub fn pause() -> Pause {
+    Pause(())
+}
+
 /// Whether another program of this user has the camera open.
 fn used(dev: &Path) -> bool {
     let me = std::process::id().to_string();

@@ -4,6 +4,10 @@ Open **Webcam** in the sidebar and choose **Set up webcam**. Windows asks for ad
 
 **The name.** Windows adds "(Windows Virtual Camera)" to such cameras, in your language. Only a program with admin rights can give the camera its plain name, and Windows forgets it when its camera service restarts. So setup also adds a hidden Windows task, "Iris webcam name", which restores the name at sign-in and when Iris notices the long one. It only runs files in `System32` and `Program Files\Iris`. If it fails, the webcam still works under the long name.
 
+**Always ready.** Windows can take many seconds to start a camera. So on Windows, Iris keeps its own webcam running while it is open, also in the tray, and other apps get a picture at once. Windows' privacy settings therefore list Iris as an app that uses the camera. It only opens its own.
+
+**Blurry in Discord?** Discord shrinks every camera to the size the viewers ask for, and shows you that small picture too.
+
 **After an update** the panel offers **Update webcam** only if the camera itself changed.
 
 ## On Linux

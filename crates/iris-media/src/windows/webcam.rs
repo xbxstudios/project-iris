@@ -23,6 +23,11 @@ use windows::{
     },
 };
 
+#[path = "hold.rs"]
+mod hold;
+pub(crate) use hold::in_use;
+pub use hold::{hold, pause};
+
 /// Shared memory exists only after an app opened the camera, so the engine keeps asking for it.
 #[derive(Default)]
 pub(crate) struct Feed {
@@ -134,10 +139,18 @@ fn on_com_thread<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'stat
     .join()
     .map_err(|_| anyhow!("the camera service did not answer"))?
 }
+/// Windows adds something in brackets when the camera could not keep its plain name.
+fn is_ours(listed: &str, name: &str) -> bool {
+    listed == name || listed.starts_with(&format!("{name} ("))
+}
 /// The camera's name as other apps see it, or nothing when it is not listed.
 pub fn listed(name: &str) -> Result<Option<String>> {
     let n = name.to_owned();
-    on_com_thread(move || unsafe {
+    on_com_thread(move || Ok(find(&n)?.map(|f| f.0)))
+}
+/// The same with the camera itself. Needs a COM thread with Media Foundation.
+fn find(name: &str) -> Result<Option<(String, IMFActivate)>> {
+    unsafe {
         let mut a = None;
         MFCreateAttributes(&mut a, 1)?;
         let a = a.unwrap();
@@ -151,13 +164,13 @@ pub fn listed(name: &str) -> Result<Option<String>> {
             }
             let seen = s.to_string().unwrap_or_default();
             CoTaskMemFree(Some(s.0 as _));
-            if seen == n || seen.starts_with(&format!("{n} (")) {
-                found = Some(seen)
+            if is_ours(&seen, name) {
+                found = Some((seen, d))
             }
         }
         CoTaskMemFree(Some(list as _));
         Ok(found)
-    })
+    }
 }
 fn task(name: &str) -> String {
     format!("{name} webcam name")
@@ -186,9 +199,10 @@ pub fn ensure(name: &str) -> Result<String> {
         return Ok(name.into());
     }
     // An app may have opened it since the caller looked. The long name is better than a picture that stops.
-    if let (Some(n), true) = (&now, Link::attach().is_ok_and(|l| l.wanted())) {
+    if let (Some(n), true) = (&now, in_use(Link::attach().is_ok_and(|l| l.wanted()))) {
         return Ok(n.clone());
     }
+    let _free = pause();
     log::info!("webcam: listed as {now:?}, so it is made again");
     if system("schtasks.exe")?.args(["/run", "/tn", &task(name)]).output().is_ok_and(|o| o.status.success()) {
         for _ in 0..25 {
