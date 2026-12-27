@@ -152,12 +152,18 @@ body:not([data-view='live']) #torch {
 }
 
 /* Start, pairing and problems */
+#card,
+#sheet {
+  scrollbar-width: none;
+}
 #card {
   position: fixed;
   inset: 0;
   display: flex;
   flex-direction: column;
   padding: calc(var(--t) + 72px) calc(var(--r) + 24px) calc(var(--b) + 24px) calc(var(--l) + 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
   background: radial-gradient(90% 46% at 50% 34%, rgba(124, 77, 255, 0.2), transparent 72%);
   transition:
     opacity 220ms ease,
@@ -171,7 +177,7 @@ body:not([data-view='live']) #torch {
     visibility 0s 220ms;
 }
 .words {
-  flex: 1;
+  flex: 1 0 auto;
   display: grid;
   align-content: center;
   justify-items: center;
@@ -351,6 +357,8 @@ footer > * {
 }
 #hint {
   padding: 8px 14px;
+  text-align: center;
+  text-wrap: balance;
   color: #dedee2;
   font-size: 13px;
   pointer-events: none;
@@ -431,6 +439,7 @@ footer > * {
 /* Lens sheet */
 #shade {
   position: fixed;
+  z-index: 3;
   inset: 0;
   background: rgba(0, 0, 0, 0.5);
   opacity: 0;
@@ -441,16 +450,20 @@ footer > * {
 }
 #sheet {
   position: fixed;
+  z-index: 3;
   inset: auto 0 0;
   max-width: 480px;
   max-height: 86dvh;
   overflow: auto;
   overscroll-behavior: contain;
   margin: 0 auto;
-  padding: 22px calc(var(--r) + 20px) calc(var(--b) + 14px) calc(var(--l) + 20px);
+  padding: 0 calc(var(--r) + 20px) calc(var(--b) + 14px) calc(var(--l) + 20px);
   border-radius: 28px 28px 0 0;
   background: #131315;
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
+  /* The second one fills the gap below while the sheet is pulled up. */
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.18),
+    0 80px 0 #131315;
   transform: translateY(102%);
   visibility: hidden;
   transition:
@@ -471,6 +484,34 @@ footer > * {
     transform 420ms var(--drawer),
     visibility 0s;
 }
+/* The strip on top always drags. The rest does too, unless the sheet has to scroll. */
+.grab {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  height: 26px;
+  margin-bottom: 2px;
+  background: linear-gradient(#131315 70%, transparent);
+  touch-action: none;
+}
+.grab::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  width: 36px;
+  height: 5px;
+  margin-left: -18px;
+  border-radius: 3px;
+  background: #4a4a4e;
+}
+#sheet.whole {
+  touch-action: none;
+}
+#sheet.held,
+#shade.held {
+  transition: none;
+}
 #sheet h2 {
   margin: 0 0 10px;
   font-size: 14px;
@@ -479,7 +520,7 @@ footer > * {
 }
 .tiles {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 22px;
 }
@@ -505,6 +546,14 @@ footer > * {
   font-weight: 600;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+} /* Names from the phone, in its language, can be long single words. */
+.tiles button:has(.name) {
+  padding: 12px;
+}
+.tiles .name {
+  font-size: 14px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 .tiles small {
   font-size: 14px;
@@ -527,6 +576,11 @@ footer > * {
   background: #1f1f22;
 }
 
+@media (max-height: 600px) {
+  .words {
+    padding-bottom: 0;
+  }
+}
 @media (orientation: landscape) and (max-height: 540px) {
   footer {
     inset: 0 0 0 auto;

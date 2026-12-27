@@ -41,9 +41,8 @@ Rules from the owner that still hold:
 
 ## Not built yet
 
-1. **Final motion review** with the skills `improve-animations` and `review-animations`.
-2. **A 60-minute session** without a crash, growing memory or growing delay.
-3. **Measured latency, resolution and frame rate per mode**, written into the docs.
+1. **A 60-minute session** without a crash, growing memory or growing delay.
+2. **Measured latency, resolution and frame rate per mode**, written into the docs.
 
 ## Not tested on real devices
 
@@ -51,7 +50,7 @@ The owner was away from the PC, so everything below is only covered by simulated
 
 - **Waiting for a Windows permission prompt:** **Allow phones** (firewall), **Update webcam**, the plain name "Iris" and whether it survives a restart, uninstalling with a webcam installed. Dismissing the network question left block rules for the debug build, so the app will probably open on "Windows is blocking your phone".
 - **Discord, OBS, Zoom, Teams** with the current webcam. The one installed on this PC is older than the code, so the app will ask to update it.
-- **iPhone:** faster zoom, the new page, Home Screen app, recording a real stream. The list of paired phones was empty, so the phone has to pair again.
+- **iPhone:** faster zoom, the new page, swiping the lens sheet away, Home Screen app, recording a real stream. The list of paired phones was empty, so the phone has to pair again.
 - **OBS feed:** its encoder has never run. It was written away from the PC and only compiled for Windows. The server's tests ran under Wine, and the page played H.264 made by ffmpeg in Edge. First run `cargo test -p iris-media the_feed`, then `node checks/e2e.mjs feed.mjs`, then try it in OBS.
 - **Recording:** the folder window, and stopping on a full disk.
 
@@ -82,7 +81,7 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 | --- | --- |
 | `cargo fmt --all` and `pnpm format` in `apps/desktop` | Formats Rust, and the TypeScript, JavaScript and CSS in `apps`, `checks` and `scripts`. With `--check` and `pnpm format:check` they only look. |
 | `cargo test --workspace --features tauri/custom-protocol` | All Rust tests, recording with the real encoder included |
-| `bash checks/all.sh` | Interface and phone page in headless Edge, with pictures in `checks/out`. Needs `pnpm dev` in `apps/desktop`. |
+| `bash checks/all.sh` | Interface and phone page in headless Edge, also with the longest names and texts (`?long`), with pictures in `checks/out`. Needs `pnpm dev` in `apps/desktop`. |
 | `node checks/e2e.mjs more.mjs` | The real app with a simulated phone: pairing, lenses, modes, reconnecting, removing |
 | `node checks/e2e.mjs rec.mjs` | The same for recording: pausing, a crash, closing while recording |
 | `node checks/e2e.mjs feed.mjs` | The same for the OBS feed: picture, speed, phone gone, off and on again |

@@ -18,11 +18,21 @@ let stream,
   applied = {}
 
 /* What the user sees */
+const calm = matchMedia('(prefers-reduced-motion:reduce)')
 const dot = (c, t) => {
   $('dot').className = c
   $('status').textContent = t
 }
 function card(title, text, button, act) {
+  // A new message arrives instead of being swapped in place. Less movement: only fades.
+  if ($('title').textContent !== title)
+    $('words').animate(
+      [
+        { opacity: 0, transform: calm.matches ? 'none' : 'translateY(8px)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 260, easing: 'cubic-bezier(.23,1,.32,1)' },
+    )
   document.body.dataset.view = 'start'
   $('digits').hidden = true
   $('mark').hidden = false
@@ -304,18 +314,17 @@ function draw() {
     steps = z ? EFFECT.filter(v => v >= z.min * f - 0.01 && v <= z.max * f) : []
   const at = steps.filter(v => v <= now + 0.01).at(-1) ?? steps[0]
   $('zooms').hidden = steps.length < 2
-  $('zooms').replaceChildren(
-    ...steps.map(v =>
-      radio(
-        v === at,
-        () => zoomHere(v / f),
-        Object.assign(document.createElement('span'), {
-          textContent: v === at ? label(now) : label(v).replace('×', ''),
-        }),
-        v + ' times',
-      ),
+  // Buttons stay in place while their text changes. A new one under the finger would lose the tap.
+  keep($('zooms'), steps.join(), () =>
+    steps.map(v =>
+      radio(false, () => zoomHere(v / (lensNow()?.factor || 1)), document.createElement('span'), v + ' times'),
     ),
   )
+  steps.forEach((v, i) => {
+    const b = $('zooms').children[i]
+    b.setAttribute('aria-checked', String(v === at))
+    b.firstChild.textContent = v === at ? label(now) : label(v).replace('×', '')
+  })
   $('torch').hidden = !c.torch
   $('torch').setAttribute('aria-pressed', String(!!want?.torch))
   $('lens').hidden = lenses.length < 2
@@ -333,13 +342,16 @@ function draw() {
         const b = document.createElement('b'),
           n = document.createElement('small')
         b.textContent = x.kind === 'auto' ? 'Auto' : x.factor ? x.factor + '×' : x.label
+        if (x.kind !== 'auto' && !x.factor) b.className = 'name'
         n.textContent = x.kind === 'auto' ? 'All lenses' : x.factor ? x.label : 'Fixed lens'
-        return radio(x.id === (picking ?? l?.id), () => pickLens(x.id), [b, n])
+        const r = radio(false, () => pickLens(x.id), [b, n])
+        r.dataset.id = x.id
+        return r
       }),
     )
     return [h, g]
   }
-  $('lenses').replaceChildren(
+  keep($('lenses'), JSON.stringify(lenses), () => [
     ...group(
       'Back camera',
       lenses.filter(l => !l.front),
@@ -348,7 +360,16 @@ function draw() {
       'Front camera',
       lenses.filter(l => l.front),
     ),
-  )
+  ])
+  for (const b of $('lenses').querySelectorAll('button'))
+    b.setAttribute('aria-checked', String(b.dataset.id === (picking ?? l?.id)))
+}
+/** Rebuilds the content only when `key` says that it is different. */
+function keep(box, key, make) {
+  if (box.dataset.key !== key) {
+    box.dataset.key = key
+    box.replaceChildren(...make())
+  }
 }
 function radio(on, act, inside, name) {
   const b = document.createElement('button')
@@ -381,8 +402,12 @@ async function pickLens(id) {
   }
 }
 let opener
+const whole = () => $('sheet').classList.toggle('whole', $('sheet').scrollHeight <= $('sheet').clientHeight)
+addEventListener('resize', whole)
 function sheet(open) {
+  letGo()
   document.body.classList.toggle('sheet', open)
+  whole()
   $('sheet').inert = !open
   if (open) {
     opener = document.activeElement
@@ -397,6 +422,77 @@ $('close').onclick = $('shade').onclick = () => sheet(false)
 addEventListener('keydown', e => {
   if (e.key === 'Escape') sheet(false)
 })
+/* Swipe the sheet down to close it. It follows the finger, then the stylesheet's transition takes over from there. */
+let swipe
+const letGo = () => {
+  swipe = null
+  for (const n of [$('sheet'), $('shade')]) {
+    n.classList.remove('held')
+    n.style.transform = n.style.opacity = ''
+  }
+}
+$('sheet').onpointerdown = e => {
+  if (!e.isPrimary || !(e.target.closest('.grab') || $('sheet').classList.contains('whole'))) return
+  swipe = {
+    id: e.pointerId,
+    y: e.clientY,
+    from: 0,
+    at: 0,
+    last: e.clientY,
+    time: e.timeStamp,
+    speed: 0,
+    moved: false,
+  }
+}
+$('sheet').onpointermove = e => {
+  const s = swipe
+  if (!s || e.pointerId !== s.id) return
+  const by = e.clientY - s.y
+  if (!s.moved) {
+    if (Math.abs(by) < 6) return
+    s.moved = true
+    // It may still be opening, so it goes on from where it is now.
+    s.from = new DOMMatrix(getComputedStyle($('sheet')).transform).m42 - by
+    $('sheet').setPointerCapture(s.id)
+    for (const n of [$('sheet'), $('shade')]) n.classList.add('held')
+  }
+  if (e.clientY !== s.last) {
+    s.speed = (e.clientY - s.last) / Math.max(e.timeStamp - s.time, 8)
+    s.last = e.clientY
+    s.time = e.timeStamp
+  }
+  const to = s.from + by
+  s.at = to < 0 ? to * 0.12 : to // resists upwards
+  $('sheet').style.transform = `translateY(${s.at}px)`
+  $('shade').style.opacity = String(1 - Math.max(0, s.at) / $('sheet').offsetHeight)
+}
+let swiped = 0
+$('sheet').onpointerup = e => {
+  const s = swipe
+  if (!s || e.pointerId !== s.id) return
+  if (!s.moved) {
+    swipe = null
+    return
+  }
+  swiped = e.timeStamp
+  const speed = e.timeStamp - s.time > 50 ? 0 : s.speed // px per ms; a resting finger has none
+  if (speed > 0.4 || (speed > -0.1 && s.at > $('sheet').offsetHeight * 0.4)) sheet(false)
+  else letGo()
+}
+$('sheet').onpointercancel = e => {
+  if (e.pointerId === swipe?.id) letGo()
+}
+// A swipe that began on a lens must not choose it.
+$('sheet').addEventListener(
+  'click',
+  e => {
+    if (e.timeStamp - swiped < 60) {
+      e.stopPropagation()
+      e.preventDefault()
+    }
+  },
+  true,
+)
 $('flip').onclick = () => {
   const front = lensNow()?.front,
     back = lenses.filter(l => !l.front)
