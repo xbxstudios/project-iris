@@ -39,7 +39,7 @@ pnpm test
 - **Changed a Rust type that the interface or the phone uses?** Run `pnpm types`.
 - **Changed a file in `crates/iris-media/src/windows` or `linux`?** The other folder usually needs the same change.
 - **Changed what people see?** Add a picture, and run the interface checks. [Checks](docs/DEVELOPMENT.md#checks) lists them all and what they need.
-- **Changed how something is used?** Update its page in [docs/wiki](docs/wiki/Home.md). Change it there and not in the wiki on GitHub, which is only a copy.
+- **Changed how something is used?** Update its page in [docs/wiki](docs/wiki/Home.md). Change it there and not in the wiki on GitHub, which is only a copy. If a picture there looks different now, `pnpm pictures` takes all of them again.
 - **Couldn't test something?** Say so, and add it to [Still to test](docs/TESTING.md). Never claim that something works on hardware you haven't tried.
 
 Checks don't start by themselves on GitHub yet, so what you ran on your PC counts.

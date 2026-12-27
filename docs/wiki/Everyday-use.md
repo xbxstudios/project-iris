@@ -16,6 +16,8 @@
 | `Backspace` | Reset a slider |
 | `Esc` | Close a panel |
 
+![The Shortcuts settings](../images/shortcuts.webp)
+
 They work while the Iris window is in front. The first four are yours to change under **Settings**, **Shortcuts**:
 
 - **Choose another key:** click the current one and press the new one, alone or with `Ctrl`, `Alt` or `Shift`. If something else uses it, Iris asks before moving it.
@@ -27,6 +29,8 @@ They work while the Iris window is in front. The first four are yours to change 
 ## In the background
 
 Once a phone is paired, Iris can go on without its window, so the webcam, a running recording and the OBS feed stay on.
+
+![Iris asks whether to keep running](../images/closing.webp)
 
 - **Closing the window** asks once whether Iris keeps running. Change it later under **Settings**, **General**, **Keep running when closed**.
 - **The tray icon** shows that Iris is running. A click opens the window. Its menu says how the phone is doing and has **Quit Iris**, which saves a running recording first. Windows may hide the icon behind the arrow by the clock. Drag it out to keep it in sight.

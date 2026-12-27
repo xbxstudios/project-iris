@@ -61,6 +61,7 @@ Run these in the repository's folder unless a line names another. The `pnpm` one
 | `pnpm check` | The quick checks in one go: version, formatting, `pnpm lint` and `pnpm build`. Changes no code. |
 | `pnpm types` | Writes `apps/desktop/src/types.ts` and the phone page's `protocol.ts` again. Needed after changing a Rust type that the interface or the phone uses, otherwise `cargo test` fails. |
 | `pnpm phone` in `apps/desktop` | Puts the phone page's script into one file, `apps/phone/dist/phone.js`. `pnpm build` does it too, after a type check. |
+| `pnpm pictures` | Takes the pictures in `docs/images` again, for the README and the guide. With names it takes only those: `pnpm pictures scenes webcam`. They show the simulated phone and a drawn person. Needs a Chromium, named in `EDGE` unless it is `google-chrome`, or Edge on Windows. |
 | `pnpm test` | `pnpm build`, then all Rust tests, recording with the real encoder included: `cargo test --workspace --features tauri/custom-protocol` |
 | `bash checks/all.sh` | Interface and phone page in headless Edge, also with the longest names and texts (`?long`), with pictures in `checks/out`. Needs `pnpm dev` running. |
 | `node checks/onboarding.mjs` | Part of `all.sh`: the first start on both ways, screen by screen |

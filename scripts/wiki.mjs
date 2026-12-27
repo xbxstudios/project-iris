@@ -16,6 +16,8 @@ const link = target => {
   if (/^(https?:|#)/.test(target)) return target
   const [path, anchor] = target.split('#')
   const end = anchor ? '#' + anchor : ''
+  // Pictures come straight from the repository, so the wiki needs no copies.
+  if (path.endsWith('.webp')) return `${REPO}/raw/main/${posix.join('docs/wiki', path)}`
   return path.includes('/')
     ? `${REPO}/blob/main/${posix.join('docs/wiki', path)}${end}`
     : path.replace(/\.md$/, '') + end

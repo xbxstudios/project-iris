@@ -1,5 +1,7 @@
 Open **Webcam** in the sidebar and choose **Set up webcam**. Windows asks for admin permission once, to copy the camera to `Program Files\Iris` and register it. Running Iris needs no admin rights. Then choose the camera named "Iris" in the other app. It delivers the preview picture in 1080p.
 
+![The Webcam panel says that the camera is ready](../images/webcam.webp)
+
 **The name.** Windows adds "(Windows Virtual Camera)" to such cameras, in your language. Only a program with admin rights can give the camera its plain name, and Windows forgets it when its camera service restarts. So setup also adds a hidden Windows task, "Iris webcam name", which restores the name at sign-in and when Iris notices the long one. It only runs files in `System32` and `Program Files\Iris`. If it fails, the webcam still works under the long name.
 
 **After an update** the panel offers **Update webcam** only if the camera itself changed.

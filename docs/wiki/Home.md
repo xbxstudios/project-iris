@@ -1,5 +1,7 @@
 Iris turns your phone into a camera for your Windows 11 or Linux PC. The phone only opens a web page, so there is nothing to install on it.
 
+![Iris with a live picture and the camera settings beside it](../images/iris.webp)
+
 **New here?** [Install Iris](Install.md), then [connect your phone](Connect-your-phone.md).
 
 | Page | What's in it |

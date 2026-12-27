@@ -6,7 +6,7 @@ Automated tests use a simulated phone. State on 27 December 2026: the newest cod
 
 **Want to help?** Write what you found in the issue that fits: [iPhone](https://github.com/xbxstudios/project-iris/issues/61), [Android](https://github.com/xbxstudios/project-iris/issues/62), [webcam on Windows](https://github.com/xbxstudios/project-iris/issues/63), [Linux](https://github.com/xbxstudios/project-iris/issues/64), [OBS feed](https://github.com/xbxstudios/project-iris/issues/65), or [recording and long sessions](https://github.com/xbxstudios/project-iris/issues/66).
 
-**When something fails:** open **Settings**, **General**, **Log**, **Show** and keep `iris.log` with your notes. If Iris doesn't open, look in `%LOCALAPPDATA%\wtf.xbx.iris\logs`, on Linux in `~/.local/share/wtf.xbx.iris/logs`. What is in it: [When something goes wrong](wiki/Problems.md#when-something-goes-wrong).
+**When something fails:** open **Settings**, **General**, **Log**, **Open** and keep `iris.log` with your notes. If Iris doesn't open, look in `%LOCALAPPDATA%\wtf.xbx.iris\logs`, on Linux in `~/.local/share/wtf.xbx.iris/logs`. What is in it: [When something goes wrong](wiki/Problems.md#when-something-goes-wrong).
 
 ## First on Windows
 
@@ -57,7 +57,7 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] A scene saved with one iPhone works on another without that lens, and Iris names the replacement.
 - [ ] Removing the webcam in the settings works, and answering No to Windows' question leaves it as it was.
 - [ ] The camera is listed as "Iris", without an addition, also after restarting Windows. Then [issue #1](https://github.com/xbxstudios/project-iris/issues/1) can be closed.
-- [ ] **Settings**, **General**, **Log**, **Show** opens the folder with `iris.log` selected.
+- [ ] **Settings**, **General**, **Log**, **Open** opens the folder with `iris.log` selected.
 - [ ] The log names the right Windows build and graphics card, and ends with "closed" after quitting Iris.
 - [ ] After a day of use the log has no pairing code, feed key, phone name or user name in it.
 - [ ] The webcam works in Discord, OBS, Zoom and Teams, and in two of them at once.
@@ -86,7 +86,7 @@ So far only tried on Ubuntu 24.04 with X11, a simulated phone and no graphics ca
 - [ ] **Set up webcam** asks for the password. The camera works in Chrome, Firefox, Discord, OBS, Zoom and Teams, also after a restart.
 - [ ] **Allow phones** asks for the password, and a phone can pair afterwards.
 - [ ] **Change** in the recording settings picks another folder, and showing a recording selects it in the file manager.
-- [ ] **Show** beside **Log** in the general settings opens the folder with `iris.log` selected.
+- [ ] **Open** beside **Log** in the general settings opens the folder with `iris.log` selected.
 - [ ] **Start Iris when you sign in** works, and only the icon appears. Try KDE, and GNOME with and without the AppIndicator extension.
 - [ ] Closing the window leaves the icon there. Without a tray it quits Iris instead.
 - [ ] Clicking the icon brings the window to the front, on Wayland too.
