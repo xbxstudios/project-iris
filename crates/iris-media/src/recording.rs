@@ -9,24 +9,39 @@ const GAP: i64 = SECOND;
 const PART: &str = ".recording.mp4";
 
 #[derive(Debug)]
-pub enum RecordEvent { /** Another second is in the file. */ Seconds(u64), /** The recording is complete, or ended by a problem. */ Done(Result<PathBuf>) }
+pub enum RecordEvent {
+    /** Another second is in the file. */
+    Seconds(u64),
+    /** The recording is complete, or ended by a problem. */
+    Done(Result<PathBuf>),
+}
 pub(crate) type Notify = Box<dyn Fn(RecordEvent) + Send>;
 
 /// Bits per second. Generous, because the picture was compressed once already.
-pub fn bitrate((w, h): (u32, u32), fps: u32) -> u32 { ((w as u64 * h as u64 * fps as u64 / 5) as u32).clamp(8_000_000, 80_000_000) }
+pub fn bitrate((w, h): (u32, u32), fps: u32) -> u32 {
+    ((w as u64 * h as u64 * fps as u64 / 5) as u32).clamp(8_000_000, 80_000_000)
+}
 
 /// Turns the camera's own times into recording times. They are steadier than arrival over Wi-Fi, but start anew with every
 /// connection. A long step or one backwards therefore counts as a single frame, which also leaves out pauses.
 #[derive(Default)]
-pub(crate) struct Clock { camera: Option<i64>, time: i64 }
+pub(crate) struct Clock {
+    camera: Option<i64>,
+    time: i64,
+}
 impl Clock {
     pub fn at(&mut self, camera: i64, frame: i64) -> i64 {
-        if let Some(before) = self.camera.replace(camera) { let step = camera - before; self.time += if step > 0 && step <= GAP { step } else { frame }; }
+        if let Some(before) = self.camera.replace(camera) {
+            let step = camera - before;
+            self.time += if step > 0 && step <= GAP { step } else { frame };
+        }
         self.time
     }
 }
 
-pub(crate) fn part(path: &Path) -> PathBuf { path.with_file_name(format!("{}{PART}", path.file_stem().unwrap_or_default().to_string_lossy())) }
+pub(crate) fn part(path: &Path) -> PathBuf {
+    path.with_file_name(format!("{}{PART}", path.file_stem().unwrap_or_default().to_string_lossy()))
+}
 
 /// Repacks the crash-safe file. If there is no room or it fails, the crash-safe file itself becomes the result.
 pub(crate) fn finish(path: &Path, damaged: bool) -> Result<PathBuf> {
@@ -34,7 +49,10 @@ pub(crate) fn finish(path: &Path, damaged: bool) -> Result<PathBuf> {
     let size = std::fs::metadata(&part).context("the recording is gone")?.len();
     let room = path.parent().and_then(free).is_none_or(|f| f > size + (200 << 20));
     let done = if room { repack(&part, &tmp, damaged) } else { Err(anyhow::anyhow!("no room")) };
-    if done.is_ok() && move_to(&tmp, path).is_ok() { let _ = std::fs::remove_file(&part); return Ok(path.into()) }
+    if done.is_ok() && move_to(&tmp, path).is_ok() {
+        let _ = std::fs::remove_file(&part);
+        return Ok(path.into());
+    }
     let _ = std::fs::remove_file(&tmp);
     move_to(&part, path).context("the recording could not be renamed")?;
     Ok(path.into())
@@ -43,15 +61,21 @@ pub(crate) fn finish(path: &Path, damaged: bool) -> Result<PathBuf> {
 /// Completes recordings that a crash or power cut left behind. Only touches files this module named.
 pub fn rescue(folder: &Path, prefix: &str) -> Vec<PathBuf> {
     let Ok(d) = std::fs::read_dir(folder) else { return vec![] };
-    d.flatten().filter_map(|f| {
-        let name = f.file_name().into_string().ok()?;
-        let stem = name.strip_suffix(PART).filter(|s| s.starts_with(prefix))?;
-        let path = folder.join(format!("{stem}.mp4"));
-        if path.exists() { return None }
-        // Without a single whole picture there is nothing to save. The file stays, in case somebody wants to try.
-        if !readable(&f.path()) { return None }
-        finish(&path, true).ok()
-    }).collect()
+    d.flatten()
+        .filter_map(|f| {
+            let name = f.file_name().into_string().ok()?;
+            let stem = name.strip_suffix(PART).filter(|s| s.starts_with(prefix))?;
+            let path = folder.join(format!("{stem}.mp4"));
+            if path.exists() {
+                return None;
+            }
+            // Without a single whole picture there is nothing to save. The file stays, in case somebody wants to try.
+            if !readable(&f.path()) {
+                return None;
+            }
+            finish(&path, true).ok()
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -68,5 +92,10 @@ mod tests {
         assert_eq!(c.at(100 * ms, f), 666 * ms + 3 * f);
     }
     #[test]
-    fn bitrate_grows_with_the_picture() { assert_eq!([bitrate((1280, 720), 30), bitrate((1920, 1080), 30), bitrate((3840, 2160), 30), bitrate((3840, 2160), 60)], [8_000_000, 12_441_600, 49_766_400, 80_000_000]); }
+    fn bitrate_grows_with_the_picture() {
+        assert_eq!(
+            [bitrate((1280, 720), 30), bitrate((1920, 1080), 30), bitrate((3840, 2160), 30), bitrate((3840, 2160), 60)],
+            [8_000_000, 12_441_600, 49_766_400, 80_000_000]
+        );
+    }
 }
