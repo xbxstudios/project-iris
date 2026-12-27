@@ -1,0 +1,8 @@
+packages:
+  - apps/desktop
+# Vite+ and the Vite that comes with it. The two only work as a pair: docs/DEVELOPMENT.md says how to update them.
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+  vite-plus: 1.11.1
+overrides:
+  vite@*: 'catalog:'

@@ -18,9 +18,9 @@ updates:
       rust-major: { patterns: ["*"], update-types: [major] }
       rust-security: { applies-to: security-updates, patterns: ["*"] }
 
-  # pnpm. It has no name of its own here.
+  # pnpm. It has no name of its own here. The folder of the lockfile, which covers apps/desktop too.
   - package-ecosystem: npm
-    directory: /apps/desktop
+    directory: /
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 2
@@ -29,6 +29,12 @@ updates:
       npm: { patterns: ["*"], update-types: [minor, patch] }
       npm-major: { patterns: ["*"], update-types: [major] }
       npm-security: { applies-to: security-updates, patterns: ["*"] }
+    # Vite+ and its Vite have different version numbers and only work as a pair, which Dependabot can't know.
+    # docs/DEVELOPMENT.md says how to update them. Security fixes still come, and need the same command.
+    ignore:
+      - { dependency-name: "vite", update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"] }
+      - { dependency-name: "vite-plus", update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"] }
+      - { dependency-name: "@voidzero-dev/*", update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"] }
 
   - package-ecosystem: github-actions
     directory: /

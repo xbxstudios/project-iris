@@ -12,7 +12,6 @@ For whoever changes the code: where things are, how to check a change, and what 
 | Scenes: saving, switching, finding the lens on another phone | `apps/desktop/src/scenes.tsx`. They are in `interface.json`, like the presets |
 | OBS feed | `crates/iris-core/src/feed.rs` (server), `apps/obs` (page), `crates/iris-media/src/windows/stream.rs` (encoder) |
 | Virtual webcam, its setup, its plain name | `crates/iris-camera`, `crates/iris-media/src/windows/webcam.rs` |
-| The own webcam driver, its signing and setup | `crates/iris-driver`, `crates/iris-media/src/windows/driver.rs`, `driver.ps1` |
 | Controller: one queue, one state for the interface | `apps/desktop/src-tauri/src/control.rs`. Network, phone, recording, webcam, updates, saved settings and the state each have a file in `control/`, with their decisions as plain functions that have tests |
 | Types shared with the interface and the phone page | `apps/desktop/src/types.ts` and `apps/phone/src/protocol.ts`, written from the Rust types by `apps/desktop/src-tauri/src/types.rs` |
 | Tray icon, closing to it, quiet start | `apps/desktop/src-tauri/src/tray.rs` (icon and menu), `control/window.rs` (what closing means), `apps/desktop/src/closing.tsx` (the question) |
@@ -29,6 +28,7 @@ For whoever changes the code: where things are, how to check a change, and what 
 | Command | What it does |
 | --- | --- |
 | `cargo fmt --all` and `pnpm format` in `apps/desktop` | Formats Rust, and the TypeScript, JavaScript and CSS in `apps`, `checks` and `scripts`. With `--check` and `pnpm format:check` they only look. |
+| `pnpm lint` in `apps/desktop` | Looks for mistakes in the same web files. Warnings fail too. |
 | `pnpm types` in `apps/desktop` | Writes `src/types.ts` and the phone page's `protocol.ts` again. Needed after changing a Rust type that the interface or the phone uses, otherwise `cargo test` fails. |
 | `pnpm phone` in `apps/desktop` | Puts the phone page's script into one file, `apps/phone/dist/phone.js`. `pnpm build` does it too, after a type check. |
 | `cargo test --workspace --features tauri/custom-protocol` | All Rust tests, recording with the real encoder included |
@@ -47,6 +47,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 ## Good to know
 
 - **Phone page:** the app contains `apps/phone/dist/phone.js`, so Rust only compiles after `pnpm build` or `pnpm phone` in `apps/desktop`. Run one again after changing `apps/phone/src`, otherwise the app keeps the old page. All `pnpm app` commands do it by themselves. The page stays one document: whatever is served separately would also need a rule for phones that aren't paired yet.
+- **Vite+:** the interface and the phone page are built, formatted and linted with [Vite+](https://viteplus.dev). The pnpm workspace starts in the repository's folder, because Vite+ only formats and lints inside one: the lockfile, the pinned versions (`pnpm-workspace.yaml`) and the rules (`vite.config.ts`) are there. `tsc` still checks the types. Dependabot leaves Vite+ alone. To update it, run `pnpm dlx --package=vite-plus@<version> vp migrate --no-interactive --no-hooks --no-agent --no-editor` in the repository's folder, then `pnpm format`, `pnpm lint` and `pnpm build` in `apps/desktop`.
 - **Building:** don't run browser checks while Rust compiles, they run out of time. `.cargo/config.toml` uses `rust-lld`, because the Microsoft linker needed too much memory.
 - **Early experiments and design drafts:** no longer on `main`. [Commit 7d6fbd5](https://github.com/xbxstudios/project-iris/tree/7d6fbd50c59379eb304cca7c65edaaadc71fb977) is the last one with `spikes/` and `prototypes/`.
 - **`git blame`:** run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once, and it skips the commit that formatted everything. GitHub does so by itself.
@@ -60,7 +61,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **Library updates:** Dependabot opens a few pull requests a month ([dependabot.yml](../.github/dependabot.yml)). **Checks** doesn't start on them by itself, so run the [checks](#checks) before merging one. Tauri's Rust and npm packages need the same minor version, so merge those two together.
 - **Version:** only in `Cargo.toml`. release-please raises it, see [RELEASING.md](RELEASING.md).
 - **Log:** use `log::error!`, `warn!` and `info!` in every crate, never `println!`, because the released app has no console. People attach the file to public issues: never log codes, keys, names of phones or whole addresses. `log_file.rs` cuts out what looks like one, but that is only the second guard. A problem shown on screen gets in by itself.
-- **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed, or of `crates/iris-driver` where the driver is in use (`build.rs` hashes both).
+- **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed (`build.rs` hashes it).
 - **Webcam name:** Windows adds "(Windows Virtual Camera)". Only an admin can set the plain name, and Windows forgets it when its camera service restarts. Hence the task "Iris webcam name".
 - **OBS feed:** the encoder is driven directly, because Windows' MP4 writer holds pictures back until the next full one. It runs only while somebody watches, and opens anew when the picture's size changes.
 - **Zoom:** send only the zoom. Sending torch or white balance with it makes Safari rebuild the camera, which is slow.

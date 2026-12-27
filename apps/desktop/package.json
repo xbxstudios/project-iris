@@ -3,14 +3,14 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "packageManager": "pnpm@12.23.0",
   "scripts": {
-    "dev": "pnpm phone && vite",
-    "build": "tsc --noEmit && tsc --noEmit -p ../phone && pnpm phone && vite build",
-    "phone": "vite build --config vite.phone.ts",
-    "types": "pnpm phone && cargo test -p iris-desktop -- --ignored write_types && prettier --write src/types.ts ../phone/src/protocol.ts",
-    "format": "prettier --write \"../../{apps,checks,scripts}/**/*.{ts,tsx,js,mjs,css}\" --ignore-path ../../.gitignore",
-    "format:check": "prettier --check \"../../{apps,checks,scripts}/**/*.{ts,tsx,js,mjs,css}\" --ignore-path ../../.gitignore",
+    "dev": "pnpm phone && vp dev",
+    "build": "tsc --noEmit && tsc --noEmit -p ../phone && pnpm phone && vp build",
+    "phone": "vp build --config vite.phone.ts",
+    "types": "pnpm phone && cargo test -p iris-desktop -- --ignored write_types && pnpm format",
+    "format": "pnpm -w format",
+    "format:check": "pnpm -w format:check",
+    "lint": "pnpm -w lint",
     "app": "tauri dev",
     "app:build": "tauri build --no-bundle",
     "app:installer": "tauri build --config src-tauri/installer.json",
@@ -27,8 +27,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.4.0",
-    "prettier": "3.10.3",
     "typescript": "^7.1.0",
-    "vite": "^8.4.0"
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

@@ -8,8 +8,9 @@ Automated tests use a simulated phone. State on 27 December 2026: the newest cod
 
 ## First on Windows
 
-The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated types, the Windows video code in its own folder, the log file, the phone page's build step and the tray icon were only compiled for Windows or not tried there at all. Run these before the points below, see [Checks](DEVELOPMENT.md#checks) for what they need:
+The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated types, the Windows video code in its own folder, the log file, the phone page's build step, the tray icon and the change to Vite+ were only compiled for Windows or not tried there at all. Run these before the points below, see [Checks](DEVELOPMENT.md#checks) for what they need:
 
+- [ ] In a folder that was built before the change to Vite+, `pnpm install` and `pnpm app:build` in `apps/desktop` work, and `pnpm app` opens the app.
 - [ ] `cargo test --workspace --features tauri/custom-protocol` passes. `cargo test -p iris-media` is the part that matters most: video, webcam, recording and the feed's encoder, which has never run.
 - [ ] `pnpm types` in `apps/desktop` leaves `src/types.ts` and `../phone/src/protocol.ts` unchanged.
 - [ ] `node checks/e2e.mjs more.mjs`, `rec.mjs` and `feed.mjs` pass with a debug build.
@@ -45,7 +46,7 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] Scenes keep their pictures and still find their lenses after restarting Iris, after reloading the page on the iPhone, and in the Home Screen app.
 - [ ] A scene saved with one iPhone works on another without that lens, and Iris names the replacement.
 - [ ] Removing the webcam in the settings works, and answering No to Windows' question leaves it as it was.
-- [ ] The camera is listed as "Iris", without an addition, also after restarting Windows.
+- [ ] The camera is listed as "Iris", without an addition, also after restarting Windows. Then [issue #1](https://github.com/xbxstudios/project-iris/issues/1) can be closed.
 - [ ] **Settings**, **General**, **Log**, **Show** opens the folder with `iris.log` selected.
 - [ ] The log names the right Windows build and graphics card, and ends with "closed" after quitting Iris.
 - [ ] After a day of use the log has no pairing code, feed key, phone name or user name in it.
@@ -58,20 +59,6 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] After a quiet start, **Restart to update** opens the new version with its window.
 - [ ] Starting Iris again from the start menu opens the hidden window.
 - [ ] Uninstalling removes the webcam, the task "Iris webcam name" and the firewall rule.
-
-## Iris' own webcam driver
-
-Never run on Windows. Once everything here passes, [issue #1](https://github.com/xbxstudios/project-iris/issues/1) can be closed. If a step fails, `Program Files\Iris\driver-log.txt` says why.
-
-- [ ] First with **Windows 11** chosen: **Set up webcam**, **Update webcam** and **Remove webcam** work as before, because their code changed.
-- [ ] **Webcam**, **Iris driver**, **Switch to the driver** works with Secure Boot on and without test mode. Windows asks for permission once and shows no other question.
-- [ ] Afterwards other apps list exactly one camera, called "Iris". The Device Manager shows it under cameras, without a warning.
-- [ ] The picture arrives in the Camera app, a browser, Discord, OBS, Zoom and Teams. Without a phone the placeholder shows.
-- [ ] After restarting Windows it is still there and still called "Iris", before Iris is opened.
-- [ ] `certlm.msc` shows "Iris webcam driver (made on this PC)" under trusted root authorities and trusted publishers, but not under personal certificates.
-- [ ] **Switch to Windows 11** brings back exactly one camera, and both certificates and the device are gone. The same after **Remove webcam**, and after uninstalling Iris.
-- [ ] When the driver can't be installed, the Windows 11 camera is back and a message says so. To provoke it, rename `iris_driver.dll` beside the program first.
-- [ ] Memory integrity (core isolation) on: the driver still works. Smart App Control on: note what happens.
 
 ## On Linux
 

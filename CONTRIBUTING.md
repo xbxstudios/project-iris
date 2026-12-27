@@ -16,6 +16,9 @@ Install what the [quick start](README.md#1-build-iris) lists. Then, in `apps/des
 | `pnpm dev` | The interface alone, in a browser, with a simulated phone. `http://localhost:5173/?s=approval` opens a state from [`fake.ts`](apps/desktop/src/fake.ts). |
 | `pnpm app` | The whole app, for development |
 | `pnpm build` | Type check and build of the interface and the phone page |
+| `pnpm format`, `pnpm lint` | Formats the web code and looks for mistakes in it |
+
+The web tools come from [Vite+](https://viteplus.dev), which `pnpm install` brings along. Its `vp` command doesn't have to be installed.
 
 **Run `pnpm build` once before any `cargo` command**, because the app contains the built pages.
 
@@ -28,6 +31,7 @@ cargo fmt --all
 cargo test --workspace --features tauri/custom-protocol
 cd apps/desktop
 pnpm format
+pnpm lint
 pnpm build
 ```
 

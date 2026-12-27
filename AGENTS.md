@@ -32,6 +32,6 @@ An open source alternative to Camo: an iPhone as a high-quality camera for a Win
 
 ## Before you push
 
-- Format the code: `cargo fmt --all`, and `pnpm format` in `apps/desktop`. **Checks** fails on unformatted code.
+- Format the code: `cargo fmt --all`, and `pnpm format` in `apps/desktop`. **Checks** fails on unformatted code, and on what `pnpm lint` finds.
 - Run the checks that fit your change, see [Checks](docs/DEVELOPMENT.md#checks).
 - Say plainly what you could not test, above all on real devices, and add it to [docs/TESTING.md](docs/TESTING.md).

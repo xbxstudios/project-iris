@@ -54,7 +54,7 @@
 
 ### 1. Build Iris
 
-There is no download yet. You need Rust 1.99 or newer, Node 24 or newer and [pnpm](https://pnpm.io/installation), and also:
+There is no download yet. You need Rust 1.99 or newer, Node 24.11 or newer (not 25) and [pnpm](https://pnpm.io/installation), and also:
 
 - **Windows 11:** the Windows 11 SDK.
 - **Linux:** the libraries below. Names are for Ubuntu 24.04, the only system tried so far.
@@ -123,7 +123,6 @@ The video is a native layer under a see-through interface, so it never passes th
 | [`crates/iris-core/`](crates/iris-core) | Protocol, pairing, certificates and the HTTPS server. No video code. |
 | [`crates/iris-media/`](crates/iris-media) | WebRTC receiver, decoder, GPU pass, native preview, recorder. What differs per system is in [`src/windows/`](crates/iris-media/src/windows) and [`src/linux/`](crates/iris-media/src/linux). |
 | [`crates/iris-camera/`](crates/iris-camera) | The webcam that Windows loads for other apps |
-| [`crates/iris-driver/`](crates/iris-driver) | A small driver that can show the webcam to Windows under its plain name |
 
 The display name is `productName` in [`tauri.conf.json`](apps/desktop/src-tauri/tauri.conf.json), and nowhere else.
 

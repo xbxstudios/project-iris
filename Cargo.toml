@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/iris-camera", "crates/iris-core", "crates/iris-driver", "crates/iris-media", "apps/desktop/src-tauri"]
+members = ["crates/iris-camera", "crates/iris-core", "crates/iris-media", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,7 +20,6 @@ windows = "0.62"
 log = { version = "0.4", features = ["std"] }
 iris-camera = { path = "crates/iris-camera" }
 iris-core = { path = "crates/iris-core" }
-iris-driver = { path = "crates/iris-driver" }
 iris-media = { path = "crates/iris-media" }
 
 [profile.release]

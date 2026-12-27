@@ -48,7 +48,9 @@ export type CameraStatus = 'starting' | 'live' | 'paused' | 'stopped' | 'denied'
 export type ClientInfo = { kind: string; version: string }
 
 export type ClientMsg =
-  { t: 'hello'; protocol: number; client: ClientInfo } | { t: 'offer'; sdp: string } | ({ t: 'camera' } & Camera)
+  | { t: 'hello'; protocol: number; client: ClientInfo }
+  | { t: 'offer'; sdp: string }
+  | ({ t: 'camera' } & Camera)
 
 export type ErrorCode = 'unsupportedProtocol' | 'badMessage' | 'mediaFailed'
 

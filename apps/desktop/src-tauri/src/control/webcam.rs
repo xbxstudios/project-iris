@@ -26,12 +26,10 @@ pub struct Webcam {
     pub(super) problem: Option<String>,
     /** As other apps list it. */
     pub(super) name: String,
-    /** Comes from Iris' own driver. */
-    pub(super) driver: bool,
 }
 
 pub(super) fn no_webcam() -> Webcam {
-    Webcam { status: WebcamStatus::Missing, in_use: false, problem: None, name: APP_NAME.into(), driver: false }
+    Webcam { status: WebcamStatus::Missing, in_use: false, problem: None, name: APP_NAME.into() }
 }
 impl From<Installed> for WebcamStatus {
     fn from(i: Installed) -> Self {
@@ -48,6 +46,10 @@ fn after(job: Result<Option<WebcamStatus>>, now: WebcamStatus) -> (WebcamStatus,
         Ok(s) => (s.unwrap_or(now), None),
         Err(e) => (now, Some(format!("{e:#}"))),
     }
+}
+/// Why a step with admin rights failed. The step itself ends with no more than a number.
+fn reason(e: anyhow::Error) -> anyhow::Error {
+    webcam::setup_problem(APP_NAME).map_or(e, |why| anyhow::anyhow!("Windows could not finish this step: {why}"))
 }
 /// Whether the name should be looked at again, `secs` after the last time.
 fn check_due(w: &Webcam, secs: u64) -> bool {
@@ -92,11 +94,9 @@ impl Control {
         });
     }
     pub(super) fn webcam_done(&mut self, r: Result<Option<WebcamStatus>>) {
-        self.webcam.driver = webcam::has_driver();
         (self.webcam.status, self.webcam.problem) = after(r, webcam::installed().into());
     }
-    /// Without a choice, the webcam stays with the driver or with Windows, whichever it uses now.
-    pub(super) fn set_up_webcam(&mut self, driver: Option<bool>) {
+    pub(super) fn set_up_webcam(&mut self) {
         if self.webcam.status == WebcamStatus::Working {
             return;
         }
@@ -104,14 +104,7 @@ impl Control {
         let w = self.window();
         let named = self.tx.clone();
         self.webcam_job(move || {
-            let driver = driver.unwrap_or_else(webcam::has_driver);
-            let mut r = webcam::elevate(if driver { "--webcam-driver" } else { "--webcam-install" }, w);
-            if driver {
-                if let Some(why) = r.as_ref().err().and_then(|_| webcam::driver_problem(APP_NAME)) {
-                    log::error!("webcam driver: {why}");
-                }
-                r = r.map_err(|e| e.context("The driver did not work here, so the Windows camera is in use."));
-            }
+            let r = webcam::elevate("--webcam-install", w).map_err(reason);
             // Whatever happened, a camera that is still installed comes back.
             if webcam::installed() != Installed::No {
                 let _ = named.send(Input::WebcamName(webcam::ensure(APP_NAME)?));
@@ -126,7 +119,7 @@ impl Control {
         (self.webcam.status, self.webcam.problem) = (WebcamStatus::Working, None);
         let w = self.window();
         // Nothing is touched before Windows has the user's yes.
-        self.webcam_job(move || match webcam::elevate("--webcam-remove", w) {
+        self.webcam_job(move || match webcam::elevate("--webcam-remove", w).map_err(reason) {
             Ok(true) => Ok(Some(WebcamStatus::Missing)),
             r => {
                 if webcam::installed() != Installed::No {

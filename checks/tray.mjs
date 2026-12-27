@@ -37,7 +37,7 @@ export default async ({ ui, st, cmd, ok, sleep, app, data, port, shot }) => {
   ok('finds the tray', await until(async () => (await st()).tray))
   ok('icon is there', await until(async () => (await tray.order('labels'))?.length === 4))
   const labels = await tray.order('labels')
-  ok('menu names the phone', / connected$/.test(labels[0]) && labels.includes('Quit Iris'), labels.join())
+  ok('menu names the phone', labels[0].endsWith(' connected') && labels.includes('Quit Iris'), labels.join())
 
   await close(ui)
   ok('asks the first time', (await until(async () => (await st()).askClose)) && visible(app.pid))
