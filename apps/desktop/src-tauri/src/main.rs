@@ -16,7 +16,7 @@ use control::{Command, Control, UiState};
 use iris_core::APP_NAME;
 use iris_media::{Engine, Look, Place};
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, Mutex},
 };
 use tauri::{ipc::Response, Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -80,34 +80,9 @@ fn thumb(d: State<Desk>) -> Result<Response, String> {
     }))
 }
 
-const ID: &str = "wtf.xbx.iris";
-/// The app's ID until December 2026. Phones, certificates and settings of such a copy are in a folder with this name.
-const OLD_ID: &str = "dev.iris.desktop";
-
 /// Known before Tauri starts, so the log can begin first. The same folder as Tauri's `app_local_data_dir`.
 fn data_dir(identifier: &str) -> Option<PathBuf> {
-    if let Some(d) = std::env::var_os("IRIS_DATA") {
-        return Some(d.into());
-    }
-    let all = dirs::data_local_dir()?;
-    // The copy that tests the updater has an ID of its own and must leave the real app's folder alone.
-    if identifier != ID {
-        return Some(all.join(identifier));
-    }
-    #[cfg(target_os = "linux")]
-    system::keep_autostart();
-    Some(keep_data(&all.join(OLD_ID), all.join(ID)))
-}
-/// Moves the old folder to the new name. Windows refuses while something in it is open, for example right after an
-/// update. Then the old one stays in use until the next start, so that no paired phone is lost.
-fn keep_data(old: &Path, new: PathBuf) -> PathBuf {
-    if new.exists() || !old.exists() {
-        return new;
-    }
-    match std::fs::rename(old, &new) {
-        Ok(()) => new,
-        Err(_) => old.into(),
-    }
+    std::env::var_os("IRIS_DATA").map(Into::into).or_else(|| Some(dirs::data_local_dir()?.join(identifier)))
 }
 
 /// Steps that need admin rights run as a second, short-lived copy of this program.
@@ -170,8 +145,9 @@ fn main() {
                 .transparent(true)
                 .visible(false)
                 .focused(test.is_none());
-            // Named even where it is Tauri's own choice, because the data can still be in the old folder.
-            w = w.data_directory(if test.is_some() { data.join("webview") } else { data });
+            if test.is_some() {
+                w = w.data_directory(data.join("webview"));
+            }
             if let Ok(a) = std::env::var("IRIS_WEBVIEW_ARGS") {
                 if test.is_some() {
                     w = w.additional_browser_args(&a);
@@ -227,32 +203,5 @@ mod tests {
         let q = |a: &[&str]| quiet(a.iter().map(|a| a.to_string()));
         assert!(q(&["iris", QUIET]));
         assert!(!q(&["iris"]) && !q(&["iris", QUIET, VISIBLE]));
-    }
-
-    #[test]
-    fn data_moves_to_the_new_id_once() {
-        let all = std::env::temp_dir().join(format!("iris-id-{}", std::process::id()));
-        let (old, new) = (all.join(OLD_ID), all.join(ID));
-        // A fresh install has nothing to move.
-        assert_eq!(keep_data(&old, new.clone()), new);
-        assert!(!new.exists());
-
-        std::fs::create_dir_all(&old).unwrap();
-        std::fs::write(old.join("phones.json"), "paired").unwrap();
-        assert_eq!(keep_data(&old, new.clone()), new);
-        assert!(!old.exists());
-
-        // What is in the new folder is never replaced.
-        std::fs::create_dir_all(&old).unwrap();
-        std::fs::write(old.join("phones.json"), "older").unwrap();
-        assert_eq!(keep_data(&old, new.clone()), new);
-        assert_eq!(std::fs::read_to_string(new.join("phones.json")).unwrap(), "paired");
-        std::fs::remove_dir_all(all).unwrap();
-    }
-
-    #[test]
-    fn the_id_is_the_configured_one() {
-        let c: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        assert_eq!(c["identifier"], ID);
     }
 }
