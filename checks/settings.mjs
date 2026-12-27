@@ -75,6 +75,11 @@ await b.shot(D + '/out/st-Shortcuts.png')
 await page('About')
 await b.sleep(250)
 await b.shot(D + '/out/st-About.png')
+await b.ev("document.querySelector('.about button').click()")
+ok(
+  'the author opens',
+  (await calls()).some(c => c.do === 'open' && c.what === 'author'),
+)
 const st = () => b.ev("document.querySelector('.set-row [role=status]').textContent"),
   btn = t => b.ev(`[...document.querySelectorAll('.set-row button')].find(x=>x.textContent==='${t}')?.click()`),
   up = async u => {

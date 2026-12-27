@@ -135,6 +135,7 @@ pub enum Command {
 #[ts(rename = "Page")]
 pub enum Place {
     Source,
+    Author,
     Releases,
     Data,
     /// The folder with the log, with the newest file selected.
@@ -143,6 +144,7 @@ pub enum Place {
     TailscaleDns,
 }
 const SOURCE: &str = "https://github.com/xbxstudios/project-iris";
+const AUTHOR: &str = "https://github.com/xbxstudios";
 
 pub enum Input {
     Ui(Command),
@@ -544,6 +546,7 @@ impl Control {
             }
             Command::Open { what } => match what {
                 Place::Source => system::open(SOURCE),
+                Place::Author => system::open(AUTHOR),
                 Place::Releases => system::open(&format!("{SOURCE}/releases")),
                 Place::TailscaleDownload => system::open("https://tailscale.com/download"),
                 Place::TailscaleDns => system::open("https://login.tailscale.com/admin/dns"),
