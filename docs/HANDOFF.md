@@ -1,6 +1,6 @@
 # Handoff
 
-State on 27 December 2026, for whoever continues. Work goes straight to `main`, with commit messages like `feat: …` or `fix: …`, because they make the version and changelog ([RELEASING.md](RELEASING.md)).
+State on 27 December 2026, for whoever continues. Work reaches `main` through pull requests, with titles like `feat: …` or `fix: …`, because they make the version and changelog ([RELEASING.md](RELEASING.md)).
 
 ## What the owner wants
 
@@ -73,7 +73,7 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 ## Waiting for the owner
 
 - **Public or private?** Installed apps can't read releases of a private repository. See [RELEASING.md](RELEASING.md) for this, the signing key and its backup. The key is not in the repository and not on GitHub.
-- **Nucleo's license:** the free package states no terms. Ask before a public release.
+- **Nucleo's license:** the free package links to [Nucleo's license](https://nucleoapp.com/license), which allows up to 100 icons in public source files. Iris uses about 20. It also says that whoever chooses or imports icons needs a license of their own, and doesn't say whether the free package counts as one. Ask Nucleo before a public release.
 - **Issue #1**, an own camera driver for a clean name: decided in [webcam-driver.md](webcam-driver.md). People will choose between it and the Windows 11 camera, which stays the default.
 
 ## Checks
