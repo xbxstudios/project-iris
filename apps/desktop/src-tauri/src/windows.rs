@@ -27,6 +27,17 @@ const FROM: &str = "remoteip=localsubnet,100.64.0.0/10";
 
 /// How messages name the system.
 pub const NAME: &str = "Windows";
+/// For the log. The registry has the real build, while Windows tells programs an older one.
+pub fn version() -> String {
+    let (mut b, mut n) = ([0u16; 32], 64u32);
+    let key = w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion");
+    let r = unsafe {
+        let to = Some(b.as_mut_ptr() as _);
+        RegGetValueW(HKEY_LOCAL_MACHINE, key, w!("CurrentBuildNumber"), RRF_RT_REG_SZ, None, to, Some(&mut n))
+    };
+    let build = if r.is_ok() { String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1)]) } else { "?".into() };
+    format!("Windows, build {build}")
+}
 
 pub fn handle(w: &tauri::WebviewWindow) -> isize {
     w.hwnd().map_or(0, |h| h.0 as isize)

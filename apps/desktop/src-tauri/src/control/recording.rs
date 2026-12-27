@@ -99,6 +99,7 @@ impl Control {
                 self.capture.recording = Recording::Off;
                 self.problem = Some(format!("The recording could not start. {e:#}"));
                 if self.closing {
+                    self.publish(); // the log still gets the reason
                     return self.app.exit(0);
                 }
             }
@@ -111,6 +112,7 @@ impl Control {
             Err(e) => self.problem = Some(format!("The recording was not saved. {e:#}")),
         }
         if self.closing {
+            self.publish(); // the log still gets the result
             return self.app.exit(0);
         }
     }

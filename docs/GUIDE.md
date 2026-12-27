@@ -89,6 +89,15 @@ A phone paired over the home network has to pair again if the PC's address chang
 
 **Tailscale on Linux** gives certificates only to root and to one chosen user. If Iris says that it got none, run `sudo tailscale set --operator=$USER` once.
 
+## When something goes wrong
+
+Iris writes errors and key events to a log: **Settings**, **General**, **Log**, **Show** opens its folder with `iris.log` selected. Attach that file to a bug report, and `iris.old.log` too if it is there. If Iris doesn't open, the folder is `%LOCALAPPDATA%\dev.iris.desktop\logs`, on Linux `~/.local/share/dev.iris.desktop/logs`.
+
+- Pairing codes, the OBS feed's key, certificate keys, the names of your phones, your user folder and the PC's Tailscale name are left out. Addresses in your own network, the graphics card and the system's version can be in it.
+- Attach only files from `logs`. The folder above it holds your phones and certificates.
+- Both files together stay at about 2 MB. Nothing is sent anywhere by itself.
+- A start without "closed" before it means that Iris crashed or was ended from outside.
+
 ## Updates
 
 On Linux, Iris does not update itself yet. Build and install a new package instead.

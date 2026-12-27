@@ -16,7 +16,19 @@ impl Store {
     }
     /// A missing or damaged file counts as "nothing saved yet".
     pub fn load<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
-        serde_json::from_slice(&std::fs::read(self.path(name)).ok()?).ok()
+        let data = match std::fs::read(self.path(name)) {
+            Ok(d) => d,
+            Err(e) => {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    log::error!("{name} could not be read: {e}");
+                }
+                return None;
+            }
+        };
+        serde_json::from_slice(&data)
+            // Only the place, because the error itself can quote what is in the file.
+            .map_err(|e| log::error!("{name} is damaged at line {}, column {}, and not used", e.line(), e.column()))
+            .ok()
     }
     /// Written beside the real file first, so a crash cannot leave half a file.
     pub fn save<T: Serialize>(&self, name: &str, v: &T) -> Result<()> {

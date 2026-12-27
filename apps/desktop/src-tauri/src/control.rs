@@ -1,5 +1,6 @@
 //! Owns everything that changes over time. All inputs arrive in one queue, so there is no shared state to lock,
 //! and the interface gets one complete description of what to show.
+mod journal;
 mod network;
 mod phone;
 mod recording;
@@ -11,7 +12,7 @@ mod window;
 
 pub use state::UiState;
 
-use crate::{capture::Capture, store::Store, system, updater};
+use crate::{capture::Capture, log_file, store::Store, system, updater};
 use anyhow::Result;
 use iris_core::{
     certs::*,
@@ -136,6 +137,8 @@ pub enum Place {
     Source,
     Releases,
     Data,
+    /// The folder with the log, with the newest file selected.
+    Log,
     TailscaleDownload,
     TailscaleDns,
 }
@@ -544,6 +547,11 @@ impl Control {
                 Place::Releases => system::open(&format!("{SOURCE}/releases")),
                 Place::TailscaleDownload => system::open("https://tailscale.com/download"),
                 Place::TailscaleDns => system::open("https://login.tailscale.com/admin/dns"),
+                Place::Log => {
+                    // Writes the file again if somebody deleted it.
+                    log::info!("the log was opened");
+                    system::show_file(&log_file::path(&self.store.path("")))
+                }
                 Place::Data => system::open(&self.store.path("").to_string_lossy()),
             },
             Command::UpdateCheck => self.check_updates(),
@@ -634,6 +642,9 @@ impl Control {
         };
         let mut old = self.latest.lock().unwrap();
         if *old != s {
+            for (level, text) in journal::news(&old, &s) {
+                log::log!(level, "{text}");
+            }
             *old = s.clone();
             drop(old);
             let _ = self.app.emit("state", s);

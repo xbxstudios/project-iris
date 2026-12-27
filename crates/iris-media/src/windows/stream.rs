@@ -167,7 +167,7 @@ impl Stream {
         // Not wanted anymore: then `tx` is dropped with the message and the loop below ends at once.
         let _ = opened.send(Ok(Stream { tx, frames, size, signals: signals.clone(), _manager }));
         if let Err(e) = encoder.run(rx, &signals, &out) {
-            eprintln!("feed encoder: {e:#}");
+            log::error!("OBS feed encoder: {e:#}");
         }
     }
 }
@@ -218,7 +218,10 @@ impl Encoder {
     fn open(m: &IMFDXGIDeviceManager, raw: &IMFMediaType, size: (u32, u32), software: bool) -> Result<Self> {
         // The first one may belong to another graphics card and refuse this one's textures.
         let hardware = if software { vec![] } else { encoders(MFT_ENUM_FLAG_HARDWARE).unwrap_or_default() };
-        if let Some(e) = hardware.iter().find_map(|a| Self::set_up(a, true, m, raw, size).ok()) {
+        if let Some(e) = hardware.iter().find_map(|a| {
+            let e = Self::set_up(a, true, m, raw, size);
+            e.map_err(|e| log::warn!("OBS feed: a hardware encoder refused: {e:#}")).ok()
+        }) {
             return Ok(e);
         }
         // Windows' own one is slower but always there.

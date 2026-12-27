@@ -15,6 +15,12 @@ use std::{
 
 /// How messages name the system.
 pub const NAME: &str = "Linux";
+/// For the log.
+pub fn version() -> String {
+    let about = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let name = about.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=")).unwrap_or(NAME).trim_matches('"');
+    format!("{name}, {}", std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown session".into()))
+}
 
 /// Windows of other programs are reached differently here, so nothing needs this.
 pub fn handle(_: &tauri::WebviewWindow) -> isize {
@@ -361,7 +367,7 @@ pub fn open(what: &str) {
     let uri = if what.starts_with('/') { gio::File::for_path(what).uri().to_string() } else { what.to_string() };
     std::thread::spawn(move || {
         if let Err(e) = gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE) {
-            eprintln!("can't open {uri}: {e}");
+            log::error!("can't open {uri}: {e}");
         }
     });
 }

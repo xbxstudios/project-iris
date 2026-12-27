@@ -78,7 +78,7 @@ impl Control {
                     let tx = self.tx.clone();
                     system::watch_tray(move |shown| tx.send(Input::Tray(shown)).is_ok());
                 }
-                Err(e) => eprintln!("no tray icon: {e}"),
+                Err(e) => log::error!("no tray icon: {e}"),
             }
         }
         let quiet = quiet && !self.access.devices().is_empty();
@@ -94,6 +94,9 @@ impl Control {
         }
     }
     pub(super) fn open_window(&mut self) {
+        if !self.shell.open {
+            log::info!("window opens");
+        }
         self.shell.open = true;
         self.shell.quiet_until = None;
         let _ = self.engine.show(self.engine.size().is_some());
@@ -107,6 +110,7 @@ impl Control {
         }
     }
     fn hide_window(&mut self) {
+        log::info!("window hides, still running");
         (self.shell.open, self.shell.asking) = (false, false);
         if let Some(w) = self.app.get_webview_window("main") {
             let _ = w.hide();

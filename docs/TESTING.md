@@ -4,9 +4,11 @@
 
 Automated tests use a simulated phone. State on 27 December 2026: the newest code has never run on Windows, with a real iPhone or on a Linux PC with a graphics card.
 
+**When something fails:** open **Settings**, **General**, **Log**, **Show** and keep `iris.log` with your notes. If Iris doesn't open, look in `%LOCALAPPDATA%\dev.iris.desktop\logs`, on Linux in `~/.local/share/dev.iris.desktop/logs`. What is in it: [When something goes wrong](GUIDE.md#when-something-goes-wrong).
+
 ## First on Windows
 
-The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated types, the Windows video code in its own folder, the phone page's build step and the tray icon were only compiled for Windows or not tried there at all. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
+The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated types, the Windows video code in its own folder, the log file, the phone page's build step and the tray icon were only compiled for Windows or not tried there at all. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
 
 - [ ] `cargo test --workspace --features tauri/custom-protocol` passes. `cargo test -p iris-media` is the part that matters most: video, webcam, recording and the feed's encoder, which has never run.
 - [ ] `pnpm types` in `apps/desktop` leaves `src/types.ts` and `../phone/src/protocol.ts` unchanged.
@@ -41,6 +43,9 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] **Update webcam** works while another app has the camera open.
 - [ ] Removing the webcam in the settings works, and answering No to Windows' question leaves it as it was.
 - [ ] The camera is listed as "Iris", without an addition, also after restarting Windows.
+- [ ] **Settings**, **General**, **Log**, **Show** opens the folder with `iris.log` selected.
+- [ ] The log names the right Windows build and graphics card, and ends with "closed" after quitting Iris.
+- [ ] After a day of use the log has no pairing code, feed key, phone name or user name in it.
 - [ ] The webcam works in Discord, OBS, Zoom and Teams, and in two of them at once.
 - [ ] Closing the window asks once. **Keep running** leaves the icon by the clock, and the webcam stays smooth in a call for at least ten minutes without the window.
 - [ ] A click on the icon opens the window with its picture. The menu shows the state, opens Iris and quits it.
@@ -63,6 +68,7 @@ So far only tried on Ubuntu 24.04 with X11, a simulated phone and no graphics ca
 - [ ] **Set up webcam** asks for the password. The camera works in Chrome, Firefox, Discord, OBS, Zoom and Teams, also after a restart.
 - [ ] **Allow phones** asks for the password, and a phone can pair afterwards.
 - [ ] **Change** in the recording settings picks another folder, and showing a recording selects it in the file manager.
+- [ ] **Show** beside **Log** in the general settings opens the folder with `iris.log` selected.
 - [ ] **Start Iris when you sign in** works, and only the icon appears. Try KDE, and GNOME with and without the AppIndicator extension.
 - [ ] Closing the window leaves the icon there. Without a tray it quits Iris instead.
 - [ ] Clicking the icon brings the window to the front, on Wayland too.

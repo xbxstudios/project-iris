@@ -94,7 +94,7 @@ pub fn check(app: AppHandle, tx: UnboundedSender<Input>) {
             Ok(Some(r)) => Input::UpdateReady(Box::new(r)),
             Ok(None) => Input::Update(Status::Latest),
             Err(e) => {
-                eprintln!("update: {:?}", problem(&e));
+                log::error!("update: {e}");
                 Input::Update(Status::Failed { problem: problem(&e) })
             }
         });
@@ -132,7 +132,8 @@ fn percent(got: u64, all: Option<u64>) -> Option<u8> {
 /// Starts the installer, which closes this app and opens the new one. Only comes back if Windows refused to start it.
 pub fn install(r: Box<Ready>, tx: UnboundedSender<Input>) {
     std::thread::spawn(move || {
-        if r.update.install(&r.bytes).is_err() {
+        if let Err(e) = r.update.install(&r.bytes) {
+            log::error!("update: {e}");
             let _ = tx.send(Input::UpdateRefused(r));
         }
     });

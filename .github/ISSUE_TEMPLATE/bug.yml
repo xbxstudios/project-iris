@@ -55,3 +55,11 @@ body:
     attributes:
       label: Other app
       description: If it is about the webcam or the OBS feed, which app and version?
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >-
+        In Iris, open Settings, General, Log and press Show. Drag `iris.log` in here, and `iris.old.log` if it is there.
+        Addresses from your home network can appear in them, so have a look first. Attach nothing from the folder above, because it holds your phones and certificates.
+        [If Iris doesn't open](https://github.com/xbxstudios/project-iris/blob/main/docs/GUIDE.md#when-something-goes-wrong)
