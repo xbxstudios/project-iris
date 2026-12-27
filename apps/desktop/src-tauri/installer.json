@@ -1,11 +1,11 @@
 {
-  "build": { "beforeBuildCommand": "pnpm build && cargo build --release -p iris-camera" },
+  "build": { "beforeBuildCommand": "pnpm build && cargo build --release -p iris-camera -p iris-driver" },
   "bundle": {
     "active": true,
     "targets": ["nsis"],
     "publisher": "xbxstudios",
     "shortDescription": "Your iPhone as a webcam",
-    "resources": { "../../../target/release/iris_camera.dll": "iris_camera.dll" },
+    "resources": { "../../../target/release/iris_camera.dll": "iris_camera.dll", "../../../target/release/iris_driver.dll": "iris_driver.dll" },
     "createUpdaterArtifacts": true,
     "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico", "installerHooks": "windows/hooks.nsh" } }
   }

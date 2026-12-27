@@ -16,4 +16,4 @@ mod source;
 pub use camera::*;
 
 /// Which version of the camera this is, see build.rs.
-pub const BUILD: &str = env!("CAMERA_BUILD");
+pub const BUILD: &str = env!("SOURCE_BUILD");

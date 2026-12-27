@@ -1,0 +1,71 @@
+; The webcam as a device of its own, so Windows shows it under exactly the name below.
+; The app fills in @NAME@, signs this package on the PC it is installed on, and installs it. See docs/webcam-driver.md.
+; The picture comes from iris_camera.dll, which the app registers under the CLSID below.
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = Camera
+ClassGuid   = {ca3e7ab9-b4c3-4ae6-8251-579ef933890f}
+Provider    = %Maker%
+CatalogFile = iris_driver.cat
+DriverVer   = 12/27/2026,1.0.0.0
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %Disk%
+
+[SourceDisksFiles]
+iris_driver.dll = 1
+
+[Manufacturer]
+%Maker% = Devices,NTamd64.10.0...22000
+
+[Devices.NTamd64.10.0...22000]
+%Name% = Install, Root\IrisCamera
+
+[Install.NT]
+Include   = wudfrd.inf
+Needs     = WUDFRD.NT
+CopyFiles = Files
+
+[Files]
+iris_driver.dll
+
+[Install.NT.HW]
+Include = wudfrd.inf
+Needs   = WUDFRD.NT.HW
+
+[Install.NT.Services]
+Include = wudfrd.inf
+Needs   = WUDFRD.NT.Services
+
+; The three lists that programs look for cameras in: new ones, video devices, capture devices.
+[Install.NT.Interfaces]
+AddInterface = {e5323777-f976-4f5b-9b55-b94699c46e44}, %Reference%, Camera
+AddInterface = {6994ad05-93ef-11d0-a3cc-00a0c9223196}, %Reference%, Camera
+AddInterface = {65e8773d-8f56-11d0-a3b9-00a0c9223196}, %Reference%, Camera
+
+[Camera]
+AddReg = Camera.Values
+
+[Camera.Values]
+HKR,,CLSID,,{17cca71b-ecd7-11d0-b908-00a0c9223196}
+HKR,,FriendlyName,,%Name%
+HKR,,CustomCaptureSourceClsid,,@CLSID@
+
+[Install.NT.Wdf]
+UmdfService      = IrisCamera, Host
+UmdfServiceOrder = IrisCamera
+
+[Host]
+UmdfLibraryVersion = 2.15.0
+ServiceBinary      = %13%\iris_driver.dll
+
+[Strings]
+Maker     = "@NAME@"
+Name      = "@NAME@"
+Disk      = "@NAME@"
+Reference = "IrisCamera"

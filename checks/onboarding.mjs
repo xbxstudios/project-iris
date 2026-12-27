@@ -85,7 +85,9 @@ await press('Allow')
 await b.sleep(300)
 ok('then the camera', (await sent('decide')) && /Continue on/.test(await text()))
 await b.sleep(600)
-await b.ev("window.fake.go('live');window.fake.set({webcam:{status:'missing',inUse:false,problem:null,name:'Iris'}})")
+await b.ev(
+  "window.fake.go('live');window.fake.set({webcam:{status:'missing',inUse:false,problem:null,name:'Iris',driver:false}})",
+)
 await b.sleep(250)
 await shot('w-open')
 await b.sleep(1200)
@@ -93,7 +95,13 @@ ok('picture alone with one offer', (await solo()) && (await b.ev("document.query
 await shot('w-offer')
 await press('Set up webcam')
 await b.until("document.querySelector('.offer').innerText.includes('Choose Iris')")
-await b.ev("window.fake.set({webcam:{status:'ready',inUse:true,problem:null,name:'Iris'}})")
+ok(
+  'without a choice it is the Windows 11 camera',
+  await b.ev(
+    "window.fake.calls.filter(c=>c.do==='webcamSetUp').map(c=>!c.driver).join()==='true'&&!window.fake.state().webcam.driver",
+  ),
+)
+await b.ev("window.fake.set({webcam:{status:'ready',inUse:true,problem:null,name:'Iris',driver:false}})")
 await b.sleep(400)
 ok('sees the call', await b.ev("document.querySelector('.offer').innerText.includes('in your call')"))
 await b.ev('delete document.documentElement.dataset.instant')

@@ -1,4 +1,4 @@
-//! Names this version of the camera by its source, so an app update asks for a webcam update only when the camera changed.
+//! Names this version of the camera, or of its driver, by its source, so an app update asks for a webcam update only when the camera changed.
 //! Two builds of the same source are not the same bytes, so the finished DLL can't be compared.
 fn main() {
     let mut files: Vec<_> = std::fs::read_dir("src").unwrap().map(|f| f.unwrap().path()).collect();
@@ -26,5 +26,5 @@ fn main() {
         }
     }
     println!("cargo:rerun-if-changed=src");
-    println!("cargo:rustc-env=CAMERA_BUILD={h:016x}");
+    println!("cargo:rustc-env=SOURCE_BUILD={h:016x}");
 }

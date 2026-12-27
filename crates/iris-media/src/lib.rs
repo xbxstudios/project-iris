@@ -3,6 +3,9 @@
 #[cfg_attr(target_os = "linux", path = "linux/decode.rs")]
 #[cfg_attr(windows, path = "windows/decode.rs")]
 mod decode;
+#[cfg(windows)]
+#[path = "windows/driver.rs"]
+mod driver;
 #[cfg_attr(target_os = "linux", path = "linux/engine.rs")]
 #[cfg_attr(windows, path = "windows/engine.rs")]
 mod engine;
