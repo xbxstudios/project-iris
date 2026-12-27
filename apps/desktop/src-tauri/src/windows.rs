@@ -2,7 +2,7 @@
 use anyhow::{bail, Result};
 use iris_core::APP_NAME;
 use std::{os::windows::process::CommandExt, path::{Path, PathBuf}, process::Command};
-use windows::{core::*, Win32::{Foundation::*, System::{Registry::*, SystemInformation::GetSystemDirectoryW}, UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL}}};
+use windows::{core::*, Win32::{Foundation::*, System::{Com::*, Registry::*, SystemInformation::{GetLocalTime, GetSystemDirectoryW}}, UI::{Shell::*, WindowsAndMessaging::SW_SHOWNORMAL}}};
 
 const RULES: PCWSTR = w!("SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules");
 const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
@@ -62,6 +62,38 @@ pub fn start_with_windows(on: bool) -> Result<()> {
         let v: Vec<u16> = format!("\"{}\"", std::env::current_exe()?.display()).encode_utf16().chain([0]).collect();
         Ok(RegSetKeyValueW(HKEY_CURRENT_USER, RUN, &name, REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2).ok()?)
     }
+}
+/// The user's own Videos folder, wherever Windows keeps it.
+pub fn videos() -> Option<PathBuf> { unsafe { let p = SHGetKnownFolderPath(&FOLDERID_Videos, KF_FLAG_DEFAULT, None).ok()?; let s = p.to_string(); CoTaskMemFree(Some(p.0 as _)); Some(s.ok()?.into()) } }
+/// The time in a form that sorts and is allowed in file names.
+pub fn stamp() -> String { let t = unsafe { GetLocalTime() }; format!("{:04}-{:02}-{:02} {:02}.{:02}.{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond) }
+/// Windows' own folder window. Nothing when the user cancels.
+pub fn pick_folder(window: isize, now: &Path) -> Result<Option<PathBuf>> {
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        let r = (|| -> Result<Option<PathBuf>> {
+            let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+            d.SetOptions(d.GetOptions()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?;
+            if let Ok(i) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(now), None) { let _ = d.SetFolder(&i); }
+            if let Err(e) = d.Show(Some(HWND(window as _))) { return if e.code() == ERROR_CANCELLED.to_hresult() { Ok(None) } else { Err(e.into()) } }
+            let p = d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let s = p.to_string();
+            CoTaskMemFree(Some(p.0 as _));
+            Ok(Some(s?.into()))
+        })();
+        CoUninitialize();
+        r
+    }
+}
+/// Opens the folder with this file selected.
+pub fn show_file(file: &Path) {
+    let file = HSTRING::from(file);
+    std::thread::spawn(move || unsafe {
+        if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_err() { return }
+        let id = ILCreateFromPathW(&file);
+        if !id.is_null() { let _ = SHOpenFolderAndSelectItems(id, None, 0); ILFree(Some(id)); }
+        CoUninitialize();
+    });
 }
 /// Only called with addresses and folders fixed in this program.
 pub fn open(what: &str) { unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL); } }

@@ -1,0 +1,84 @@
+# Handoff
+
+State on 27 December 2026, for whoever continues. Work goes straight to `main`. `build-v1` is retired.
+
+## What the owner wants
+
+A private Camo alternative: an iPhone as a high-quality camera for a Windows 11 PC. It may be released later.
+
+- **Fixed:** Windows 11 only, Tauri 2, Rust, React, TypeScript. The phone uses a web page, also as a Home Screen app. There is no Mac, so no native iOS app for now, but the phone protocol must stay versioned and independent of the browser.
+- **Not in v1:** phone microphone, native mobile apps, macOS, Linux, Windows 10, cloud relay, licensing, accounts, telemetry.
+- **Look:** left sidebar, layout "Focus", black `#000`, violet accent, Apple-like glass, close to Camo, lightly rounded, animated. Icons are Nucleo UI Essential Outline everywhere.
+- **Text:** very little on screens. Icons and short lines, no paragraphs. Messages centered and well aligned.
+- **Honest interface:** read the phone's real capabilities. Hide or explain what is missing, never fake it. Show requested and actual values.
+
+Rules from the owner that still hold:
+
+- "Reject unpaired clients on every endpoint."
+- "Never expose the server to the public internet."
+- "generate a unique CA per install, protect its private key"
+- "Tell me that the machine name appears in public certificate logs."
+- "never claim something works on hardware you have not tested"
+- Ask the owner before installing anything with `npx skills`, and show the command.
+- Keep the app runnable after each step, with automated tests for protocol, pairing and security, and short manual tests for the iPhone.
+
+## Built
+
+| Part | Where |
+| --- | --- |
+| Pairing, certificates, HTTPS server, protocol | `crates/iris-core` |
+| Receiving, decoding, adjustments, native preview | `crates/iris-media/src/{rtc,decode,engine,look}.rs` |
+| Recording and snapshots | `crates/iris-media/src/record.rs`, `apps/desktop/src-tauri/src/capture.rs`, `apps/desktop/src/capture.tsx` |
+| Virtual webcam, its setup, its plain name | `crates/iris-camera`, `crates/iris-media/src/webcam.rs` |
+| Controller: one queue, one state for the interface | `apps/desktop/src-tauri/src/control.rs` |
+| Firewall, start with Windows, folders | `apps/desktop/src-tauri/src/windows.rs` |
+| Updates, installer, release workflow | `updater.rs`, `installer.json`, `windows/hooks.nsh`, `.github/workflows` |
+| Settings | `apps/desktop/src/settings.tsx` |
+| Phone page and Home Screen app | `apps/phone` |
+
+## Not built yet
+
+1. **OBS feed:** a clean local page for a Browser Source, without any interface. The webcam already works as the other way into OBS. It must stay local, on loopback, and the picture must be the finished one. The recorder's encoder path can probably serve it.
+2. **Final motion review**.
+3. **A 60-minute session** without a crash, growing memory or growing delay.
+4. **Measured latency, resolution and frame rate per mode**, written into the docs.
+
+## Not tested on real devices
+
+The owner was away from the PC, so everything below is only covered by simulated phones or by reading Windows' state. The list to tick off is [TESTING.md](TESTING.md).
+
+- **Waiting for a Windows permission prompt:** **Allow phones** (firewall), **Update webcam**, the plain name "Iris" and whether it survives a restart, uninstalling with a webcam installed. Dismissing the network question left block rules for the debug build, so the app will probably open on "Windows is blocking your phone".
+- **Discord, OBS, Zoom, Teams** with the current webcam. The one installed on this PC is older than the code, so the app will ask to update it.
+- **iPhone:** faster zoom, the new page, Home Screen app, recording a real stream. The list of paired phones was empty, so the phone has to pair again.
+- **Recording:** the folder window, and stopping on a full disk.
+- **Release workflow:** never run. Only **Checks** has run on GitHub, and passed before recording was added.
+
+## Waiting for the owner
+
+- **Public or private?** Installed apps can't read releases of a private repository. See [RELEASING.md](RELEASING.md) for this, the signing key and its backup. The key is not in the repository and not on GitHub.
+- **Nucleo's license:** the free package states no terms. Ask before a public release.
+- **Icon originals:** the 1024 px original and its script exist only in the worktree of the branch `icon-prototypes`, uncommitted, in `prototypes/app-icon`. Save them before deleting that worktree.
+- **Issue #1**, an own camera driver for a clean name, is only needed if the scheduled task turns out not to work.
+
+## Checks
+
+| Command | What it does |
+| --- | --- |
+| `cargo test --workspace --features tauri/custom-protocol` | All Rust tests, recording with the real encoder included |
+| `bash checks/all.sh` | Interface and phone page in headless Edge, with pictures in `checks/out`. Needs `pnpm dev` in `apps/desktop`. |
+| `node checks/e2e.mjs more.mjs` | The real app with a simulated phone: pairing, lenses, modes, reconnecting, removing |
+| `node checks/e2e.mjs rec.mjs` | The same for recording: pausing, a crash, closing while recording |
+| `bash checks/update.sh` | Installs, updates and removes a test copy for real. Close Iris first. |
+
+The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `apps/desktop`. They use their own data folder and port, and leave the real webcam alone. `python checks/sheet.py checks/out sheet.png 3 0.6 name name…` puts pictures side by side.
+
+## Good to know
+
+- **Building:** don't run browser checks while Rust compiles, they run out of time. `.cargo/config.toml` uses `rust-lld`, because the Microsoft linker needed too much memory.
+- **Version:** only in `Cargo.toml`. Change it with `node scripts/version.mjs 0.2.0`.
+- **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed (`build.rs` hashes it).
+- **Webcam name:** Windows adds "(Windows Virtual Camera)". Only an admin can set the plain name, and Windows forgets it when its camera service restarts. Hence the task "Iris webcam name".
+- **Zoom:** send only the zoom. Sending torch or white balance with it makes Safari rebuild the camera, which is slow.
+- **Home Screen app:** iOS keeps its cookies apart from Safari's, so pairing passes over through a single-use link.
+- **Recording times** come from the camera, not from arrival. Opening the encoder takes about 0.4 s and must not hold the engine's lock.
+- **Closing a WebSocket:** say goodbye, send Close, then read until the phone closes. Otherwise Windows can drop the last message.

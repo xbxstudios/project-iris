@@ -10,6 +10,14 @@ Automated tests use a simulated phone. These need the real devices. Tick them of
 - [ ] The webcam works in Discord, OBS, Zoom and Teams, and in two of them at once.
 - [ ] Uninstalling removes the webcam, the task "Iris webcam name" and the firewall rule.
 
+## Recording
+
+- [ ] A recording from the iPhone opens in the Windows player and in your video editor.
+- [ ] 4K in Studio mode records smoothly, and the live picture stays smooth.
+- [ ] Locking the phone while recording pauses it, and unlocking goes on.
+- [ ] A nearly full disk warns, then stops and saves.
+- [ ] **Change** in the settings picks another folder.
+
 ## On the iPhone
 
 - [ ] A new phone pairs through Tailscale, and through the home network.
