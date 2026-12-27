@@ -1,4 +1,0 @@
-<!doctype html><meta charset=utf-8><title>Iris latency screen</title><style>html{height:100%;background:#000;cursor:none}</style><script>
-// Alternates black and white about 1.5 times a second; the server matches each change with the video it receives.
-const k=new URLSearchParams(location.search).get('k');let w=false;function flip(){requestAnimationFrame(()=>{w=!w;document.documentElement.style.background=w?'#fff':'#000';fetch('/flip?k='+k,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({t:Date.now()%4294967296,white:w})});setTimeout(flip,550+Math.random()*250)})}flip()
-</script>

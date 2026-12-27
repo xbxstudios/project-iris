@@ -14,9 +14,6 @@ dist/
 *.mkv
 *.log
 
-# Spike measurements stay local
-spikes/results/
-
 # Pictures, logs and throwaway keys of the checks
 checks/out/
 checks/*.key.pub
