@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "types": "cargo test -p iris-desktop -- --ignored write_types && prettier --write src/types.ts",
     "format": "prettier --write \"../../{apps,checks,scripts}/**/*.{ts,tsx,js,mjs,css}\" --ignore-path ../../.gitignore",
     "format:check": "prettier --check \"../../{apps,checks,scripts}/**/*.{ts,tsx,js,mjs,css}\" --ignore-path ../../.gitignore",
     "app": "tauri dev",

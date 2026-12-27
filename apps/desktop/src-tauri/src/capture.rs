@@ -4,13 +4,14 @@ use iris_core::APP_NAME;
 use iris_media::record;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use ts_rs::TS;
 
 /// Recording stops here, while there is still room to finish the file.
 pub const FULL: u64 = 400 << 20;
 /// Less than this many seconds of space left is worth a warning.
 const LOW_SECS: u64 = 600;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Recording {
     #[default]
@@ -21,7 +22,7 @@ pub enum Recording {
     Saving,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Capture {
     pub recording: Recording,

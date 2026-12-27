@@ -16,9 +16,10 @@ use str0m::{
     net::{Protocol, Receive},
     Candidate, Event, IceConnectionState, Input, Output, Rtc, RtcConfig,
 };
+use ts_rs::TS;
 
 /// Measured on this PC once a second.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
     pub width: u32,

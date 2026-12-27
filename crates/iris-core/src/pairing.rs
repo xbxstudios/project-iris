@@ -6,6 +6,7 @@ use aws_lc_rs::{constant_time::verify_slices_are_equal, digest, rand};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Mutex};
 use tokio::sync::broadcast;
+use ts_rs::TS;
 
 pub const TOKEN_SECS: u64 = 300;
 pub const APPROVAL_SECS: u64 = 120;
@@ -26,7 +27,7 @@ struct Stored {
     last_seen: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
     pub id: String,
@@ -35,7 +36,7 @@ pub struct Device {
     pub last_seen: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Approval {
     pub id: String,
