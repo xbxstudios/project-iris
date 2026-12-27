@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import {
+  IconArrowDottedRotateAnticlockwiseOutline18,
   IconCameraOutline18,
   IconCheckOutline18,
+  IconChevronDownOutline18,
   IconCrosshairsOutline18,
   IconFiles2Outline18,
   IconGear2Outline18,
@@ -22,6 +24,7 @@ import {
   IconTriangleWarningOutline18,
   IconVideoOutline18,
   IconWandSparkleOutline18,
+  IconXmarkOutline18,
 } from 'nucleo-ui-essential-outline-18'
 import type { Thumb, Tone } from './api'
 import { FLAT, toned } from './look'
@@ -66,6 +69,9 @@ const ICONS = {
   Heart: IconHeartOutline18,
   Snapshot: IconImageOutline18,
   Folder: IconFolderOpenOutline18,
+  More: IconChevronDownOutline18,
+  Off: IconXmarkOutline18,
+  Undo: IconArrowDottedRotateAnticlockwiseOutline18,
 }
 export type IconName = keyof typeof ICONS
 export const Icon = ({ name, big }: { name: IconName; big?: boolean }) => {

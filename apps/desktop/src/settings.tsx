@@ -4,6 +4,7 @@ import { lasts } from './capture'
 import { Icon, Row, type IconName } from './controls'
 import icon from './icon.png'
 import { Address } from './messages'
+import { Shortcuts, type ShortcutProps } from './shortcuts'
 
 const Toggle = ({
   title,
@@ -191,30 +192,6 @@ function Recording({ s }: { s: State }) {
     </>
   )
 }
-const KEYS: [string, string[]][] = [
-  ['Start or stop recording', ['R']],
-  ['Take a snapshot', ['S']],
-  ['Switch to scene 1 to 9', ['1 – 9']],
-  ['Use preset 1 to 9', ['Alt', '1 – 9']],
-  ['Close a panel', ['Esc']],
-  ['Zoom', ['Mouse wheel']],
-  ['Bigger slider steps', ['Shift', 'Arrows']],
-  ['Reset a slider', ['Backspace']],
-]
-const Shortcuts = () => (
-  <div className="card">
-    {KEYS.map(([t, k]) => (
-      <Row key={t} title={t}>
-        <span className="keys">
-          {k.map(x => (
-            <kbd key={x}>{x}</kbd>
-          ))}
-        </span>
-      </Row>
-    ))}
-  </div>
-)
-
 function About({ s }: { s: State }) {
   const u = s.update,
     busy = u.is === 'checking' || u.is === 'downloading' || u.is === 'installing'
@@ -307,12 +284,14 @@ export function Settings({
   open,
   onClose,
   go,
+  keys,
 }: {
   s: State
   say(t: string): void
   open: boolean
   onClose(): void
   go(tab: 'Webcam'): void
+  keys: ShortcutProps
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     [page, setPage] = useState<(typeof PAGES)[number]>('General')
@@ -363,7 +342,7 @@ export function Settings({
             ) : page === 'Connection' ? (
               <Connection s={s} close={onClose} />
             ) : page === 'Shortcuts' ? (
-              <Shortcuts />
+              <Shortcuts {...keys} />
             ) : (
               <About s={s} />
             )}

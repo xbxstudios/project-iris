@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Camera, type Lens, type Look, type State, type Thumb } from './api'
 import { Icon, NameField, Radios, Row } from './controls'
+import { nine, range, type Keys } from './keys'
 import { PLAIN, region, toned } from './look'
 
 /** Everything about the picture under one name. Presets hold only the color. */
@@ -82,9 +83,12 @@ type Props = {
   scene: string | null
   setScenes(all: Scene[], now: string | null): void
   useScene(x: Scene): void
+  keys: Keys
   say(t: string): void
 }
-export function ScenesPanel({ s, look, scenes, scene, setScenes, useScene, say }: Props) {
+export function ScenesPanel({ s, look, scenes, scene, setScenes, useScene, keys, say }: Props) {
+  const caps = nine('scene').map(a => keys[a]),
+    cap = range(keys, 'scene') ?? caps[0]
   const [fresh, setFresh] = useState<string | null>(null),
     [ask, setAsk] = useState<string | null>(null)
   const at = scenes.findIndex(x => x.id === scene),
@@ -131,9 +135,11 @@ export function ScenesPanel({ s, look, scenes, scene, setScenes, useScene, say }
       {!scenes.length && (
         <div className="card">
           <Row icon="Scenes" title="Save the whole picture" note="Crop, lens, zoom and color" />
-          <Row icon="Keys" title="Switch with one key">
-            <kbd>1 – 9</kbd>
-          </Row>
+          {cap && (
+            <Row icon="Keys" title="Switch with one key">
+              <kbd>{cap}</kbd>
+            </Row>
+          )}
         </div>
       )}
       {!!scenes.length && (
@@ -148,7 +154,7 @@ export function ScenesPanel({ s, look, scenes, scene, setScenes, useScene, say }
               <span className="look scene">
                 <div>
                   {x.picture ? <img src={x.picture} alt="" /> : <Icon name="Scenes" big />}
-                  {i < 9 && <kbd>{i + 1}</kbd>}
+                  {caps[i] && <kbd>{caps[i]}</kbd>}
                 </div>
                 <span>{x.name}</span>
               </span>

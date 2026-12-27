@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type State } from './api'
 import { Icon } from './controls'
+import { hint, spoken, type Keys } from './keys'
 
 const two = (n: number) => String(n).padStart(2, '0')
 export const clock = (s: number) =>
@@ -16,7 +17,7 @@ export const lasts = (s: number) =>
         : 'Over 100 h'
 
 /** Lies under the video, where it covers nothing. Works while another part of the app is open. */
-export function CaptureBar({ s, live, say }: { s: State; live: boolean; say(t: string): void }) {
+export function CaptureBar({ s, live, say, keys }: { s: State; live: boolean; say(t: string): void; keys: Keys }) {
   const c = s.capture,
     busy = c.recording === 'on' || c.recording === 'paused',
     seen = useRef(c.count),
@@ -50,8 +51,8 @@ export function CaptureBar({ s, live, say }: { s: State; live: boolean; say(t: s
       <button
         className="soft"
         aria-label="Snapshot"
-        title="Snapshot (S)"
-        aria-keyshortcuts="S"
+        title={hint('Snapshot', keys.snapshot)}
+        aria-keyshortcuts={spoken(keys.snapshot)}
         disabled={!live}
         onClick={() => api.send({ do: 'snapshot' })}
       >
@@ -61,8 +62,8 @@ export function CaptureBar({ s, live, say }: { s: State; live: boolean; say(t: s
       </button>
       <button
         className={'soft rec ' + c.recording}
-        title={busy ? 'Stop recording (R)' : 'Record (R)'}
-        aria-keyshortcuts="R"
+        title={hint(busy ? 'Stop recording' : 'Record', keys.record)}
+        aria-keyshortcuts={spoken(keys.record)}
         aria-label={busy ? 'Stop recording' : c.recording === 'saving' ? 'Saving recording' : 'Record'}
         disabled={busy ? false : !live || c.recording === 'saving'}
         onClick={() => api.send({ do: 'record', on: !busy })}

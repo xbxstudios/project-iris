@@ -4,6 +4,7 @@ import { api, type Look, type Phase, type State, type Thumb } from './api'
 import { CaptureBar } from './capture'
 import { Closing } from './closing'
 import { calm, Icon, Radios, vars, type IconName } from './controls'
+import { besideText, keysOf, nine, nth, pressed, taken, type Action, type Keys, type Kind } from './keys'
 import { BUILT_IN, PLAIN, type Preset } from './look'
 import { message, Steps } from './messages'
 import { FirstPicture, useOnboarding } from './onboarding'
@@ -41,8 +42,19 @@ type Prefs = {
   scenes: Scene[]
   scene: string | null
   welcomed: boolean
+  /** The shortcuts that were changed. */
+  keys: Partial<Keys>
 }
-const FIRST: Prefs = { open: true, tab: 'Camera', look: PLAIN, own: [], scenes: [], scene: null, welcomed: false }
+const FIRST: Prefs = {
+  open: true,
+  tab: 'Camera',
+  look: PLAIN,
+  own: [],
+  scenes: [],
+  scene: null,
+  welcomed: false,
+  keys: {},
+}
 
 const STATUS: Record<Phase, [string, string]> = {
   live: ['ok', 'connected'],
@@ -270,7 +282,8 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
   const open = prefs.open && usable(tab) && !solo
   const change = useCallback((p: Partial<Prefs>) => setPrefs(o => o && { ...o, ...p }), [setPrefs])
   const setLook = useCallback((p: Partial<Look>) => setPrefs(o => o && { ...o, look: { ...o.look, ...p } }), [setPrefs])
-  const presets = [...BUILT_IN, ...own]
+  const presets = [...BUILT_IN, ...own],
+    keys = keysOf(prefs.keys)
   const opened = useRef(false)
   useLayoutEffect(() => {
     if (s.phase === 'firstRun') change({ welcomed: false })
@@ -317,38 +330,38 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
     say(send(x, s))
   }
   const pick = (t: Tab) => change(open && tab === t ? { open: false } : { open: true, tab: t })
+  const run = (a: Action) => {
+    const n = nth(a),
+      r = s.capture.recording
+    if (n?.kind === 'preset') {
+      const x = presets[n.i]
+      if (x && reachable) {
+        setLook(tone(x))
+        say(x.name)
+      }
+    } else if (n) {
+      const x = scenes[n.i]
+      if (x && reachable) useScene(x)
+    } else if (a === 'snapshot') {
+      if (live) api.send({ do: 'snapshot' })
+    } else if (r === 'on' || r === 'paused') api.send({ do: 'record', on: false })
+    else if (live && r === 'off') api.send({ do: 'record', on: true })
+  }
   useEffect(() => {
-    const keys = (e: KeyboardEvent) => {
+    const down = (e: KeyboardEvent) => {
       if (settings || solo || s.askClose) return
-      const plain =
-        !e.ctrlKey &&
-        !e.altKey &&
-        !e.metaKey &&
-        !e.repeat &&
-        !(e.target as Element).closest?.('input:not([type=range]),dialog')
-      if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key) && reachable) {
-        const x = presets[+e.key - 1]
-        if (x) {
-          e.preventDefault()
-          setLook(tone(x))
-          say(x.name)
-        }
-      } else if (plain && /^[1-9]$/.test(e.key)) {
-        const x = scenes[+e.key - 1]
-        if (x && reachable) useScene(x)
-      } else if (plain && /^[rs]$/i.test(e.key)) {
-        const r = s.capture.recording
-        if (e.key.toLowerCase() === 's') {
-          if (live) api.send({ do: 'snapshot' })
-        } else if (r === 'on' || r === 'paused') api.send({ do: 'record', on: false })
-        else if (live && r === 'off') api.send({ do: 'record', on: true })
+      const key = pressed(e),
+        action = key && taken(keys, key)
+      if (action && (besideText(key) || !(e.target as Element).closest?.('input:not([type=range]),dialog'))) {
+        e.preventDefault()
+        if (!e.repeat) run(action)
       } else if (e.key === 'Escape' && open) {
         change({ open: false })
         rail.current?.querySelector<HTMLElement>(`[data-t=${tab}]`)?.focus()
       }
     }
-    addEventListener('keydown', keys)
-    return () => removeEventListener('keydown', keys)
+    addEventListener('keydown', down)
+    return () => removeEventListener('keydown', down)
   })
   useLayoutEffect(() => {
     const dir = TABS.indexOf(tab) >= TABS.indexOf(shown.current) ? 1 : -1
@@ -378,12 +391,15 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
       setScenes: (scenes, scene) => change({ scenes, scene }),
       useScene,
       thumb,
+      keys,
       say,
     }
 
-  const keyed: Partial<Record<Tab, { title: string; key: string; of: { name: string }[] }>> = {
-    Presets: { title: 'Preset shortcuts', key: 'Alt ', of: presets },
-    Scenes: { title: 'Scene shortcuts', key: '', of: scenes },
+  const listed = (kind: Kind, of: { name: string }[]) =>
+    nine(kind).flatMap((a, i) => (of[i] && keys[a] ? [{ name: of[i].name, key: keys[a] }] : []))
+  const keyed: Partial<Record<Tab, { title: string; of: { name: string; key: string }[] }>> = {
+    Presets: { title: 'Preset shortcuts', of: listed('preset', presets) },
+    Scenes: { title: 'Scene shortcuts', of: listed('scene', scenes) },
   }
 
   // The buttons show the magnification people know from the Camera app. Each lens counts its own zoom from 1.
@@ -474,13 +490,10 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
             {!!keyed[x]?.of.length && usable(x) && !(open && tab === x) && (
               <div className="tip" role="tooltip">
                 <h3>{keyed[x].title}</h3>
-                {keyed[x].of.slice(0, 9).map((q, i) => (
+                {keyed[x].of.map((q, i) => (
                   <div key={i}>
                     <span>{q.name}</span>
-                    <kbd>
-                      {keyed[x]!.key}
-                      {i + 1}
-                    </kbd>
+                    <kbd>{q.key}</kbd>
                   </div>
                 ))}
               </div>
@@ -551,6 +564,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
         say={say}
         open={settings}
         onClose={() => setSettings(false)}
+        keys={{ own: prefs.keys, setOwn: keys => change({ keys }), scenes, presets }}
         go={t => {
           setSettings(false)
           if (usable(t)) change({ open: true, tab: t })
@@ -562,7 +576,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
           {stats}
         </span>
         {!solo && (live || held || s.capture.recording !== 'off' || !!s.capture.count) && (
-          <CaptureBar {...{ s, live, say }} />
+          <CaptureBar {...{ s, live, say, keys }} />
         )}
       </footer>
     </div>
