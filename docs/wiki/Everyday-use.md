@@ -16,6 +16,14 @@
 | `Backspace` | Reset a slider |
 | `Esc` | Close a panel |
 
+They work while the Iris window is in front. The first four are yours to change under **Settings**, **Shortcuts**:
+
+- **Choose another key:** click the current one and press the new one, alone or with `Ctrl`, `Alt` or `Shift`. If something else uses it, Iris asks before moving it.
+- **Turn one off:** click it, then the cross beside it.
+- **Go back:** the arrow beside a changed key resets that one, **Reset all** resets everything.
+
+`Enter`, `Space`, `Tab`, the arrows and keys that edit text can't be used, because Iris needs them without a mouse. While you type in a text field, only keys with `Alt` and the function keys work.
+
 ## In the background
 
 Once a phone is paired, Iris can go on without its window, so the webcam, a running recording and the OBS feed stay on.

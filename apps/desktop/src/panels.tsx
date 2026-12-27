@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, type Camera, type Look, type Mode, type State, type Thumb } from './api'
 import { Bin, Group, Icon, NameField, Picture, Radios, Row, Slider, Sure, Switch } from './controls'
 import { Framing } from './framing'
+import { nine, type Keys } from './keys'
 import { FLAT, matches, PLAIN, TONES, type Preset } from './look'
 import type { Scene } from './scenes'
 
@@ -16,6 +17,7 @@ export type PanelProps = {
   setScenes(all: Scene[], now: string | null): void
   useScene(x: Scene): void
   thumb: Thumb | null
+  keys: Keys
   say(t: string): void
 }
 const times = (v: number) => v.toFixed(1) + '×',
@@ -239,7 +241,8 @@ export const ImagePanel = ({ look, setLook }: PanelProps) => (
   </>
 )
 
-export function PresetsPanel({ look, setLook, presets, setPresets, thumb, say }: PanelProps) {
+export function PresetsPanel({ look, setLook, presets, setPresets, thumb, keys, say }: PanelProps) {
+  const caps = nine('preset').map(a => keys[a])
   const at = presets.findIndex(x => matches(x, look)),
     own = presets[at]?.own
   const save = () => {
@@ -281,7 +284,7 @@ export function PresetsPanel({ look, setLook, presets, setPresets, thumb, say }:
             <span className="look">
               <div>
                 <Picture thumb={thumb} tone={x} />
-                {i < 9 && <kbd>Alt {i + 1}</kbd>}
+                {caps[i] && <kbd>{caps[i]}</kbd>}
               </div>
               {x.name}
             </span>

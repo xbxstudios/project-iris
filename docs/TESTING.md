@@ -50,6 +50,8 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] **Update webcam** works while another app has the camera open.
 - [ ] Two scenes with different lenses, crops and colors switch with `1` and `2`, in the preview, the webcam and OBS. The switch looks clean: the new crop comes at once, the new lens a moment later.
 - [ ] Pressing `1` and `2` quickly, also while the phone still changes its lens, always ends at the last one.
+- [ ] Your own shortcuts work, also `Ctrl` + `P`, `Ctrl` + `R`, `F5` and one typed with AltGr, without the web view printing, reloading or searching. They are still there after a restart.
+- [ ] On a French keyboard `1` to `9` switch scenes without Shift.
 - [ ] Scenes keep their pictures and still find their lenses after restarting Iris, after reloading the page on the iPhone, and in the Home Screen app.
 - [ ] A scene saved with one iPhone works on another without that lens, and Iris names the replacement.
 - [ ] Removing the webcam in the settings works, and answering No to Windows' question leaves it as it was.

@@ -36,6 +36,7 @@ The display name is `productName` in [`tauri.conf.json`](../apps/desktop/src-tau
 | Receiving, decoding, adjustments, native preview | `crates/iris-media/src/{rtc,look}.rs`, `crates/iris-media/src/windows/{decode,engine}.rs` |
 | Recording and snapshots | `crates/iris-media/src/recording.rs`, `crates/iris-media/src/windows/record.rs`, `apps/desktop/src-tauri/src/capture.rs`, `apps/desktop/src/capture.tsx` |
 | Scenes: saving, switching, finding the lens on another phone | `apps/desktop/src/scenes.tsx`. They are in `interface.json`, like the presets |
+| Keyboard shortcuts | `apps/desktop/src/keys.ts` (defaults, reading a key press), `shortcuts.tsx` (choosing them). Only what differs from the defaults is saved, in `interface.json` |
 | OBS feed | `crates/iris-core/src/feed.rs` (server), `apps/obs` (page), `crates/iris-media/src/windows/stream.rs` (encoder) |
 | Virtual webcam, its setup, its plain name | `crates/iris-camera`, `crates/iris-media/src/windows/webcam.rs` |
 | Controller: one queue, one state for the interface | `apps/desktop/src-tauri/src/control.rs`. Network, phone, recording, webcam, updates, saved settings and the state each have a file in `control/`, with their decisions as plain functions that have tests |
@@ -98,6 +99,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **Zoom:** send only the zoom. Sending torch or white balance with it makes Safari rebuild the camera, which is slow.
 - **Android phones** (`lenses.ts`, `page.ts`): `apple` decides what only Safari needs, `android` only words and names. Android has no "all lenses" camera and just numbers them, so number 0 on the back counts as the main one. `resizeMode: none` stops Firefox from cutting a wide picture out of an upright one. The encoder belongs to the phone, and Chrome can take a moment to list it, hence `canSend`.
 - **Android and the certificate:** since Android 11 no page can start the installation, it has to begin in the settings. Chrome accepts what was added there, Firefox doesn't by default.
+- **Shortcuts** go by the letter on the key, but digits and letters of other alphabets go by their place. French keyboards need Shift for digits, and Russian ones report no R.
 - **Scenes** send lens and zoom in one `camera` command, because a lens on its own starts at its default zoom. `target` in `scenes.tsx` decides which lens stands in for a missing one, and `limit` in `control/phone.rs` takes over the zoom that the phone really reached.
 - **Onboarding:** `onboarding.tsx`, shown until the first picture and never to someone with a paired phone. `?s=firstRun` starts it, `?s=setPhone` and the other `set…` states open one screen. `welcomed` in the saved preferences ends it.
 - **One code at home:** its address is `http://…:8480/start/<setup token>#<pairing token>`. The page (`apps/phone/setup.js`) asks the secure address until the phone trusts it, then goes there. Browsers never send what is behind the `#`.
