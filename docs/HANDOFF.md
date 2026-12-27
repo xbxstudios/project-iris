@@ -1,6 +1,6 @@
 # Handoff
 
-State on 27 December 2026, for whoever continues. Work goes straight to `main`. `build-v1` is retired.
+State on 27 December 2026, for whoever continues. Work goes straight to `main`.
 
 ## What the owner wants
 
