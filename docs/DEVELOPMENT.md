@@ -1,28 +1,8 @@
-# Handoff
+# Development
 
-State on 27 December 2026, for whoever continues. Work reaches `main` through pull requests, with titles like `feat: …` or `fix: …`, because they make the version and changelog ([RELEASING.md](RELEASING.md)).
+For whoever changes the code: where things are, how to check a change, and what is easy to get wrong. Start with [Contributing](../CONTRIBUTING.md), and see [How it works](../README.md#how-it-works) for the big picture.
 
-## What the owner wants
-
-A private Camo alternative: an iPhone as a high-quality camera for a Windows 11 or Linux PC. It may be released later.
-
-- **Fixed:** Windows 11 and Linux, Tauri 2, Rust, React, TypeScript. The phone uses a web page, also as a Home Screen app. There is no Mac, so no native iOS app for now, but the phone protocol must stay versioned and independent of the browser.
-- **Not in v1:** phone microphone, native mobile apps, macOS, Windows 10, cloud relay, licensing, accounts, telemetry.
-- **Look:** left sidebar, layout "Focus", black `#000`, violet accent, Apple-like glass, close to Camo, lightly rounded, animated. Icons are Nucleo UI Essential Outline everywhere.
-- **Text:** very little on screens. Icons and short lines, no paragraphs. Messages centered and well aligned.
-- **Honest interface:** read the phone's real capabilities. Hide or explain what is missing, never fake it. Show requested and actual values.
-
-Rules from the owner that still hold:
-
-- "Reject unpaired clients on every endpoint."
-- "Never expose the server to the public internet."
-- "generate a unique CA per install, protect its private key"
-- "Tell me that the machine name appears in public certificate logs."
-- "never claim something works on hardware you have not tested"
-- Show `npx skills@latest add emilkowalski/skills` and ask before running it. The skills are installed already.
-- Keep the app runnable after each step, with automated tests for protocol, pairing and security, and short manual tests for the iPhone.
-
-## Built
+## Where things are
 
 | Part | Where |
 | --- | --- |
@@ -42,42 +22,6 @@ Rules from the owner that still hold:
 | Phone page and Home Screen app | `apps/phone`. Its script is in `src/`: `pairing.ts`, `camera.ts`, `connection.ts`, the interface in `page.ts`, `controls.ts` and `sheet.ts`, and `session.ts`, which starts and stops everything |
 | Linux: decoding, adjustments, recording, feed, webcam | `crates/iris-media/src/linux`, each file the twin of the one in `windows` |
 | Linux: preview window, firewall, start at sign-in, folders, package | `apps/desktop/src-tauri/src/linux.rs`, `installer.linux.json`, `linux/removed.sh` |
-
-## Not built yet
-
-Nothing from the first plan. The 60-minute session and the measurements per mode are on the test list.
-
-## Not tested on real devices
-
-**The full list is [Still to test](TESTING.md).** The owner works through it once the product is polished, so it doesn't block other work. Keep it complete: add what your change leaves untested.
-
-What is good to know before starting:
-
-- **Waiting for a Windows permission prompt:** **Allow phones** (firewall), **Update webcam**, the plain name "Iris" and whether it survives a restart, uninstalling with a webcam installed. Dismissing the network question left block rules for the debug build, so the app will probably open on "Windows is blocking your phone".
-- **Discord, OBS, Zoom, Teams** with the current webcam. The one installed on this PC is older than the code, so the app will ask to update it.
-- **iPhone:** faster zoom, the new page, swiping the lens sheet away, Home Screen app, recording a real stream. The list of paired phones was empty, so the phone has to pair again.
-- **OBS feed:** its encoder has never run. It was written away from the PC and only compiled for Windows. The server's tests ran under Wine, and the page played H.264 made by ffmpeg in Edge.
-- **Recording:** the folder window, and stopping on a full disk.
-
-**Linux** was written in a container without a graphics card. There, on Ubuntu 24.04 with X11, all tests and the real app with a simulated phone ran, everything drawn and encoded by the processor. The webcam, ufw and firewalld ran on a real kernel in a virtual machine. Never tried: a real iPhone, a graphics card with its hardware decoder and encoder, Wayland, the password window, the folder window, other distributions, and the webcam in Chrome, Discord, OBS, Zoom or Teams. After the split into two systems, the Windows code was only compiled, not run.
-
-## Workflows: must be tested first
-
-The release flow and the cheaper **Checks** were merged without a single run on GitHub, because the owner has no Actions minutes left. **Actions is turned off for the whole repository, and nothing may be released yet.** Ask the owner before turning it on: **Settings**, **Actions**, **General**, or `gh api -X PUT repos/xbxstudios/project-iris/actions/permissions -F enabled=true -f allowed_actions=all`.
-
-Only checked on a PC: the files are valid YAML, and release-please's own code raises the version in `Cargo.toml` and `Cargo.lock`. The build options were only tried on `iris-camera`. The recording tests have never run on GitHub either.
-
-1. **Lint**: done. [actionlint](https://github.com/rhysd/actionlint) 1.7.12 with shellcheck finds nothing.
-2. **Run Checks with its exact `cargo test` command on the PC**, for the time and to see that all tests pass with unoptimized dependencies. If the video tests get too slow, give only the packages they need `opt-level=2`.
-3. **Run Checks twice on GitHub**, by hand. Before, a run without a cache took 22 minutes. The second run shows what the cache saves. Look whether `aws-lc-sys` is compiled again there: it was once, despite the cache, and took about 3 minutes. The cause is unknown, `CARGO_LOG=cargo::core::compiler::fingerprint=info` names it.
-4. **The Linux job** in Checks has never run either. A failure there also stops a release, although only Windows gets one.
-5. **Try the release flow** once the list in [RELEASING.md](RELEASING.md) is done and the owner agrees: `RELEASES_ENABLED`, the release pull request (does it say 0.1.0?), the draft, the installer, `latest.json`, and an update from an installed version.
-
-## Waiting for the owner
-
-- **Public or private?** Installed apps can't read releases of a private repository. See [RELEASING.md](RELEASING.md) for this, the signing key and its backup. The key is not in the repository and not on GitHub.
-- **Nucleo's license:** the free package links to [Nucleo's license](https://nucleoapp.com/license), which allows up to 100 icons in public source files. Iris uses about 20. It also says that whoever chooses or imports icons needs a license of their own, and doesn't say whether the free package counts as one. Ask Nucleo before a public release.
-- **Issue #1**, an own camera driver for a clean name: tried once and dropped by the owner, see [webcam-driver.md](webcam-driver.md). It can be closed once the name "Iris" is still there after restarting Windows.
 
 ## Checks
 

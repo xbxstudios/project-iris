@@ -8,7 +8,7 @@ Automated tests use a simulated phone. State on 27 December 2026: the newest cod
 
 ## First on Windows
 
-The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated types, the Windows video code in its own folder, the log file, the phone page's build step, the tray icon and the change to Vite+ were only compiled for Windows or not tried there at all. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
+The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated types, the Windows video code in its own folder, the log file, the phone page's build step, the tray icon and the change to Vite+ were only compiled for Windows or not tried there at all. Run these before the points below, see [Checks](DEVELOPMENT.md#checks) for what they need:
 
 - [ ] In a folder that was built before the change to Vite+, `pnpm install` and `pnpm app:build` in `apps/desktop` work, and `pnpm app` opens the app.
 - [ ] `cargo test --workspace --features tauri/custom-protocol` passes. `cargo test -p iris-media` is the part that matters most: video, webcam, recording and the feed's encoder, which has never run.
@@ -46,7 +46,7 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] Scenes keep their pictures and still find their lenses after restarting Iris, after reloading the page on the iPhone, and in the Home Screen app.
 - [ ] A scene saved with one iPhone works on another without that lens, and Iris names the replacement.
 - [ ] Removing the webcam in the settings works, and answering No to Windows' question leaves it as it was.
-- [ ] The camera is listed as "Iris", without an addition, also after restarting Windows.
+- [ ] The camera is listed as "Iris", without an addition, also after restarting Windows. Then [issue #1](https://github.com/xbxstudios/project-iris/issues/1) can be closed.
 - [ ] **Settings**, **General**, **Log**, **Show** opens the folder with `iris.log` selected.
 - [ ] The log names the right Windows build and graphics card, and ends with "closed" after quitting Iris.
 - [ ] After a day of use the log has no pairing code, feed key, phone name or user name in it.
@@ -119,7 +119,7 @@ The page's script was split into files and is now put together by a build step. 
 
 ## Releases
 
-The workflows have never run on GitHub, because Actions is turned off. Their steps are in the [handoff](HANDOFF.md#workflows-must-be-tested-first).
+The workflows have never run on GitHub, because Actions is turned off. [Try the workflows first](RELEASING.md#try-the-workflows-first) has the steps.
 
 - [ ] **Checks** passes on GitHub, for Windows and Linux.
 - [ ] The first release is built and signed, and an installed version updates to the next one.
