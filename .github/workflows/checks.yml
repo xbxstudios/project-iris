@@ -45,4 +45,10 @@ jobs:
         shell: bash
         run: >-
           cargo --config 'profile.dev.package."*".opt-level=0' --config 'profile.dev.debug=false'
-          test -p iris-media --lib --locked -- --nocapture --test-threads=1 diag a_recording
+          test -p iris-media --lib --locked -- --nocapture --test-threads=1 diag
+      - name: together
+        if: always()
+        shell: bash
+        run: >-
+          cargo --config 'profile.dev.package."*".opt-level=0' --config 'profile.dev.debug=false'
+          test -p iris-media --lib --locked -- --nocapture --skip diag

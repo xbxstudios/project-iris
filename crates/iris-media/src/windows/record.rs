@@ -22,6 +22,7 @@ use windows_core::{Interface, GUID, HSTRING, PCWSTR};
 thread_local! { /// Tests can pretend this PC has no hardware encoder.
 pub(crate) static SOFTWARE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
+thread_local! { pub(crate) static PLAIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 struct Job {
     sample: IMFSample,
 }
@@ -139,7 +140,11 @@ impl Recording {
                 // A fragment starts at a full picture, so this is also what a crash can cost.
                 out.SetUINT32(&MF_MT_MAX_KEYFRAME_SPACING, fps * 2)?;
                 let stream = w.AddStream(&out)?;
-                w.SetInputMediaType(stream, &raw, None)?;
+                let mut a = None;
+                MFCreateAttributes(&mut a, 1)?;
+                let a = a.unwrap();
+                if PLAIN.get() { a.SetUINT32(&CODECAPI_AVEncMPVDefaultBPictureCount, 0)?; }
+                w.SetInputMediaType(stream, &raw, &a)?;
                 w.BeginWriting()?;
                 Ok(Sink { w, stream, _manager: m.clone() })
             };

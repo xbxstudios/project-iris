@@ -1073,20 +1073,26 @@ mod tests {
         use crate::record::{RecordEvent, SOFTWARE};
         use std::{sync::mpsc, time::Duration};
         crate::init().unwrap();
-        for (soft, stall) in [(false, false), (true, false), (false, true)] {
-            let (e, file, (tx, rx)) = (Engine::new(None).unwrap(), std::env::temp_dir().join(format!("iris-diag-{soft}-{stall}.mp4")), mpsc::channel());
-            feed_sized(&e, 640, 360, RED, GREY);
-            SOFTWARE.set(soft);
-            e.start_recording(&file, 30, move |x| { let _ = tx.send(x); }).unwrap();
-            for i in 0..100 {
+        for off in [false, true] {
+            for round in 0..6u64 {
+                crate::record::PLAIN.set(off);
+                let (e, file, (tx, rx)) = (Engine::new(None).unwrap(), std::env::temp_dir().join(format!("iris-diag-{off}-{round}.mp4")), mpsc::channel());
                 feed_sized(&e, 640, 360, RED, GREY);
-                std::thread::sleep(Duration::from_millis(if stall && i % 20 == 10 { 400 } else { 33 }));
+                e.start_recording(&file, 30, move |x| { let _ = tx.send(x); }).unwrap();
+                let mut n = round * 7919 + 17;
+                let mut waits = vec![];
+                for _ in 0..70 {
+                    feed_sized(&e, 640, 360, RED, GREY);
+                    n = n.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    let w = [1, 5, 15, 33, 33, 33, 60, 120, 300, 1100][(n >> 40) as usize % if round < 3 { 9 } else { 10 }];
+                    waits.push(w);
+                    std::thread::sleep(Duration::from_millis(w));
+                }
+                e.stop_recording();
+                while !matches!(rx.recv_timeout(Duration::from_secs(20)).unwrap(), RecordEvent::Done(r) if r.is_ok()) {}
+                dump(&format!("off={off} round={round}"), &file);
+                println!("WAITS {waits:?}");
             }
-            std::fs::copy(crate::recording::part(&file), file.with_extension("half.mp4")).unwrap();
-            e.stop_recording();
-            while !matches!(rx.recv_timeout(Duration::from_secs(20)).unwrap(), RecordEvent::Done(r) if r.is_ok()) {}
-            dump(&format!("soft={soft} stall={stall} fragmented"), &file.with_extension("half.mp4"));
-            dump(&format!("soft={soft} stall={stall} finished"), &file);
         }
     }
 
