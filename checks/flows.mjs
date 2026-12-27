@@ -149,6 +149,40 @@ ok(
   JSON.stringify([p, f]),
 )
 ok('resizing does not glide', !p.glide)
+// Upright and sideways: as large as the space allows, in the middle, and the zoom buttons in the middle of it.
+for (const [name, picture] of [
+  ['upright', [1080, 1920]],
+  ['sideways', [1920, 1080]],
+])
+  for (const [w, h] of [
+    [1920, 1032],
+    [640, 460],
+  ])
+    for (const open of [false, true]) {
+      await b.size(w, h)
+      await b.ev(
+        `(()=>{fake.set({picture:${JSON.stringify(picture)}});const x=document.querySelector('[data-t=Phones]');if((x.getAttribute('aria-expanded')==='true')!==${open})x.click()})()`,
+      )
+      await b.sleep(500)
+      const [v, s, z, d] = [await place(), await at('.stage'), await at('.zooms'), await b.ev('devicePixelRatio')]
+      const mid = (v.x + v.w / 2) / d
+      ok(
+        `${name} video fills ${w} × ${h}${open ? ' beside a panel' : ''}`,
+        Math.abs(v.w / v.h - picture[0] / picture[1]) < 0.02 &&
+          Math.min(s.w - v.w / d, s.h - v.h / d) < 1.5 &&
+          Math.abs(mid - s.l - s.w / 2) < 1.5 &&
+          Math.abs(z.l + z.w / 2 - mid) < 1.5,
+        JSON.stringify([v, s, z]),
+      )
+      if (picture[0] < picture[1])
+        ok(
+          'the size reads upright',
+          (await b.ev("document.querySelector('.stats').textContent")).startsWith('1080 × 1920'),
+        )
+    }
+await b.size(1700, 900)
+await b.ev("document.querySelector('[data-t=Phones][aria-expanded=true]')?.click()")
+await b.sleep(500)
 for (const s of ['reconnecting', 'live', 'background', 'approval', 'live'])
   (await b.ev(`window.fake.go('${s}')`), await b.sleep(20))
 await b.sleep(700)

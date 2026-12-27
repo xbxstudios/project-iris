@@ -60,7 +60,8 @@ struct Layer {
     clipped: IDCompositionVisual,
     video: IDCompositionVisual,
     clip: IDCompositionRectangleClip,
-    scale: IDCompositionScaleTransform,
+    /// Stretches the picture on its way to a new size. Only there while it glides.
+    scale: Option<IDCompositionScaleTransform>,
     surface: Option<(IDCompositionSurface, u32, u32)>,
     attached: bool,
     glide: Glide,
@@ -343,6 +344,9 @@ impl Inner {
 
     /// Draws the canvas at exactly the size it is shown, then hands picture and position to Windows in one step.
     fn present(&mut self) -> Result<()> {
+        if let Some(l) = self.layer.as_mut().filter(|l| l.scale.is_some() && !l.glide.moving()) {
+            l.rest()?;
+        }
         let (Some(c), Some(l)) = (&self.canvas, &self.layer) else { return Ok(()) };
         let (w, h) = (
             ((l.glide.to[2] - l.glide.to[0]).round() as u32).clamp(1, 8192),
@@ -385,8 +389,7 @@ impl Layer {
             // Not topmost, which puts it under the interface.
             let target = dc.CreateTargetForHwnd(hwnd, false)?;
             let (root, clipped, video) = (dc.CreateVisual()?, dc.CreateVisual()?, dc.CreateVisual()?);
-            let (clip, scale) = (dc.CreateRectangleClip()?, dc.CreateScaleTransform()?);
-            video.SetTransform(&scale)?;
+            let clip = dc.CreateRectangleClip()?;
             video.SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR)?;
             clipped.SetClip(&clip)?;
             clipped.SetBorderMode(DCOMPOSITION_BORDER_MODE_SOFT)?;
@@ -413,7 +416,7 @@ impl Layer {
                 clipped,
                 video,
                 clip,
-                scale,
+                scale: None,
                 surface: None,
                 attached: false,
                 glide: Glide::default(),
@@ -455,19 +458,31 @@ impl Layer {
                 c.SetBottom(&self.curve(from[3], to[3])?)?;
                 self.video.SetOffsetX(&self.curve(from[0], to[0])?)?;
                 self.video.SetOffsetY(&self.curve(from[1], to[1])?)?;
-                self.scale.SetScaleX(&self.curve((from[2] - from[0]) / p.w, 1.0)?)?;
-                self.scale.SetScaleY(&self.curve((from[3] - from[1]) / p.h, 1.0)?)?;
+                let scale = self.dc.CreateScaleTransform()?;
+                scale.SetScaleX(&self.curve((from[2] - from[0]) / p.w, 1.0)?)?;
+                scale.SetScaleY(&self.curve((from[3] - from[1]) / p.h, 1.0)?)?;
+                self.video.SetTransform(&scale)?;
+                self.scale = Some(scale);
             } else {
-                c.SetLeft2(to[0])?;
-                c.SetTop2(to[1])?;
-                c.SetRight2(to[2])?;
-                c.SetBottom2(to[3])?;
-                self.video.SetOffsetX2(to[0])?;
-                self.video.SetOffsetY2(to[1])?;
-                self.scale.SetScaleX2(1.0)?;
-                self.scale.SetScaleY2(1.0)?;
+                self.rest()?;
             }
         }
+        Ok(())
+    }
+
+    /// Puts the picture where it belongs without any animation or scale, so nothing of a glide can stay behind.
+    fn rest(&mut self) -> Result<()> {
+        let to = self.glide.to;
+        unsafe {
+            self.clip.SetLeft2(to[0])?;
+            self.clip.SetTop2(to[1])?;
+            self.clip.SetRight2(to[2])?;
+            self.clip.SetBottom2(to[3])?;
+            self.video.SetOffsetX2(to[0])?;
+            self.video.SetOffsetY2(to[1])?;
+            self.video.SetTransform(None)?;
+        }
+        self.scale = None;
         Ok(())
     }
 }
