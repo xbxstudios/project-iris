@@ -68,7 +68,7 @@ jobs:
       # The app contains the built interface, so it comes first.
       - run: pnpm install --frozen-lockfile && pnpm format:check && pnpm lint && pnpm build
         working-directory: apps/desktop
-      # The list from the README. The drivers draw without a graphics card.
+      # The list from docs/wiki/Install.md. The drivers draw without a graphics card.
       - name: Install libraries
         run: |
           sudo apt-get update

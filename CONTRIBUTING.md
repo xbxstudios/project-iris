@@ -8,7 +8,7 @@ Thanks for helping. Iris is small and still before its first release, so small, 
 
 ## Set up
 
-Install what the [quick start](README.md#1-build-iris) lists. Then, in the repository's folder:
+Install what [the install page](docs/wiki/Install.md) lists. Then, in the repository's folder:
 
 | Command | What it does |
 | --- | --- |
@@ -25,7 +25,7 @@ The web tools come from [Vite+](https://viteplus.dev), which `pnpm install` brin
 
 **Run `pnpm build` once before any `cargo` command**, because the app contains the built pages.
 
-[How it works](README.md#how-it-works) shows which folder holds what. [Development](docs/DEVELOPMENT.md) goes into detail and collects the surprises.
+[Development](docs/DEVELOPMENT.md) shows how Iris works and which folder holds what, and collects the surprises.
 
 ## Before you open a pull request
 
@@ -39,6 +39,7 @@ pnpm test
 - **Changed a Rust type that the interface or the phone uses?** Run `pnpm types`.
 - **Changed a file in `crates/iris-media/src/windows` or `linux`?** The other folder usually needs the same change.
 - **Changed what people see?** Add a picture, and run the interface checks. [Checks](docs/DEVELOPMENT.md#checks) lists them all and what they need.
+- **Changed how something is used?** Update its page in [docs/wiki](docs/wiki/Home.md). Change it there and not in the wiki on GitHub, which is only a copy.
 - **Couldn't test something?** Say so, and add it to [Still to test](docs/TESTING.md). Never claim that something works on hardware you haven't tried.
 
 Checks don't start by themselves on GitHub yet, so what you ran on your PC counts.
