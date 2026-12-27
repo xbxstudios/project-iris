@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type State } from './api'
 import { Icon, type IconName } from './controls'
-
-const RELEASES = 'https://api.github.com/repos/xbxstudios/project-iris/releases/latest'
-type Update = 'idle' | 'busy' | 'latest' | 'none' | 'failed' | { version: string }
-const newer = (a: string, b: string) => { const n = (v: string) => v.replace(/^v/, '').split('.').map(Number), [x, y] = [n(a), n(b)], i = x.findIndex((v, i) => v !== (y[i] ?? 0)); return i >= 0 && x[i] > (y[i] ?? 0) }
+import icon from './icon.png'
 
 const Row = ({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) => <div className="set-row"><div>{title}{note && <small>{note}</small>}</div>{children}</div>
 const Toggle = ({ title, note, on, off, onChange }: { title: string; note?: string; on: boolean; off?: string | false; onChange(v: boolean): void }) =>
@@ -33,21 +30,16 @@ const Shortcuts = () => <div className="card">{KEYS.map(([t, k]) => <Row key={t}
 
 const CREDITS: [string, string][] = [['Nucleo', 'Icons'], ['Tauri', 'App window'], ['str0m', 'Video connection'], ['rustls, axum', 'Secure phone page'], ['React', 'Interface']]
 function About({ s }: { s: State }) {
-  const [u, setU] = useState<Update>('idle')
-  const check = async () => {
-    setU('busy')
-    try {
-      const r = await fetch(RELEASES, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10000), credentials: 'omit' })
-      if (r.status === 404) return setU('none')
-      if (!r.ok) return setU('failed')
-      const v = String((await r.json()).tag_name)
-      setU(newer(v, s.version) ? { version: v.replace(/^v/, '') } : 'latest')
-    } catch { setU('failed') }
-  }
-  const text = typeof u === 'object' ? `Version ${u.version} is available` : { idle: 'Asks GitHub when you click', busy: 'Checking…', latest: 'You have the newest version', none: 'No release has been published yet', failed: 'GitHub can’t be reached' }[u]
-  return <><div className="about"><span className="logo"><Icon name="Camera" big /></span><div><b>{s.app}</b><small>Version {s.version}</small></div></div>
+  const u = s.update, busy = u.is === 'checking' || u.is === 'downloading' || u.is === 'installing'
+  const text = u.is === 'failed' ? { offline: 'GitHub can’t be reached', noRelease: 'No release to update from yet', signature: 'The download wasn’t genuine, so it was deleted', other: 'The update didn’t work' }[u.problem]
+    : u.is === 'downloading' ? `Downloading ${u.version}${u.percent == null ? '…' : ` · ${u.percent}%`}` : u.is === 'ready' ? `${u.version} is ready${s.connected ? '. The camera stops for a moment.' : ''}` : u.is === 'installing' ? `Installing ${u.version}…`
+    : { off: 'Only in the installed app', idle: 'Not checked yet', checking: 'Checking…', latest: 'You have the newest version' }[u.is]
+  return <><div className="about"><img className="logo" src={icon} alt="" /><div><b>{s.app}</b><small>Version {s.version}</small></div></div>
     <div className="card">
-      <Row title="Updates" note={<span role="status">{text}</span>}>{typeof u === 'object' ? <button className="soft main" onClick={() => api.send({ do: 'open', what: 'releases' })}>Download</button> : <button className="soft" disabled={u === 'busy'} onClick={check}>Check</button>}</Row>
+      <Row title="Updates" note={<span role="status">{text}</span>}>{u.is === 'ready' ? <button className="soft main" onClick={() => api.send({ do: 'updateInstall' })}>Restart to update</button> : u.is !== 'off' && <button className="soft" disabled={busy} onClick={() => api.send({ do: 'updateCheck' })}>Check</button>}</Row>
+      {u.is === 'downloading' && <div className="load" role="progressbar" aria-label="Download" aria-valuenow={u.percent ?? undefined}><i style={{ transform: `scaleX(${(u.percent ?? 0) / 100})` }} /></div>}
+      {u.is !== 'off' && <Toggle title="Download updates by itself" note="Installs only when you say so" on={s.updatesItself} onChange={on => api.send({ do: 'updateByItself', on })} />}
+      <Row title="What’s new"><button className="soft" onClick={() => api.send({ do: 'open', what: 'releases' })}>Releases</button></Row>
       <Row title="Source code"><button className="soft" onClick={() => api.send({ do: 'open', what: 'source' })}>GitHub</button></Row>
     </div>
     <h3>Built with</h3><dl className="card credits">{CREDITS.map(([n, t]) => <div key={n}><dt>{n}</dt><dd>{t}</dd></div>)}</dl></>
@@ -56,7 +48,9 @@ function About({ s }: { s: State }) {
 const PAGES = ['General', 'Connection', 'Shortcuts', 'About'] as const, MARK: Record<(typeof PAGES)[number], IconName> = { General: 'Settings', Connection: 'Phones', Shortcuts: 'Keys', About: 'Info' }
 export function Settings({ s, open, onClose, go }: { s: State; open: boolean; onClose(): void; go(tab: 'Webcam'): void }) {
   const ref = useRef<HTMLDialogElement>(null), [page, setPage] = useState<(typeof PAGES)[number]>('General')
-  useEffect(() => { const d = ref.current!; if (open && !d.open) d.showModal(); else if (!open && d.open) d.close() }, [open])
+  // A waiting update is the reason for the mark on the button, so the button leads to it.
+  useEffect(() => { if (open && s.update.is === 'ready') setPage('About') }, [open])
+  useEffect(() => { const d = ref.current!; if (open && !d.open) { d.showModal(); requestAnimationFrame(() => d.querySelector<HTMLElement>('[aria-current]')?.focus()) } else if (!open && d.open) d.close() }, [open])
   return <dialog ref={ref} className="settings" aria-label="Settings" onClose={onClose} onPointerDown={e => { if (e.target === e.currentTarget) onClose() }}>
     <div className="frame"><nav aria-label="Settings">{PAGES.map(p => <button key={p} aria-current={p === page ? 'page' : undefined} onClick={() => setPage(p)}><Icon name={MARK[p]} /><span>{p}</span></button>)}</nav>
       <section><header><h2>{page}</h2><button className="shut" aria-label="Close settings" onClick={onClose}><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" /></svg></button></header>

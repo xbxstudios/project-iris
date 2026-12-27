@@ -2,6 +2,7 @@
 //! The desktop app: one window, one controller, and the commands the interface may call.
 mod control;
 mod store;
+mod updater;
 mod windows;
 
 use control::{Command, Control, UiState};
@@ -42,14 +43,16 @@ fn main() {
     let step = std::env::args().nth(1);
     if let Some(r) = match step.as_deref() {
         Some("--webcam-install") => Some(iris_media::webcam::setup(true, APP_NAME)), Some("--webcam-remove") => Some(iris_media::webcam::setup(false, APP_NAME)),
-        Some("--firewall-allow") => Some(windows::firewall_allow()), _ => None,
+        Some("--firewall-allow") => Some(windows::firewall_allow()),
+        // The uninstaller asks for admin rights once, for everything the app ever used them for.
+        Some("--uninstall") => Some(windows::firewall_forget().and(iris_media::webcam::setup(false, APP_NAME))), _ => None,
     } {
         let code = r.map_or_else(|e| e.root_cause().downcast_ref::<std::io::Error>().and_then(|e| e.raw_os_error()).unwrap_or(1), |_| 0);
         std::process::exit(code);
     }
     iris_media::init().expect("Windows media components are missing");
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let mut b = tauri::Builder::default();
+    let mut b = tauri::Builder::default().plugin(tauri_plugin_updater::Builder::new().build());
     // A separate data folder means a test run, which may sit beside the real app.
     if std::env::var_os("IRIS_DATA").is_none() {
         b = b.plugin(tauri_plugin_single_instance::init(|app, _, _| {

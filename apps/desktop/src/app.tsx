@@ -140,7 +140,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
     <nav className="rail" ref={rail} aria-label="Controls"><span className="rail-thumb" aria-hidden="true" style={vars({ '--i': TABS.indexOf(tab) })} />
       {TABS.map(x => <div key={x} className="tab"><button data-t={x} aria-controls="panel" aria-expanded={open && tab === x} disabled={!usable(x)} onClick={() => pick(x)}><Icon name={x as IconName} /><span>{x}</span></button>
         {x === 'Presets' && usable(x) && !(open && tab === x) && <div className="tip" role="tooltip"><h3>Preset shortcuts</h3>{presets.slice(0, 9).map((q, i) => <div key={q.name}><span>{q.name}</span><kbd>Alt {i + 1}</kbd></div>)}</div>}</div>)}
-      <div className="tab last"><button data-t="Settings" aria-haspopup="dialog" onClick={() => setSettings(true)}><Icon name="Settings" /><span>Settings</span></button></div>
+      <div className="tab last"><button data-t="Settings" className={s.update.is === 'ready' ? 'news' : ''} aria-label={s.update.is === 'ready' ? 'Settings, update ready' : undefined} aria-haspopup="dialog" onClick={() => setSettings(true)}><Icon name="Settings" /><span>{s.update.is === 'ready' ? 'Update' : 'Settings'}</span></button></div>
     </nav>
     <aside className="panel" id="panel" aria-label={tab} inert={!open} style={vars({ '--oy': TABS.indexOf(tab) * 56 + 26 + 'px' })}><div className="panel-body" ref={body}><Panel {...props} /></div></aside>
 

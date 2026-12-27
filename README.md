@@ -1,93 +1,147 @@
-# Project Iris
+<p align="center">
+  <img src="apps/desktop/src/icon.png" alt="" width="112" />
+</p>
 
-Turns an iPhone into a high-quality camera for a Windows 11 PC. "Iris" is an internal codename. To change the display name, edit `productName` in `apps/desktop/src-tauri/tauri.conf.json`.
+<h1 align="center">Iris</h1>
 
-**Status: in development.** Pairing, streaming, live preview, camera controls, framing, picture adjustments and the virtual webcam are built. The webcam has not been tested in Zoom or Teams. Recording, snapshots and the OBS feed are not built yet.
+<p align="center">
+  Your iPhone as a camera for your Windows PC.<br />
+  No app to install on the phone, no account, no cloud.
+</p>
 
-## Run it
+<p align="center">
+  <a href="apps/desktop/src-tauri/Cargo.toml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Tauri-2-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=tauri&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="Tauri 2" src="https://shieldcn.dev/badge/Tauri-2-71717a.svg?variant=secondary&amp;mode=light&amp;logo=tauri&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
+  <a href="Cargo.toml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Rust-1.99-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=rust&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="Rust 1.99" src="https://shieldcn.dev/badge/Rust-1.99-71717a.svg?variant=secondary&amp;mode=light&amp;logo=rust&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
+  <a href="apps/desktop/package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/React-19.3-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=react&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="React 19.3" src="https://shieldcn.dev/badge/React-19.3-71717a.svg?variant=secondary&amp;mode=light&amp;logo=react&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
+  <a href="apps/desktop/package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/TypeScript-7-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=typescript&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="TypeScript 7" src="https://shieldcn.dev/badge/TypeScript-7-71717a.svg?variant=secondary&amp;mode=light&amp;logo=typescript&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
+  <a href="crates/iris-media"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/WebRTC-H.264-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=webrtc&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="WebRTC, H.264" src="https://shieldcn.dev/badge/WebRTC-H.264-71717a.svg?variant=secondary&amp;mode=light&amp;logo=webrtc&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
+  <a href="#limits-of-ios"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/iPhone-Safari-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=safari&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="iPhone, Safari" src="https://shieldcn.dev/badge/iPhone-Safari-71717a.svg?variant=secondary&amp;mode=light&amp;logo=safari&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
+  <a href="#quick-start"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Windows_11-only-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=lu:AppWindow&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="Windows 11 only" src="https://shieldcn.dev/badge/Windows_11-only-71717a.svg?variant=secondary&amp;mode=light&amp;logo=lu:AppWindow&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
+</p>
 
-Needs Rust 1.99+, Node 24+, pnpm and the Windows 11 SDK.
+<p align="center">
+  <a href="#what-you-can-do">What you can do</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#development">Development</a> ·
+  <a href="#security">Security</a> ·
+  <a href="#your-data">Your data</a>
+</p>
 
-```
+> **In development.** Recording, snapshots and the OBS feed are not built yet, and the webcam has not been tested in Zoom or Teams. "Iris" is a working name.
+
+## What you can do
+
+- **Scan and go.** Scan a QR code with the iPhone, approve the phone once on the PC, and it reconnects by itself from then on.
+- **Use it as a webcam.** Other apps find a camera called Iris. With no phone connected it shows a clean placeholder, so they keep it selected.
+- **Pick a lens.** Ultra wide, main, telephoto or front, with quick zoom, torch and white balance lock. Iris shows only what the phone really offers.
+- **Choose a mode.** Call for 1080p, Studio for up to 4K, Remote for slow connections. The real resolution, frame rate, bitrate and delay are always on screen.
+- **Frame and adjust.** Crop, rotate, mirror, brightness, contrast, saturation and temperature, with presets. The preview and the webcam show the same picture.
+- **Connect from anywhere.** At home over Wi-Fi, or away through your own Tailscale network.
+- **Put it on the Home Screen.** The phone page opens full screen from its own icon.
+
+## Quick start
+
+There is no download yet, so you build Iris yourself. You need Windows 11, Rust 1.99 or newer, Node 24 or newer, [pnpm](https://pnpm.io/installation) and the Windows 11 SDK.
+
+```sh
 cd apps/desktop
 pnpm install
-pnpm app          # development
-pnpm app:build    # makes target/release/iris-desktop.exe
+pnpm app             # run while developing
+pnpm app:build       # makes target/release/iris-desktop.exe
 ```
 
-Tests: `cargo test --workspace`. The interface alone runs in a browser with `pnpm dev`; add `?s=approval` or another state from `src/fake.ts`.
+Then connect the phone:
 
-## How it fits together
+1. Choose how it connects. Safari allows the camera only on secure pages, and there are two ways to get one:
+
+   | | Tailscale | Home network |
+   | --- | --- | --- |
+   | Needs | Tailscale on both devices | A certificate on the iPhone, Iris shows the steps |
+   | Works away from home | Yes | No |
+   | Good to know | Your PC's name appears in public certificate logs | A new PC address means pairing again |
+
+2. Scan the QR code with the iPhone's camera, then approve the phone on the PC.
+3. Press **Start camera** on the phone.
+4. For other apps, open **Webcam** and choose **Set up webcam**. Windows asks for permission once.
+
+Something in the way? See [Setup and help](docs/GUIDE.md).
+
+### Shortcuts
+
+| Key | What it does |
+| --- | --- |
+| `Alt` + `1` to `9` | Use a preset |
+| Mouse wheel over the video | Zoom |
+| `Shift` + arrows | Bigger slider steps |
+| `Backspace` | Reset a slider |
+| `Esc` | Close a panel |
+
+## How it works
 
 ```
-iPhone Safari --HTTPS + WebSocket--> iris-core    pairing, certificates, protocol
-              --WebRTC H.264-------> iris-media   receive -> GPU decode -> one adjustment pass -> preview
-                                     iris-camera  same picture -> shared memory -> webcam for other apps
-                                     apps/desktop window, controller, React interface
+iPhone Safari ── HTTPS + WebSocket ──▶ iris-core     pairing, certificates, protocol
+              ── WebRTC, H.264 ──────▶ iris-media    decode ▶ one adjustment pass on the GPU ▶ preview
+                                       iris-camera   the same picture ▶ shared memory ▶ webcam
+                                       apps/desktop  window, controller, interface
 ```
 
-| Folder | What it holds |
-|---|---|
-| `crates/iris-core` | Protocol, pairing, certificates, HTTPS server. No video code. |
-| `crates/iris-media` | WebRTC receiver, decoder, GPU pass, native preview |
-| `crates/iris-camera` | The webcam DLL that Windows loads for other apps |
-| `apps/desktop` | Tauri app and its interface |
-| `apps/phone` | The page the iPhone opens |
-| `docs/spike-report.md` | Measurements and the reasons behind the design |
-| `spikes`, `prototypes` | Throwaway tests and design drafts, kept for reference |
+The video is a native layer under a see-through interface, so it never passes through the web view. The [phone protocol](crates/iris-core/src/protocol.rs) is versioned and assumes no browser, so a native iPhone app could replace the page.
 
-The video is a native layer under a see-through interface, so it never passes through the web view.
-The phone protocol (`crates/iris-core/src/protocol.rs`) is versioned and does not assume a browser, so a native app can replace the page.
+| Path | What |
+| --- | --- |
+| [`apps/desktop/`](apps/desktop) | The Windows app: Tauri, with a React interface in [`src/`](apps/desktop/src) |
+| [`apps/phone/`](apps/phone) | The page the iPhone opens |
+| [`crates/iris-core/`](crates/iris-core) | Protocol, pairing, certificates and the HTTPS server. No video code. |
+| [`crates/iris-media/`](crates/iris-media) | WebRTC receiver, decoder, GPU pass, native preview |
+| [`crates/iris-camera/`](crates/iris-camera) | The webcam that Windows loads for other apps |
+| [`spikes/`](spikes), [`prototypes/`](prototypes) | Early experiments and design drafts, kept for reference |
 
-## Webcam
+The display name is `productName` in [`tauri.conf.json`](apps/desktop/src-tauri/tauri.conf.json), and nowhere else.
 
-Open **Webcam** in the sidebar and choose **Set up webcam**. Windows asks for admin permission once, to copy the camera file to `Program Files\Iris` and register it. Running Iris needs no admin rights.
+## Development
 
-Then choose the camera named "Iris" in the other app.
-
-Windows adds "(Windows Virtual Camera)" to such cameras, in your language. Only a program with admin rights can give the camera its plain name, and Windows forgets it when its camera service restarts. So setup also adds a hidden Windows task, "Iris webcam name", which restores the name at sign-in and when Iris notices the long one. It only runs files in `System32` and `Program Files\Iris`. If the task fails, the webcam still works under the long name.
-
-To see what Windows says about the webcam: `cargo run -p iris-media --example webcam -- list start list`.
-
-It delivers the preview picture in 1080p. The camera stays listed when Iris is closed and shows a placeholder, so other apps keep it selected.
-
-## Home Screen app
-
-On the paired iPhone, tap **Add to Home Screen** on the start page and follow the steps. Iris then opens full screen from its own icon.
-
-- Adding it any other way does not work. iOS keeps an app's cookies apart from Safari's, so the button makes a single-use link, valid for 30 minutes, that gives the app its own key.
-- The app and Safari count as one phone. Removing the phone on the PC ends both.
-- After pairing the phone again, remove the old icon and add it again.
-- iOS may ask for camera permission each time the app is opened.
-
-## If no phone can connect
-
-Dismissing the Windows network question makes Windows Firewall block Iris. The app then shows **Windows is blocking your phone** with an **Allow phones** button. It replaces the blocking rules with one that lets in your own network and Tailscale only. The same button is under **Settings**, **Connection**.
-
-## Updates
-
-**Settings**, **About** asks GitHub for a newer release when you click **Check**, and opens the download page. Nothing is checked in the background or installed by itself. It finds nothing while the repository is private or has no release.
+| Command | Where | What it does |
+| --- | --- | --- |
+| `cargo test --workspace` | root | Protocol, pairing, security, video and updater tests |
+| `pnpm build` | `apps/desktop` | Type check and interface build |
+| `pnpm dev` | `apps/desktop` | The interface alone, in a browser, with a simulated phone. `?s=approval` opens a state from [`fake.ts`](apps/desktop/src/fake.ts). |
+| `pnpm app:installer` | `apps/desktop` | The installer, see [Releasing](docs/RELEASING.md) |
+| `cargo run -p iris-media --example webcam -- list` | root | How Windows lists the webcam right now |
 
 ## Security
 
-- Listens on this PC's home network and Tailscale addresses only, on port 8443. It never listens on public addresses.
-- Every request needs a one-time pairing code, an open approval, a Home Screen link made by a remembered phone, or a remembered phone. Everything else gets a 403.
-- A pairing code works once and expires after five minutes. You approve each new phone on the PC.
-- The local certificate authority is made on your PC. Its key is encrypted for your Windows account, and it can only vouch for private network addresses.
-- With Tailscale, your PC's name appears in public certificate logs.
-- While the certificate steps are on screen, port 8480 offers the public certificate over plain HTTP. It needs its own code.
+- Iris listens only on your home network and Tailscale addresses, port 8443, never on a public one.
+- Every request needs a pairing code, a waiting approval or a remembered phone. Everything else gets a 403.
+- A pairing code works once and expires after five minutes.
+- The local certificate authority is made on your PC. Its key is encrypted for your Windows account, and it can vouch only for private addresses.
+- While the certificate steps are on screen, port 8480 offers the public certificate over plain HTTP, with its own code.
+- Updates install only if they are signed with the project's key, and only when you press the button.
 
-## Known iOS limits
+## Your data
 
-- iOS stops the camera when Safari is in the background or the phone is locked.
+Settings, phones and certificates are in `%LOCALAPPDATA%\dev.iris.desktop`. There is no telemetry. The installed app asks GitHub for a new version every four hours, which you can turn off under **Settings**, **About**.
+
+To remove everything, see [Uninstall](docs/GUIDE.md#uninstall).
+
+## Limits of iOS
+
+- The camera stops when Safari is in the background or the phone is locked.
 - Safari offers no exposure control.
 - On the tested iPhone 14 Pro Max, 60 fps works at 720p only.
-- A phone paired over the home network has to pair again if the PC's address changes, because Safari remembers sites by address. Tailscale does not have this limit.
+- iOS may ask for the camera again each time the Home Screen app opens.
 
-## Remove it
+## Documentation
 
-Settings, phones and certificates are in `%LOCALAPPDATA%\dev.iris.desktop`. First choose **Webcam**, **Remove webcam** in the app. Then delete that folder and the app. On the iPhone, remove the profile under Settings, General, VPN & Device Management. Turn off **Open when Windows starts** first if you used it, and remove the "Iris" entries in Windows Firewall.
+| Guide | What's in it |
+| --- | --- |
+| [Setup and help](docs/GUIDE.md) | Webcam, Home Screen app, firewall, updates, uninstall |
+| [Manual tests](docs/TESTING.md) | What a person still has to try on real devices |
+| [Releasing](docs/RELEASING.md) | Versions, the signing key and publishing |
+| [Spike report](docs/spike-report.md) | Measurements, and the reasons behind the design |
 
-## Icons
+## Credits
 
-The interface uses icons from the free Nucleo UI Essential set (`nucleo-ui-essential-outline-18` on npm). The package and Nucleo's website state no license terms for the free sets, so ask Nucleo before a public release.
+Icons from the free [Nucleo](https://nucleoapp.com) UI Essential set. Its package states no license terms, so they need checking before a public release.
+
+<p align="center"><sub>Badges by <a href="https://shieldcn.dev/">shieldcn</a>.</sub></p>

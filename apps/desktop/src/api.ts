@@ -11,6 +11,7 @@ export type Camera = {
   torchAvailable: boolean; torch: boolean; whiteBalanceLock: boolean; whiteBalanceLocked: boolean; width: number; height: number; fps: number
 }
 export type Device = { id: string; name: string; added: number; lastSeen: number }
+export type Update = { is: 'off' | 'idle' | 'checking' | 'latest' } | { is: 'downloading'; version: string; percent: number | null } | { is: 'ready' | 'installing'; version: string } | { is: 'failed'; problem: 'offline' | 'noRelease' | 'signature' | 'other' }
 export type State = {
   app: string; phase: Phase; problem: string | null
   code: { url: string; qr: string; via: Via; expires: number } | null
@@ -22,7 +23,7 @@ export type State = {
   picture: [number, number] | null
   useTailscale: boolean; useLocal: boolean; prefer: Via | null
   tailscale: { state: 'notInstalled' | 'signedOut' | 'stopped' | 'noHttps' | 'ready'; name?: string } | null
-  lan: string | null; canCloseCode: boolean; webcam: Webcam; firewallBlocks: boolean; startsWithWindows: boolean; version: string
+  lan: string | null; canCloseCode: boolean; webcam: Webcam; firewallBlocks: boolean; startsWithWindows: boolean; version: string; update: Update; updatesItself: boolean
 }
 export type Command =
   | { do: 'use'; via: Via } | { do: 'showCode'; via?: Via } | { do: 'hideCode' } | { do: 'certificateSteps'; open: boolean }
@@ -30,6 +31,7 @@ export type Command =
   | { do: 'mode'; mode: Mode } | { do: 'size'; width: number; height: number; fps: number }
   | { do: 'camera'; lens?: string; zoom?: number; torch?: boolean; whiteBalanceLocked?: boolean } | { do: 'retry' } | { do: 'webcamSetUp' } | { do: 'webcamRemove' }
   | { do: 'firewallAllow' } | { do: 'connection'; via: Via; on: boolean } | { do: 'startWithWindows'; on: boolean } | { do: 'open'; what: 'source' | 'releases' | 'data' }
+  | { do: 'updateCheck' } | { do: 'updateInstall' } | { do: 'updateByItself'; on: boolean }
 export type Tone = { brightness: number; contrast: number; saturation: number; temperature: number }
 export type Look = Tone & { aspect: number | null; zoom: number; x: number; y: number; turns: number; mirror: boolean }
 export type Place = { x: number; y: number; w: number; h: number; radius: number; glide: boolean }
