@@ -5,7 +5,7 @@
 <h1 align="center">Iris</h1>
 
 <p align="center">
-  Your iPhone as a camera for your Windows PC.<br />
+  Your iPhone as a camera for your Windows or Linux PC.<br />
   No app to install on the phone, no account, no cloud.
 </p>
 
@@ -16,7 +16,7 @@
   <a href="apps/desktop/package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/TypeScript-7-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=typescript&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="TypeScript 7" src="https://shieldcn.dev/badge/TypeScript-7-71717a.svg?variant=secondary&amp;mode=light&amp;logo=typescript&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
   <a href="crates/iris-media"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/WebRTC-H.264-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=webrtc&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="WebRTC, H.264" src="https://shieldcn.dev/badge/WebRTC-H.264-71717a.svg?variant=secondary&amp;mode=light&amp;logo=webrtc&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
   <a href="#limits-of-ios"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/iPhone-Safari-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=safari&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="iPhone, Safari" src="https://shieldcn.dev/badge/iPhone-Safari-71717a.svg?variant=secondary&amp;mode=light&amp;logo=safari&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
-  <a href="#quick-start"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Windows_11-only-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=lu:AppWindow&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="Windows 11 only" src="https://shieldcn.dev/badge/Windows_11-only-71717a.svg?variant=secondary&amp;mode=light&amp;logo=lu:AppWindow&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
+  <a href="#quick-start"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Windows_11-Linux-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=lu:AppWindow&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="Windows 11 and Linux" src="https://shieldcn.dev/badge/Windows_11-Linux-71717a.svg?variant=secondary&amp;mode=light&amp;logo=lu:AppWindow&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
 </p>
 
 <p align="center">
@@ -28,12 +28,12 @@
   <a href="#your-data">Your data</a>
 </p>
 
-> **In development.** The OBS feed has not been tried in OBS yet, and the webcam has not been tested in Zoom or Teams. "Iris" is a working name.
+> **In development.** The OBS feed has not been tried in OBS yet, and the webcam has not been tested in Zoom or Teams. On Linux, nothing has been tried with a real iPhone or a graphics card yet. "Iris" is a working name.
 
 ## What you can do
 
 - **Scan and go.** Scan a QR code with the iPhone, approve the phone once on the PC, and it reconnects by itself from then on.
-- **Use it as a webcam.** Other apps find a camera called Iris. With no phone connected it shows a clean placeholder, so they keep it selected.
+- **Use it as a webcam.** Other apps find a camera called Iris. With no phone connected it shows a clean placeholder, so they keep it selected. On Linux it needs the kernel module v4l2loopback.
 - **Pick a lens.** Ultra wide, main, telephoto or front, with quick zoom, torch and white balance lock. Iris shows only what the phone really offers.
 - **Choose a mode.** Call for 1080p, Studio for up to 4K, Remote for slow connections. The real resolution, frame rate, bitrate and delay are always on screen.
 - **Frame and adjust.** Crop, rotate, mirror, brightness, contrast, saturation and temperature, with presets. The preview, the webcam and recordings show the same picture.
@@ -44,13 +44,22 @@
 
 ## Quick start
 
-There is no download yet, so you build Iris yourself. You need Windows 11, Rust 1.99 or newer, Node 24 or newer, [pnpm](https://pnpm.io/installation) and the Windows 11 SDK.
+There is no download yet, so you build Iris yourself. You need Rust 1.99 or newer, Node 24 or newer and [pnpm](https://pnpm.io/installation), and also:
+
+- **Windows 11:** the Windows 11 SDK.
+- **Linux:** the libraries below. Names are for Ubuntu 24.04, the only system tried so far.
+
+  ```sh
+  sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libdbus-1-dev libgstreamer-plugins-base1.0-dev \
+    gstreamer1.0-plugins-{base,good,bad,ugly} gstreamer1.0-libav
+  ```
 
 ```sh
 cd apps/desktop
 pnpm install
 pnpm app             # run while developing
-pnpm app:build       # makes target/release/iris-desktop.exe
+pnpm app:build       # makes target/release/iris-desktop, .exe on Windows
+pnpm app:package     # Linux: makes a .deb in target/release/bundle/deb
 ```
 
 Then connect the phone:
@@ -65,7 +74,7 @@ Then connect the phone:
 
 2. Scan the QR code with the iPhone's camera, then approve the phone on the PC.
 3. Press **Start camera** on the phone.
-4. For other apps, open **Webcam** and choose **Set up webcam**. Windows asks for permission once.
+4. For other apps, open **Webcam** and choose **Set up webcam**. Your PC asks for permission once. Linux needs a package first, see [Webcam on Linux](docs/GUIDE.md#webcam-on-linux).
 
 Something in the way? See [Setup and help](docs/GUIDE.md).
 
@@ -86,21 +95,21 @@ Something in the way? See [Setup and help](docs/GUIDE.md).
 ```
 iPhone Safari ── HTTPS + WebSocket ──▶ iris-core     pairing, certificates, protocol
               ── WebRTC, H.264 ──────▶ iris-media    decode ▶ one adjustment pass on the GPU ▶ preview
-                                       iris-camera   the same picture ▶ shared memory ▶ webcam
+                                       iris-camera   the same picture ▶ shared memory ▶ webcam (Linux: v4l2loopback)
                                        (iris-media)  the same picture ▶ hardware encoder ▶ MP4
                                        (iris-media)  the same picture ▶ hardware encoder ▶ OBS feed
                                        apps/desktop  window, controller, interface
 ```
 
-The video is a native layer under a see-through interface, so it never passes through the web view. The [phone protocol](crates/iris-core/src/protocol.rs) is versioned and assumes no browser, so a native iPhone app could replace the page.
+The video is a native layer under a see-through interface, so it never passes through the web view. Windows uses Media Foundation and Direct3D 11, Linux uses GStreamer, wgpu and GTK. The [phone protocol](crates/iris-core/src/protocol.rs) is versioned and assumes no browser, so a native iPhone app could replace the page.
 
 | Path | What |
 | --- | --- |
-| [`apps/desktop/`](apps/desktop) | The Windows app: Tauri, with a React interface in [`src/`](apps/desktop/src) |
+| [`apps/desktop/`](apps/desktop) | The app for Windows and Linux: Tauri, with a React interface in [`src/`](apps/desktop/src) |
 | [`apps/phone/`](apps/phone) | The page the iPhone opens |
 | [`apps/obs/`](apps/obs) | The page for a Browser Source in OBS |
 | [`crates/iris-core/`](crates/iris-core) | Protocol, pairing, certificates and the HTTPS server. No video code. |
-| [`crates/iris-media/`](crates/iris-media) | WebRTC receiver, decoder, GPU pass, native preview, recorder |
+| [`crates/iris-media/`](crates/iris-media) | WebRTC receiver, decoder, GPU pass, native preview, recorder. The Linux versions are in [`src/linux/`](crates/iris-media/src/linux). |
 | [`crates/iris-camera/`](crates/iris-camera) | The webcam that Windows loads for other apps |
 | [`spikes/`](spikes), [`prototypes/`](prototypes) | Early experiments and design drafts, kept for reference |
 
@@ -113,7 +122,8 @@ The display name is `productName` in [`tauri.conf.json`](apps/desktop/src-tauri/
 | `cargo test --workspace` | root | Protocol, pairing, security, video and updater tests |
 | `pnpm build` | `apps/desktop` | Type check and interface build |
 | `pnpm dev` | `apps/desktop` | The interface alone, in a browser, with a simulated phone. `?s=approval` opens a state from [`fake.ts`](apps/desktop/src/fake.ts). |
-| `pnpm app:installer` | `apps/desktop` | The installer, see [Releasing](docs/RELEASING.md) |
+| `pnpm app:installer` | `apps/desktop` | The installer for Windows, see [Releasing](docs/RELEASING.md) |
+| `pnpm app:package` | `apps/desktop` | The package for Ubuntu and Debian |
 | `cargo run -p iris-media --example webcam -- list` | root | How Windows lists the webcam right now |
 
 ## Security
@@ -121,14 +131,14 @@ The display name is `productName` in [`tauri.conf.json`](apps/desktop/src-tauri/
 - Iris listens only on your home network and Tailscale addresses, port 8443, never on a public one.
 - Every request needs a pairing code, a waiting approval or a remembered phone. Everything else gets a 403.
 - A pairing code works once and expires after five minutes.
-- The local certificate authority is made on your PC. Its key is encrypted for your Windows account, and it can vouch only for private addresses.
+- The local certificate authority is made on your PC. It can vouch only for private addresses. On Windows its key is encrypted for your account. On Linux the key is a plain file that only your account can read, like an SSH key, so a backup or another program running as you could copy it.
 - While the certificate steps are on screen, port 8480 offers the public certificate over plain HTTP, with its own code.
 - The OBS feed is off until you turn it on. It listens on this PC only, port 8481, and answers only to its own address, which holds a secret key.
 - Updates install only if they are signed with the project's key, and only when you press the button.
 
 ## Your data
 
-Settings, phones and certificates are in `%LOCALAPPDATA%\dev.iris.desktop`. Recordings and snapshots are in `Videos\Iris` unless you choose another folder. There is no telemetry. The installed app asks GitHub for a new version every four hours, which you can turn off under **Settings**, **About**.
+Settings, phones and certificates are in `%LOCALAPPDATA%\dev.iris.desktop`, on Linux in `~/.local/share/dev.iris.desktop`. Recordings and snapshots are in the folder `Iris` in your videos unless you choose another folder. There is no telemetry. The installed Windows app asks GitHub for a new version every four hours, which you can turn off under **Settings**, **About**.
 
 To remove everything, see [Uninstall](docs/GUIDE.md#uninstall).
 

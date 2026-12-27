@@ -2,16 +2,22 @@
 use anyhow::{anyhow, ensure, Result};
 use serde::Serialize;
 use serde_json::Value;
-use std::{net::Ipv4Addr, os::windows::process::CommandExt, process::Command};
+use std::{net::Ipv4Addr, process::Command};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum Status { NotInstalled, SignedOut, Stopped, NoHttps { name: String }, Ready { name: String, ip: Ipv4Addr } }
 
+fn call(exe: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
+    let mut c = Command::new(exe);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000); // no console window
+    c.args(args).output()
+}
 fn run(args: &[&str]) -> Result<Vec<u8>> {
-    const NO_WINDOW: u32 = 0x0800_0000;
-    let call = |exe: &str| Command::new(exe).args(args).creation_flags(NO_WINDOW).output();
-    let o = call("tailscale.exe").or_else(|_| call(r"C:\Program Files\Tailscale\tailscale.exe"))?;
+    // The usual place is tried too, for a program that started with a shorter search path.
+    let usual = if cfg!(windows) { r"C:\Program Files\Tailscale\tailscale.exe" } else { "/usr/bin/tailscale" };
+    let o = call("tailscale", args).or_else(|_| call(usual, args))?;
     ensure!(o.status.success(), "Tailscale said: {}", String::from_utf8_lossy(&o.stderr).trim());
     Ok(o.stdout)
 }

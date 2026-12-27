@@ -1,50 +1,17 @@
 //! The GPU side. Every frame goes through one adjustment pass into `canvas`, and every output reads `canvas`.
 //! The preview is a DirectComposition layer under the transparent interface, so video never passes through it.
-use crate::{decode::{Color, Decoder, Frame}, look::{Look, View}, record::{RecordEvent, Recording}, stream::{Output, Streaming}, webcam::Feed};
+use crate::{decode::{Decoder, Frame}, glide::{Glide, Place, Rect, CURVE, GLIDE, STEP}, look::{Color, Look, Params, View}, record::{RecordEvent, Recording}, stream::{Output, Streaming}, webcam::Feed};
 use iris_camera::link::{H, W};
 use anyhow::{anyhow, Context, Result};
-use serde::Deserialize;
-use std::{path::Path, sync::Mutex, time::Instant};
+use std::{path::Path, sync::Mutex};
 use windows::Win32::{
     Foundation::{HMODULE, HWND, POINT},
     Graphics::{Direct3D::{Fxc::*, *}, Direct3D11::*, DirectComposition::*, Dxgi::{Common::*, IDXGIDevice}},
 };
 use windows_core::{Interface, PCSTR};
 
-/// Where the picture belongs in the window, in physical pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-pub struct Place { pub x: f32, pub y: f32, pub w: f32, pub h: f32, pub radius: f32, #[serde(default)] pub glide: bool }
-
 /// A small picture without adjustments, for the framing control. RGBA rows, top first.
 pub struct Thumb { pub width: u32, pub height: u32, pub rgba: Vec<u8> }
-
-/// The interface moves its panel with the same curve (`--smooth` in the stylesheet), sampled at equal steps.
-const CURVE: [f32; 37] = [0.0, 0.029, 0.097, 0.186, 0.282, 0.376, 0.466, 0.547, 0.619, 0.682, 0.736, 0.782, 0.821, 0.854, 0.881, 0.903, 0.921, 0.936, 0.949, 0.959, 0.967, 0.973, 0.979, 0.983, 0.986, 0.989, 0.991, 0.993, 0.995, 0.996, 0.997, 0.997, 0.998, 0.998, 0.999, 0.999, 1.0];
-const GLIDE: f32 = 0.52;
-const STEP: f32 = GLIDE / (CURVE.len() - 1) as f32;
-
-type Rect = [f32; 4]; // left, top, right, bottom
-
-fn eased(secs: f32) -> f32 {
-    let p = (secs / STEP).max(0.0);
-    let i = p as usize;
-    if i + 1 >= CURVE.len() { 1.0 } else { CURVE[i] + (CURVE[i + 1] - CURVE[i]) * (p - i as f32) }
-}
-fn mix(a: Rect, b: Rect, t: f32) -> Rect { std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t) }
-
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct Params { u: [f32; 4], v: [f32; 4], r: [f32; 4], g: [f32; 4], b: [f32; 4], tone: [f32; 4], taps: [f32; 4] }
-
-fn color_rows(c: Color) -> [[f32; 4]; 3] {
-    let (kr, kb) = if c.bt601 { (0.299, 0.114) } else { (0.2126, 0.0722) };
-    let kg = 1.0 - kr - kb;
-    let (ys, cs, y0) = if c.full_range { (1.0, 1.0, 0.0) } else { (255.0 / 219.0, 255.0 / 224.0, 16.0 / 255.0) };
-    let mid = 128.0 / 255.0;
-    let row = |cb: f32, cr: f32| [ys, cb * cs, cr * cs, -ys * y0 - (cb + cr) * cs * mid];
-    let (rv, bu) = (2.0 * (1.0 - kr), 2.0 * (1.0 - kb));
-    [row(0.0, rv), row(-bu * kb / kg, -rv * kr / kg), row(bu, 0.0)]
-}
 
 struct Source { tex: ID3D11Texture2D, coded: (u32, u32), size: (u32, u32), views: [Option<ID3D11ShaderResourceView>; 2], color: Color }
 struct Canvas { target: ID3D11RenderTargetView, view: ID3D11ShaderResourceView, tex: ID3D11Texture2D, size: (u32, u32) }
@@ -57,7 +24,7 @@ const EMPTY: [[f32; 4]; 2] = [[16.0 / 255.0; 4], [128.0 / 255.0; 4]];
 struct Layer {
     dc: IDCompositionDevice, _target: IDCompositionTarget, root: IDCompositionVisual, black: IDCompositionVisual, clipped: IDCompositionVisual, video: IDCompositionVisual,
     clip: IDCompositionRectangleClip, scale: IDCompositionScaleTransform, surface: Option<(IDCompositionSurface, u32, u32)>, attached: bool,
-    from: Rect, to: Rect, start: Option<Instant>, radius: f32,
+    glide: Glide,
 }
 
 struct Inner {
@@ -124,14 +91,7 @@ impl Inner {
 
     fn develop(&self, target: &ID3D11RenderTargetView, size: (u32, u32), v: &View, l: &Look, taps: u32) -> Result<()> {
         let s = self.source.as_ref().ok_or_else(|| anyhow!("no picture yet"))?;
-        // The decoder pads its textures, so the visible picture is only part of them.
-        let (sx, sy) = (s.size.0 as f32 / s.coded.0 as f32, s.size.1 as f32 / s.coded.1 as f32);
-        let [r, g, b] = color_rows(s.color);
-        let p = Params {
-            u: [v.u[0] * sx, v.u[1] * sx, v.u[2] * sx, 0.0], v: [v.v[0] * sy, v.v[1] * sy, v.v[2] * sy, 0.0], r, g, b,
-            tone: [l.brightness / 100.0, l.contrast / 100.0, l.saturation / 50.0, l.temperature / 250.0],
-            taps: [taps as f32, 1.0 / (size.0 * taps) as f32, 1.0 / (size.1 * taps) as f32, 0.0],
-        };
+        let p = Params::new(s.size, s.coded, s.color, v, l, size, taps);
         unsafe { self.ctx.UpdateSubresource(&self.consts, 0, None, &p as *const _ as _, 0, 0); }
         self.draw(target, [0.0, 0.0, size.0 as f32, size.1 as f32], &self.adjust, &s.views);
         Ok(())
@@ -231,7 +191,7 @@ impl Inner {
     /// Draws the canvas at exactly the size it is shown, then hands picture and position to Windows in one step.
     fn present(&mut self) -> Result<()> {
         let (Some(c), Some(l)) = (&self.canvas, &self.layer) else { return Ok(()) };
-        let (w, h) = (((l.to[2] - l.to[0]).round() as u32).clamp(1, 8192), ((l.to[3] - l.to[1]).round() as u32).clamp(1, 8192));
+        let (w, h) = (((l.glide.to[2] - l.glide.to[0]).round() as u32).clamp(1, 8192), ((l.glide.to[3] - l.glide.to[1]).round() as u32).clamp(1, 8192));
         let view = c.view.clone();
         unsafe {
             if l.surface.as_ref().map(|s| (s.1, s.2)) != Some((w, h)) {
@@ -283,11 +243,9 @@ impl Layer {
             root.AddVisual(&black, false, None)?;
             target.SetRoot(&root)?;
             dc.Commit()?;
-            Ok(Self { dc, _target: target, root, black, clipped, video, clip, scale, surface: None, attached: false, from: [0.0; 4], to: [0.0; 4], start: None, radius: 0.0 })
+            Ok(Self { dc, _target: target, root, black, clipped, video, clip, scale, surface: None, attached: false, glide: Glide::default() })
         }
     }
-    fn now(&self) -> Rect { self.start.map_or(self.to, |s| mix(self.from, self.to, eased(s.elapsed().as_secs_f32()))) }
-
     fn curve(&self, a: f32, b: f32) -> Result<IDCompositionAnimation> {
         unsafe {
             let n = self.dc.CreateAnimation()?;
@@ -299,11 +257,7 @@ impl Layer {
 
     /// Glides from wherever the picture is right now, or jumps there.
     fn place(&mut self, p: Place) -> Result<()> {
-        let (from, to) = (self.now(), [p.x, p.y, p.x + p.w, p.y + p.h]);
-        let shape = |r: Rect| (r[2] - r[0]) / (r[3] - r[1]).max(1.0);
-        // A new shape would stretch on the way, so that case jumps.
-        let glide = p.glide && from[2] > from[0] && (shape(from) / shape(to) - 1.0).abs() < 0.02;
-        (self.from, self.to, self.start, self.radius) = (from, to, glide.then(Instant::now), p.radius);
+        let (from, to, glide): (Rect, Rect, bool) = self.glide.place(p);
         unsafe {
             let c = &self.clip;
             for f in [IDCompositionRectangleClip::SetTopLeftRadiusX2, IDCompositionRectangleClip::SetTopLeftRadiusY2, IDCompositionRectangleClip::SetTopRightRadiusX2, IDCompositionRectangleClip::SetTopRightRadiusY2, IDCompositionRectangleClip::SetBottomLeftRadiusX2, IDCompositionRectangleClip::SetBottomLeftRadiusY2, IDCompositionRectangleClip::SetBottomRightRadiusX2, IDCompositionRectangleClip::SetBottomRightRadiusY2] { f(c, p.radius)?; }
@@ -444,6 +398,7 @@ impl Inner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     /// Paints a camera frame: left half `a`, right half `b`, each as (Y, U, V).
     fn feed(e: &Engine, a: [u8; 3], b: [u8; 3]) { feed_sized(e, 64, 32, a, b) }
@@ -739,12 +694,5 @@ mod tests {
         std::fs::remove_file(file).unwrap();
         println!("{} in the file", all.len());
         assert!(size == (3840, 2160) && all.len() >= 80, "{} of 90", all.len());
-    }
-
-    #[test]
-    fn glide_starts_and_ends_in_place() {
-        assert_eq!((eased(0.0), eased(GLIDE), eased(9.0)), (0.0, 1.0, 1.0));
-        assert!((1..100).all(|i| eased(i as f32 / 100.0 * GLIDE) >= eased((i - 1) as f32 / 100.0 * GLIDE)));
-        assert_eq!(mix([0.0, 0.0, 10.0, 10.0], [10.0, 0.0, 30.0, 20.0], 0.5), [5.0, 0.0, 20.0, 15.0]);
     }
 }

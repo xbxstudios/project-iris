@@ -3,18 +3,48 @@ use anyhow::{anyhow, Result};
 use rcgen::*;
 use rustls::{pki_types::*, server::*, sign::CertifiedKey};
 use std::{net::Ipv4Addr, path::Path, sync::{Arc, RwLock}};
-use windows::Win32::{Foundation::*, Security::Cryptography::*};
 
 /// Encrypts for the current Windows user, so a copied file is useless elsewhere.
-fn dpapi(data: &[u8], seal: bool) -> Result<Vec<u8>> {
-    let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as _ };
-    let mut out = CRYPT_INTEGER_BLOB::default();
-    unsafe {
-        if seal { CryptProtectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out)?; }
-        else { CryptUnprotectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out)?; }
-        let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
-        let _ = LocalFree(Some(HLOCAL(out.pbData as _)));
-        Ok(v)
+#[cfg(windows)]
+mod sealed {
+    use anyhow::Result;
+    use std::path::Path;
+    use windows::Win32::{Foundation::*, Security::Cryptography::*};
+
+    pub const FILE: &str = "ca.key.dpapi";
+    pub fn folder(dir: &Path) -> Result<()> { Ok(std::fs::create_dir_all(dir)?) }
+    pub fn write(file: &Path, key: &str) -> Result<()> { Ok(std::fs::write(file, dpapi(key.as_bytes(), true)?)?) }
+    pub fn read(file: &Path) -> Result<String> { Ok(String::from_utf8(dpapi(&std::fs::read(file)?, false)?)?) }
+
+    fn dpapi(data: &[u8], seal: bool) -> Result<Vec<u8>> {
+        let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as _ };
+        let mut out = CRYPT_INTEGER_BLOB::default();
+        unsafe {
+            if seal { CryptProtectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out)?; }
+            else { CryptUnprotectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out)?; }
+            let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+            let _ = LocalFree(Some(HLOCAL(out.pbData as _)));
+            Ok(v)
+        }
+    }
+}
+/// Linux has no encryption that belongs to an account and is there on every desktop. So the key is kept like an SSH key:
+/// only this user can read it. The certificate's limits below hold in any case.
+#[cfg(not(windows))]
+mod sealed {
+    use anyhow::{ensure, Result};
+    use std::{fs::*, io::Write, os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt}, path::Path};
+
+    pub const FILE: &str = "ca.key";
+    pub fn folder(dir: &Path) -> Result<()> { DirBuilder::new().recursive(true).mode(0o700).create(dir)?; Ok(set_permissions(dir, Permissions::from_mode(0o700))?) }
+    pub fn write(file: &Path, key: &str) -> Result<()> {
+        // A file left from before would keep its own permissions.
+        let _ = remove_file(file);
+        Ok(OpenOptions::new().write(true).create_new(true).mode(0o600).open(file)?.write_all(key.as_bytes())?)
+    }
+    pub fn read(file: &Path) -> Result<String> {
+        ensure!(metadata(file)?.mode() & 0o077 == 0, "other users can read {}, so it is not safe to use. Delete its folder to start over", file.display());
+        Ok(read_to_string(file)?)
     }
 }
 fn days(n: i64) -> time::OffsetDateTime { time::OffsetDateTime::now_utc() + time::Duration::days(n) }
@@ -24,15 +54,15 @@ pub struct LocalCa { pub der: Vec<u8>, pub name: String, issuer: Issuer<'static,
 impl LocalCa {
     /// Loads this install's authority, or makes it on first use.
     pub fn open(dir: &Path) -> Result<Self> {
-        let (kf, cf) = (dir.join("ca.key.dpapi"), dir.join("ca.cer"));
+        let (kf, cf) = (dir.join(sealed::FILE), dir.join("ca.cer"));
         if !kf.exists() || !cf.exists() {
-            std::fs::create_dir_all(dir)?;
+            sealed::folder(dir)?;
             let (key, der) = Self::create()?;
-            std::fs::write(&kf, dpapi(key.serialize_pem().as_bytes(), true)?)?;
+            sealed::write(&kf, &key.serialize_pem())?;
             std::fs::write(&cf, der)?;
         }
         let der = std::fs::read(&cf)?;
-        let key = KeyPair::from_pem(&String::from_utf8(dpapi(&std::fs::read(&kf)?, false)?)?)?;
+        let key = KeyPair::from_pem(&sealed::read(&kf)?)?;
         let issuer = Issuer::from_ca_cert_der(&CertificateDer::from(der.clone()), key)?;
         Ok(Self { name: Self::common_name(&der)?, der, issuer })
     }
@@ -110,8 +140,16 @@ mod tests {
         assert_eq!(first.der, LocalCa::open(&a).unwrap().der, "kept across restarts");
         let other = LocalCa::open(&b).unwrap();
         assert!(first.der != other.der && first.name != other.name && first.name.contains(crate::APP_NAME));
-        let raw = std::fs::read(a.join("ca.key.dpapi")).unwrap();
-        assert!(!raw.windows(7).any(|w| w == b"PRIVATE"), "the key must not be readable on disk");
+        #[cfg(windows)]
+        assert!(!std::fs::read(a.join(sealed::FILE)).unwrap().windows(7).any(|w| w == b"PRIVATE"), "the key must not be readable on disk");
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            let mode = |p: &Path| std::fs::metadata(p).unwrap().mode() & 0o777;
+            assert_eq!((mode(&a), mode(&a.join(sealed::FILE))), (0o700, 0o600), "only this user may read the key");
+            std::fs::set_permissions(a.join(sealed::FILE), std::fs::Permissions::from_mode(0o644)).unwrap();
+            assert!(LocalCa::open(&a).is_err(), "a key others can read is not used");
+        }
         for d in [a, b] { std::fs::remove_dir_all(d).unwrap(); }
     }
 

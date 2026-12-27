@@ -1,0 +1,17 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": ["deb"],
+    "publisher": "xbxstudios",
+    "category": "Video",
+    "shortDescription": "Your iPhone as a webcam",
+    "linux": {
+      "deb": {
+        "section": "video",
+        "depends": ["pkexec | policykit-1", "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly", "gstreamer1.0-libav"],
+        "recommends": ["v4l2loopback-dkms"],
+        "postRemoveScript": "linux/removed.sh"
+      }
+    }
+  }
+}
