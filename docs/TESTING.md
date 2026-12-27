@@ -6,7 +6,7 @@ Automated tests use a simulated phone. State on 27 December 2026: the newest cod
 
 **Want to help?** Write what you found in the issue that fits: [iPhone](https://github.com/xbxstudios/project-iris/issues/61), [Android](https://github.com/xbxstudios/project-iris/issues/62), [webcam on Windows](https://github.com/xbxstudios/project-iris/issues/63), [Linux](https://github.com/xbxstudios/project-iris/issues/64), [OBS feed](https://github.com/xbxstudios/project-iris/issues/65), or [recording and long sessions](https://github.com/xbxstudios/project-iris/issues/66).
 
-**When something fails:** open **Settings**, **General**, **Log**, **Show** and keep `iris.log` with your notes. If Iris doesn't open, look in `%LOCALAPPDATA%\dev.iris.desktop\logs`, on Linux in `~/.local/share/dev.iris.desktop/logs`. What is in it: [When something goes wrong](wiki/Problems.md#when-something-goes-wrong).
+**When something fails:** open **Settings**, **General**, **Log**, **Show** and keep `iris.log` with your notes. If Iris doesn't open, look in `%LOCALAPPDATA%\wtf.xbx.iris\logs`, on Linux in `~/.local/share/wtf.xbx.iris/logs`. What is in it: [When something goes wrong](wiki/Problems.md#when-something-goes-wrong).
 
 ## First on Windows
 
@@ -36,6 +36,7 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] A second phone pairs at home through **Settings**, **Connection**, **Show steps**.
 - [ ] The first picture opens smoothly, **Set up webcam** works there, and "in your call" appears once an app uses it.
 - [ ] An installed copy with a paired phone starts as before, without the onboarding.
+- [ ] A copy from before the ID changed to `wtf.xbx.iris` keeps its phones, certificates and settings: `%LOCALAPPDATA%\dev.iris.desktop` is gone and `wtf.xbx.iris` is there instead. Right after an update it may take one more start. Tried on Linux only.
 
 ## On the PC
 
