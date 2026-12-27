@@ -1,4 +1,7 @@
 //! The app's side of the virtual webcam: turns the finished picture into a 1080p NV12 frame and keeps the camera registered.
+//! Windows learns of the camera in one of two ways, never both: its own virtual cameras, or the driver in `driver.rs`.
+//! Either way it loads the same `iris_camera.dll`.
+use crate::driver;
 use anyhow::{anyhow, bail, Context, Result};
 use iris_camera::{link::Link, name::camera, BUILD, CLSID_TEXT};
 use serde::Serialize;
@@ -57,12 +60,12 @@ const KEY: &str = "Software\\Classes\\CLSID\\";
 fn wide(p: &Path) -> Vec<u16> {
     p.as_os_str().encode_wide().chain([0]).collect()
 }
-/// The DLL that belongs to this build, beside the program.
-fn bundled() -> Result<PathBuf> {
-    let beside = std::env::current_exe()?.with_file_name("iris_camera.dll");
-    // Cargo leaves a dependency's DLL in "deps" and only a finished package has it beside the app.
-    let deps = beside.with_file_name("deps").join("iris_camera.dll");
-    Ok(if !beside.exists() && deps.exists() { deps } else { beside })
+/// A DLL that belongs to this build, beside the program.
+pub(crate) fn bundled(dll: &str) -> Result<PathBuf> {
+    let beside = std::env::current_exe()?.with_file_name(dll);
+    // Cargo leaves a dependency's DLL in "deps" and only a finished package has it beside the app. Examples lie one folder deeper.
+    let deps = beside.ancestors().skip(1).take(2).map(|d| d.join("deps").join(dll)).find(|p| p.exists());
+    Ok(if beside.exists() { beside } else { deps.unwrap_or(beside) })
 }
 
 fn registry(key: &str, value: PCWSTR) -> Option<String> {
@@ -80,11 +83,21 @@ pub fn installed() -> Installed {
     if !registry(&format!("{key}\\InprocServer32"), PCWSTR::null()).is_some_and(|p| Path::new(&p).exists()) {
         return Installed::No;
     }
-    if registry(&key, w!("Build")).as_deref() == Some(BUILD) {
+    let current = registry(&key, w!("Build")).as_deref() == Some(BUILD)
+        && (!has_driver() || registry(&key, w!("DriverBuild")).as_deref() == Some(iris_driver::BUILD));
+    if current {
         Installed::Yes
     } else {
         Installed::Outdated
     }
+}
+/// Why the last attempt to install the driver failed. The admin half leaves it in a file, because it can't write the log.
+pub fn driver_problem(name: &str) -> Option<String> {
+    driver::problem(&known(&FOLDERID_ProgramFiles).ok()?.join(name))
+}
+/// Whether the camera comes from Iris' own driver, instead of Windows' virtual cameras.
+pub fn has_driver() -> bool {
+    driver::installed()
 }
 
 /// Media Foundation wants a COM thread, and the interface thread must not wait for it.
@@ -135,7 +148,7 @@ fn system(program: &str) -> Result<std::process::Command> {
     c.creation_flags(CREATE_NO_WINDOW.0);
     Ok(c)
 }
-fn known(id: &windows::core::GUID) -> Result<PathBuf> {
+pub(crate) fn known(id: &windows::core::GUID) -> Result<PathBuf> {
     unsafe {
         let p: PWSTR = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None)?;
         let s = p.to_string()?;
@@ -151,12 +164,15 @@ pub fn ensure(name: &str) -> Result<String> {
     if now.as_deref() == Some(name) {
         return Ok(name.into());
     }
+    // The driver's camera can't be started from here. A second one beside it would only confuse.
+    if has_driver() {
+        return appears(name, Duration::from_secs(5))
+            .then(|| name.into())
+            .context("The driver is installed, but Windows does not list its camera.");
+    }
     if system("schtasks.exe")?.args(["/run", "/tn", &task(name)]).output().is_ok_and(|o| o.status.success()) {
-        for _ in 0..25 {
-            std::thread::sleep(Duration::from_millis(200));
-            if listed(name)?.as_deref() == Some(name) {
-                return Ok(name.into());
-            }
+        if appears(name, Duration::from_secs(5)) {
+            return Ok(name.into());
         }
     }
     if let Some(n) = listed(name)? {
@@ -164,6 +180,19 @@ pub fn ensure(name: &str) -> Result<String> {
     }
     start(name)?;
     listed(name)?.context("Windows did not list the webcam")
+}
+/// Waits until the camera is listed under exactly this name.
+fn appears(name: &str, within: Duration) -> bool {
+    let from = Instant::now();
+    loop {
+        if listed(name).is_ok_and(|n| n.as_deref() == Some(name)) {
+            return true;
+        }
+        if from.elapsed() > within {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 /// Makes the camera appear without the task, under the name Windows gives it.
 pub fn start(name: &str) -> Result<()> {
@@ -193,7 +222,7 @@ pub fn elevate(step: &str, window: isize) -> Result<bool> {
             return if e.code() == ERROR_CANCELLED.to_hresult() { Ok(false) } else { Err(e.into()) };
         }
         let mut code = 1;
-        let done = WaitForSingleObject(i.hProcess, 60_000) == WAIT_OBJECT_0
+        let done = WaitForSingleObject(i.hProcess, 180_000) == WAIT_OBJECT_0
             && GetExitCodeProcess(i.hProcess, &mut code).is_ok();
         let _ = CloseHandle(i.hProcess);
         if !done || code != 0 {
@@ -216,13 +245,23 @@ fn discard(dll: &Path) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Setup {
+    /** Windows' own virtual camera. */
+    Windows,
+    /** Iris' own driver, or Windows' camera if that fails. */
+    Driver,
+    Remove,
+}
+
 /// The admin half. Program Files is used because the camera service loads the DLL, and normal programs must not be able to replace it.
-pub fn setup(install: bool, name: &str) -> Result<()> {
+pub fn setup(to: Setup, name: &str) -> Result<()> {
     let dir = known(&FOLDERID_ProgramFiles)?.join(name);
     let (dll, xml, key) =
         (dir.join("iris_camera.dll"), dir.join("task.xml"), HSTRING::from(format!("{KEY}{CLSID_TEXT}")));
     // The camera goes while its DLL still exists. After that nothing is left to undo.
     let _ = remove(name);
+    driver::remove(&dir)?;
     for s in ["FrameServerMonitor", "FrameServer"] {
         let _ = system("sc.exe")?.args(["stop", s]).output();
     }
@@ -236,15 +275,16 @@ pub fn setup(install: bool, name: &str) -> Result<()> {
     }
     discard(&dll)?;
     unsafe {
-        if !install {
-            let _ = system("schtasks.exe")?.args(["/delete", "/f", "/tn", &task(name)]).output();
+        let _ = system("schtasks.exe")?.args(["/delete", "/f", "/tn", &task(name)]).output();
+        driver::forget_problem(&dir);
+        if to == Setup::Remove {
             let _ = RegDeleteTreeW(HKEY_LOCAL_MACHINE, &key);
             let _ = std::fs::remove_file(&xml);
             let _ = std::fs::remove_dir(&dir); // only when empty
             return Ok(());
         }
         std::fs::create_dir_all(&dir)?;
-        std::fs::copy(bundled()?, &dll).context("the webcam file is missing beside the program")?;
+        std::fs::copy(bundled("iris_camera.dll")?, &dll).context("the webcam file is missing beside the program")?;
         let sub = HSTRING::from(format!("{KEY}{CLSID_TEXT}\\InprocServer32"));
         let path = wide(&dll);
         RegSetKeyValueW(
@@ -258,16 +298,33 @@ pub fn setup(install: bool, name: &str) -> Result<()> {
         .ok()?;
         RegSetKeyValueW(HKEY_LOCAL_MACHINE, &sub, w!("ThreadingModel"), REG_SZ.0, Some(w!("Both").as_ptr() as _), 10)
             .ok()?;
-        let build = wide(Path::new(BUILD));
-        RegSetKeyValueW(
-            HKEY_LOCAL_MACHINE,
-            &key,
-            w!("Build"),
-            REG_SZ.0,
-            Some(build.as_ptr() as _),
-            build.len() as u32 * 2,
-        )
-        .ok()?;
+        for (value, build) in [(w!("Build"), BUILD), (w!("DriverBuild"), iris_driver::BUILD)] {
+            let build = wide(Path::new(build));
+            RegSetKeyValueW(
+                HKEY_LOCAL_MACHINE,
+                &key,
+                value,
+                REG_SZ.0,
+                Some(build.as_ptr() as _),
+                build.len() as u32 * 2,
+            )
+            .ok()?;
+        }
+    }
+    let mut failed = None;
+    if to == Setup::Driver {
+        let r = driver::install(&dir, name, CLSID_TEXT).and_then(|()| {
+            if appears(name, Duration::from_secs(15)) {
+                Ok(())
+            } else {
+                bail!("Windows took the driver, but does not list its camera")
+            }
+        });
+        let Err(e) = r else { return Ok(()) };
+        driver::write_problem(&dir, &format!("{e:#}"));
+        // Should this fail too, both cameras would be listed. Better to stop and say so.
+        driver::remove(&dir)?;
+        failed = Some(e);
     }
     // Without the task the webcam still works, only under the longer name.
     let text = task_xml(&user()?, &known(&FOLDERID_System)?.join("rundll32.exe"), &dll, name);
@@ -278,7 +335,7 @@ pub fn setup(install: bool, name: &str) -> Result<()> {
     let _ = system("schtasks.exe")?.args(["/create", "/f", "/tn", &task(name), "/xml"]).arg(&xml).output();
     let n = name.to_owned();
     let _ = on_com_thread(move || Ok(iris_camera::name::restore(&n)?));
-    Ok(())
+    failed.map_or(Ok(()), Err)
 }
 /// The account this runs as, in the form the task needs.
 fn user() -> Result<String> {

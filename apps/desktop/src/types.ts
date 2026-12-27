@@ -76,7 +76,7 @@ export type Command =
   | { do: 'mode'; mode: Mode }
   | { do: 'size'; width: number; height: number; fps: number }
   | { do: 'camera'; lens?: string; zoom?: number; torch?: boolean; whiteBalanceLocked?: boolean }
-  | { do: 'webcamSetUp' }
+  | { do: 'webcamSetUp'; driver?: boolean }
   | { do: 'webcamRemove' }
   | { do: 'firewallAllow' }
   | { do: 'connection'; via: Via; on: boolean }
@@ -276,6 +276,10 @@ export type Webcam = {
    * As other apps list it.
    */
   name: string
+  /**
+   * Comes from Iris' own driver.
+   */
+  driver: boolean
 }
 
 export type WebcamStatus = 'missing' | 'outdated' | 'working' | 'ready'

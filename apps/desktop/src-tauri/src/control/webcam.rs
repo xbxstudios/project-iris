@@ -26,10 +26,12 @@ pub struct Webcam {
     pub(super) problem: Option<String>,
     /** As other apps list it. */
     pub(super) name: String,
+    /** Comes from Iris' own driver. */
+    pub(super) driver: bool,
 }
 
 pub(super) fn no_webcam() -> Webcam {
-    Webcam { status: WebcamStatus::Missing, in_use: false, problem: None, name: APP_NAME.into() }
+    Webcam { status: WebcamStatus::Missing, in_use: false, problem: None, name: APP_NAME.into(), driver: false }
 }
 impl From<Installed> for WebcamStatus {
     fn from(i: Installed) -> Self {
@@ -90,9 +92,11 @@ impl Control {
         });
     }
     pub(super) fn webcam_done(&mut self, r: Result<Option<WebcamStatus>>) {
+        self.webcam.driver = webcam::has_driver();
         (self.webcam.status, self.webcam.problem) = after(r, webcam::installed().into());
     }
-    pub(super) fn set_up_webcam(&mut self) {
+    /// Without a choice, the webcam stays with the driver or with Windows, whichever it uses now.
+    pub(super) fn set_up_webcam(&mut self, driver: Option<bool>) {
         if self.webcam.status == WebcamStatus::Working {
             return;
         }
@@ -100,7 +104,14 @@ impl Control {
         let w = self.window();
         let named = self.tx.clone();
         self.webcam_job(move || {
-            let r = webcam::elevate("--webcam-install", w);
+            let driver = driver.unwrap_or_else(webcam::has_driver);
+            let mut r = webcam::elevate(if driver { "--webcam-driver" } else { "--webcam-install" }, w);
+            if driver {
+                if let Some(why) = r.as_ref().err().and_then(|_| webcam::driver_problem(APP_NAME)) {
+                    log::error!("webcam driver: {why}");
+                }
+                r = r.map_err(|e| e.context("The driver did not work here, so the Windows camera is in use."));
+            }
             // Whatever happened, a camera that is still installed comes back.
             if webcam::installed() != Installed::No {
                 let _ = named.send(Input::WebcamName(webcam::ensure(APP_NAME)?));

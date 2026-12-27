@@ -4,7 +4,7 @@ Evaluation for [issue #1](https://github.com/xbxstudios/project-iris/issues/1), 
 
 **Decision by the owner, 27 December 2026: Iris gets its own driver, and people choose.** The Windows 11 camera stays the default, because it installs nothing extra. The driver is for a name that never changes. Only one of the two is active at a time.
 
-**Status:** the driver and the choice are written, on the branch `feature/webcam-driver`. They are not merged, because they have never run on Windows and also change how the Windows 11 camera is set up. So this page describes that branch where it speaks of the driver.
+**Status:** built, but never run on Windows. The list to tick off is in [TESTING.md](TESTING.md#iris-own-webcam-driver).
 
 It is a user-mode driver, not a kernel driver. It is needed for the name only: renaming the Windows camera with admin rights worked on the PC, and the task "Iris webcam name" does it again when the name is lost, but that task still has to be tried.
 
@@ -26,6 +26,13 @@ What `crates/iris-camera` already has: the interfaces the page asks for, includi
 
 - Whether Windows accepts the DLL's `IMFActivate` object here. The page calls it optional since Windows 10 1809.
 - Whether old DirectShow apps need YUY2. The page recommends it, Iris only offers NV12.
+
+**How it is built:**
+
+- `crates/iris-driver` is the driver. It is Rust without the Windows Driver Kit: the few framework calls it needs are written by hand. Checked under Wine against a small C driver linked with Microsoft's own `WdfDriverStubUm.lib` 2.15: both make the same calls with the same values.
+- `driver.inf` describes the device. Microsoft's `infverif` 10.0.26100 accepts it, also with the rules for a Microsoft signature (`/h`).
+- `crates/iris-media/src/windows/driver.rs` installs and removes it, `driver.ps1` signs it with what Windows brings along.
+- The picture still comes from `iris_camera.dll`, so both cameras look the same.
 
 ## Signing
 
