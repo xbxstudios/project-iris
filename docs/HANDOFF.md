@@ -96,7 +96,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 ## Good to know
 
 - **Building:** don't run browser checks while Rust compiles, they run out of time. `.cargo/config.toml` uses `rust-lld`, because the Microsoft linker needed too much memory.
-- **Early experiments and design drafts:** no longer on `main`. The tag `experiments` marks the last commit with `spikes/` and `prototypes/`: `git switch --detach experiments`.
+- **Early experiments and design drafts:** no longer on `main`. [Commit 044e469](https://github.com/xbxstudios/project-iris/tree/044e4695d31eb78d28a8bb1a20aaafd2ccdaf252) is the last one with `spikes/` and `prototypes/`.
 - **`git blame`:** run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once, and it skips the commit that formatted everything. GitHub does so by itself.
 - **Types for the interface:** a type gets there with `#[derive(TS)]` once `UiState`, `Command`, `Look` or `Place` uses it. `#[ts(rename = "…")]` gives it another name there.
 - **Two systems:** `crates/iris-media/src/lib.rs` and `main.rs` choose a file per system. Whoever changes one twin has to change the other. `cargo check --workspace --tests --target x86_64-pc-windows-gnu` finds most mistakes in the Windows code from Linux.
