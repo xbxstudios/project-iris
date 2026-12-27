@@ -16,6 +16,7 @@ use axum::{
     Json, Router,
 };
 use axum_server::{tls_rustls::RustlsConfig, Handle};
+use base64::Engine;
 use std::{
     collections::{HashMap, HashSet},
     net::{SocketAddr, TcpListener},
@@ -68,6 +69,8 @@ struct Shared {
     /// `Host` values we answer to. Anything else is a rebinding attempt or a stale address.
     hosts: RwLock<HashSet<String>>,
     page: Page,
+    /// The icon as text, so the page can carry it.
+    icon: String,
     want: Mutex<CameraRequest>,
     next: std::sync::atomic::AtomicU64,
 }
@@ -186,6 +189,7 @@ fn nonce() -> String {
 
 /// The whole phone page is one document, so nothing has to be served to phones that have not proven anything.
 /// `home` tells the page how it was opened through an install link, `icon` where its Home Screen icon is.
+/// The page also carries that icon, because iOS seems not to load it from a server with its own certificate.
 fn page(s: &S, home: &str, icon: &str) -> Response {
     let nonce = nonce();
     let html = s
@@ -194,6 +198,7 @@ fn page(s: &S, home: &str, icon: &str) -> Response {
         .replace("{{NONCE}}", &nonce)
         .replace("{{HOME}}", home)
         .replace("{{ICON}}", icon)
+        .replace("{{ICON_DATA}}", &s.icon)
         .replace("{{APP}}", APP_NAME);
     let csp = format!("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; img-src 'self' data:; media-src blob: mediastream:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     (
@@ -398,6 +403,7 @@ impl Server {
             access,
             events,
             hosts: Default::default(),
+            icon: base64::engine::general_purpose::STANDARD.encode(page.icon),
             page,
             want: Default::default(),
             next: 1.into(),

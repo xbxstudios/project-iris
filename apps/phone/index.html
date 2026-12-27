@@ -10,7 +10,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="{{APP}}">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- iOS 26 takes the larger one, which should work even with the PC's own certificate. Older versions only know addresses. -->
 <link rel="apple-touch-icon" href="{{ICON}}">
+<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,{{ICON_DATA}}">
 <style nonce="{{NONCE}}">/*{{CSS}}*/</style>
 </head>
 <body data-view="start" data-home="{{HOME}}">

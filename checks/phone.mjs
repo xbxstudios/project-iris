@@ -89,6 +89,7 @@ const srv = http
     r.end(
       html
         .replace('{{HOME}}', q.url.startsWith('/home/') ? (cookie ? 'known' : 'claim') : '')
+        .replace('{{ICON_DATA}}', fs.readFileSync(P + 'icon.png', 'base64'))
         .replace('{{ICON}}', q.url.startsWith('/home/') ? q.url + '/icon.png' : 'data:,')
         .replace('"use strict";', () =>
           android
@@ -399,6 +400,12 @@ ok(
     (await b.ev("document.querySelector('#go').hidden")),
 )
 ok('icon loads', await b.ev("fetch(document.querySelector('link[rel=apple-touch-icon]').href).then(r=>r.ok)"))
+ok(
+  'page carries the icon',
+  await b.ev(
+    "(async()=>{const i=new Image();i.src=document.querySelector('link[rel=apple-touch-icon][sizes]').href;await i.decode();return i.naturalWidth===180})()",
+  ),
+)
 await b.shot(D + '/out/m-guide.png')
 await b.size(320, 568, 2)
 await b.sleep(200)

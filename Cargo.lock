@@ -2419,6 +2419,7 @@ dependencies = [
  "aws-lc-rs",
  "axum",
  "axum-server",
+ "base64 0.22.1",
  "futures-util",
  "log",
  "qrcode",
