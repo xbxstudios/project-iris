@@ -6,7 +6,7 @@ Automated tests use a simulated phone. State on 27 December 2026: the newest cod
 
 ## First on Windows
 
-The OBS feed, the split for Linux, the formatting and the interface polish were only compiled for Windows. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
+The OBS feed, the split for Linux, the formatting, the interface polish and the controller split into files (`control/`) were only compiled for Windows. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
 
 - [ ] `cargo test --workspace --features tauri/custom-protocol` passes. `cargo test -p iris-media` is the part that matters most: video, webcam, recording and the feed's encoder, which has never run.
 - [ ] `node checks/e2e.mjs more.mjs`, `rec.mjs` and `feed.mjs` pass with a debug build.
@@ -20,6 +20,7 @@ The OBS feed, the split for Linux, the formatting and the interface polish were 
 - [ ] Iris offers **Update webcam** once, because the camera's source files changed, and not again afterwards.
 - [ ] **Allow phones** unblocks the firewall, and a phone can pair afterwards.
 - [ ] **Update webcam** works while another app has the camera open.
+- [ ] Removing the webcam in the settings works, and answering No to Windows' question leaves it as it was.
 - [ ] The camera is listed as "Iris", without an addition, also after restarting Windows.
 - [ ] The webcam works in Discord, OBS, Zoom and Teams, and in two of them at once.
 - [ ] Uninstalling removes the webcam, the task "Iris webcam name" and the firewall rule.

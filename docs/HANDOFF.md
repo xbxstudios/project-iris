@@ -31,7 +31,7 @@ Rules from the owner that still hold:
 | Recording and snapshots | `crates/iris-media/src/record.rs`, `apps/desktop/src-tauri/src/capture.rs`, `apps/desktop/src/capture.tsx` |
 | OBS feed | `crates/iris-core/src/feed.rs` (server), `apps/obs` (page), `crates/iris-media/src/stream.rs` (encoder) |
 | Virtual webcam, its setup, its plain name | `crates/iris-camera`, `crates/iris-media/src/webcam.rs` |
-| Controller: one queue, one state for the interface | `apps/desktop/src-tauri/src/control.rs` |
+| Controller: one queue, one state for the interface | `apps/desktop/src-tauri/src/control.rs`. Network, phone, recording, webcam, updates, saved settings and the state each have a file in `control/`, with their decisions as plain functions that have tests |
 | Firewall, start with Windows, folders | `apps/desktop/src-tauri/src/windows.rs` |
 | Updates, installer, release workflow | `updater.rs`, `installer.json`, `windows/hooks.nsh`, `.github/workflows` |
 | Settings | `apps/desktop/src/settings.tsx` |
