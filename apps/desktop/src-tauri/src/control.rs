@@ -1,6 +1,6 @@
 //! Owns everything that changes over time. All inputs arrive in one queue, so there is no shared state to lock,
 //! and the interface gets one complete description of what to show.
-use crate::{store::Store, windows};
+use crate::{store::Store, updater, windows};
 use anyhow::Result;
 use iris_core::{certs::*, net, pairing::*, phase::*, protocol::*, qr_svg, server::*, tailscale, unix_now, APP_NAME, CERT_PORT, HTTPS_PORT};
 use iris_media::{receive, webcam, Engine, Session, SessionEvent, Stats};
@@ -39,6 +39,10 @@ pub enum Command {
     Connection { via: Via, on: bool },
     StartWithWindows { on: bool },
     Open { what: Place },
+    UpdateCheck,
+    /// Restarts the app into the downloaded version.
+    UpdateInstall,
+    UpdateByItself { on: bool },
     Retry,
 }
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -46,11 +50,11 @@ pub enum Command {
 pub enum Place { Source, Releases, Data }
 const SOURCE: &str = "https://github.com/xbxstudios/project-iris";
 
-pub enum Input { Ui(Command), Server(Event), Media { run: u64, event: SessionEvent }, Tailscale(tailscale::Status), Certificate(String, Result<rustls::sign::CertifiedKey>), Webcam(Result<Option<WebcamStatus>>), WebcamUse(bool), WebcamName(String), Firewall(Result<bool>), /** The picture may have a new shape. */ Look, Tick }
+pub enum Input { Ui(Command), Server(Event), Media { run: u64, event: SessionEvent }, Tailscale(tailscale::Status), Certificate(String, Result<rustls::sign::CertifiedKey>), Webcam(Result<Option<WebcamStatus>>), WebcamUse(bool), WebcamName(String), Firewall(Result<bool>), /** The picture may have a new shape. */ Look, Update(updater::Status), UpdateReady(Box<updater::Ready>), UpdateRefused(Box<updater::Ready>), Tick }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-struct Settings { tailscale: bool, local: bool, certificate_done: bool, prefer: Option<Via>, want: CameraRequest }
+struct Settings { tailscale: bool, local: bool, certificate_done: bool, prefer: Option<Via>, want: CameraRequest, /** Look for updates only when asked. */ manual_updates: bool }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -90,12 +94,15 @@ pub struct UiState {
     webcam: Webcam,
     firewall_blocks: bool,
     starts_with_windows: bool,
-    version: &'static str,
+    /// The packaged version, which is also what the updater compares.
+    version: String,
+    update: updater::Status,
+    updates_itself: bool,
 }
 fn no_webcam() -> Webcam { Webcam { status: WebcamStatus::Missing, in_use: false, problem: None, name: APP_NAME.into() } }
 impl Default for UiState {
     fn default() -> Self {
-        Self { app: APP_NAME.into(), phase: Phase::Connecting, problem: None, code: None, steps: None, approval: None, devices: vec![], connected: None, camera: None, want: Default::default(), stats: None, picture: None, use_tailscale: false, use_local: false, prefer: None, tailscale: None, lan: None, can_close_code: false, webcam: no_webcam(), firewall_blocks: false, starts_with_windows: false, version: env!("CARGO_PKG_VERSION") }
+        Self { app: APP_NAME.into(), phase: Phase::Connecting, problem: None, code: None, steps: None, approval: None, devices: vec![], connected: None, camera: None, want: Default::default(), stats: None, picture: None, use_tailscale: false, use_local: false, prefer: None, tailscale: None, lan: None, can_close_code: false, webcam: no_webcam(), firewall_blocks: false, starts_with_windows: false, version: String::new(), update: updater::Status::start(), updates_itself: true }
     }
 }
 
@@ -114,6 +121,7 @@ pub struct Control {
     tailscale: Option<tailscale::Status>, asked_tailscale: Option<Instant>, certificate: Option<Instant>, fetching: bool,
     bound: Vec<SocketAddr>, lan: Option<Ipv4Addr>, issued_for: Option<Ipv4Addr>, issued: Option<Instant>, test: Option<u16>,
     webcam: Webcam, webcam_checked: Instant, keeping: Arc<AtomicBool>, firewall_blocks: bool, allowing: bool, starts_with_windows: bool,
+    update: updater::Status, ready: Option<Box<updater::Ready>>, update_due: Instant,
     /// Settings changed since they were last written. Dragging a slider changes them many times per second.
     dirty: bool,
 }
@@ -131,7 +139,7 @@ impl Control {
         let test = std::env::var("IRIS_LOOPBACK_PORT").ok().and_then(|p| p.parse().ok());
         let mut c = Self {
             app, tx: tx.clone(), store, engine, latest, access, certs, ca, server, set, conn: None, lost: None, runs: 0, last_device: None, code: None, show_code: false,
-            steps: None, steps_open: false, problem: None, blocked: None, expecting: None, tailscale: None, asked_tailscale: None, certificate: None, fetching: false, bound: vec![], lan: None, issued_for: None, issued: None, test, webcam: no_webcam(), webcam_checked: Instant::now(), keeping: Default::default(), firewall_blocks: false, allowing: false, starts_with_windows: windows::starts_with_windows(), dirty: false,
+            steps: None, steps_open: false, problem: None, blocked: None, expecting: None, tailscale: None, asked_tailscale: None, certificate: None, fetching: false, bound: vec![], lan: None, issued_for: None, issued: None, test, webcam: no_webcam(), webcam_checked: Instant::now(), keeping: Default::default(), firewall_blocks: false, allowing: false, starts_with_windows: windows::starts_with_windows(), update: updater::Status::start(), ready: None, update_due: Instant::now() + updater::FIRST, dirty: false,
         };
         let (ev, tick) = (tx.clone(), tx.clone());
         tauri::async_runtime::spawn(async move { while let Some(e) = erx.recv().await { if ev.send(Input::Server(e)).is_err() { break } } });
@@ -197,11 +205,15 @@ impl Control {
             }
             Input::WebcamUse(on) => self.webcam.in_use = on,
             Input::Look => {}
+            Input::Update(s) => self.update = s,
+            Input::UpdateReady(r) => { self.update = updater::Status::Ready { version: r.version() }; self.ready = Some(r); }
+            Input::UpdateRefused(r) => { self.problem = Some("Windows did not start the update.".into()); self.update = updater::Status::Ready { version: r.version() }; self.ready = Some(r); }
             Input::WebcamName(n) => self.webcam.name = n,
             Input::Firewall(r) => { self.allowing = false; if let Err(e) = r { self.problem = Some(format!("{e:#}")); } self.firewall_blocks = windows::firewall_blocks(); }
             Input::Tick => {
                 if self.test.is_none() && self.conn.is_none() { self.firewall_blocks = windows::firewall_blocks(); }
                 self.keep_webcam();
+                if !self.set.manual_updates && Instant::now() > self.update_due { self.check_updates(); }
                 if std::mem::take(&mut self.dirty) { self.save() } self.network()
             }
         }
@@ -288,8 +300,22 @@ impl Control {
                 Place::Releases => windows::open(&format!("{SOURCE}/releases")),
                 Place::Data => windows::open(&self.store.path("").to_string_lossy()),
             },
+            Command::UpdateCheck => self.check_updates(),
+            Command::UpdateInstall => if let Some(r) = self.ready.take() {
+                // Installing ends this program at once.
+                if std::mem::take(&mut self.dirty) { self.save(); }
+                self.update = updater::Status::Installing { version: r.version() };
+                updater::install(r, self.tx.clone());
+            },
+            Command::UpdateByItself { on } => { self.set.manual_updates = !on; self.save(); }
             Command::Retry => { (self.problem, self.blocked) = (None, None); self.bound.clear(); self.asked_tailscale = None; let _ = self.server.listen(&[], &[]); self.network(); }
         }
+    }
+    fn check_updates(&mut self) {
+        self.update_due = Instant::now() + updater::EVERY;
+        if !self.update.may_check() { return }
+        self.update = updater::Status::Checking;
+        updater::check(self.app.clone(), self.tx.clone());
     }
     /// Windows forgets the camera's plain name when its camera service restarts. Checked now and then, never while an app uses it.
     fn keep_webcam(&mut self) {
@@ -457,7 +483,7 @@ impl Control {
             devices: self.access.devices(), connected: device.map(|d| d.id.clone()), camera: self.conn.as_ref().map(|c| c.report.clone()), want: self.set.want.clone(),
             stats: self.conn.as_ref().and_then(|c| c.stats.clone()), picture: self.engine.size(), use_tailscale: self.set.tailscale, use_local: self.set.local, prefer: self.set.prefer,
             tailscale: self.tailscale.clone(), lan: self.lan, can_close_code: self.conn.is_some() || self.lost.is_some(), webcam: self.webcam.clone(),
-            firewall_blocks: self.firewall_blocks, starts_with_windows: self.starts_with_windows, version: env!("CARGO_PKG_VERSION"),
+            firewall_blocks: self.firewall_blocks, starts_with_windows: self.starts_with_windows, version: self.app.package_info().version.to_string(), update: self.update.clone(), updates_itself: !self.set.manual_updates,
         };
         let mut old = self.latest.lock().unwrap();
         if *old != s { *old = s.clone(); drop(old); let _ = self.app.emit("state", s); }

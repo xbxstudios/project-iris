@@ -1,6 +1,6 @@
 //! The app's side of the virtual webcam: turns the finished picture into a 1080p NV12 frame and keeps the camera registered.
 use anyhow::{anyhow, bail, Context, Result};
-use iris_camera::{link::Link, name::camera, CLSID_TEXT};
+use iris_camera::{link::Link, name::camera, BUILD, CLSID_TEXT};
 use serde::Serialize;
 use std::{os::windows::ffi::OsStrExt, path::{Path, PathBuf}, time::{Duration, Instant}};
 use windows::{core::{w, HSTRING, PCWSTR, PWSTR}, Win32::{Foundation::*, Media::MediaFoundation::*, Security::{Authorization::ConvertSidToStringSidW, *}, Storage::FileSystem::{MoveFileExW, MOVEFILE_DELAY_UNTIL_REBOOT}, System::{Com::*, Registry::*, Threading::*}, UI::{Shell::*, WindowsAndMessaging::SW_HIDE}}};
@@ -35,16 +35,16 @@ fn bundled() -> Result<PathBuf> {
     Ok(if !beside.exists() && deps.exists() { deps } else { beside })
 }
 
-fn registered() -> Option<PathBuf> {
-    let key = HSTRING::from(format!("{KEY}{CLSID_TEXT}\\InprocServer32"));
+fn registry(key: &str, value: PCWSTR) -> Option<String> {
+    let key = HSTRING::from(key);
     let (mut b, mut n) = ([0u16; 1024], 2048u32);
-    unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, &key, PCWSTR::null(), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) }.ok().ok()?;
-    let s = String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1)]);
-    Some(s.into())
+    unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, &key, value, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) }.ok().ok()?;
+    Some(String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1)]))
 }
 pub fn installed() -> Installed {
-    let Some(old) = registered().and_then(|p| std::fs::read(p).ok()) else { return Installed::No };
-    match bundled().and_then(|p| Ok(std::fs::read(p)?)) { Ok(new) if new != old => Installed::Outdated, _ => Installed::Yes }
+    let key = format!("{KEY}{CLSID_TEXT}");
+    if !registry(&format!("{key}\\InprocServer32"), PCWSTR::null()).is_some_and(|p| Path::new(&p).exists()) { return Installed::No }
+    if registry(&key, w!("Build")).as_deref() == Some(BUILD) { Installed::Yes } else { Installed::Outdated }
 }
 
 /// Media Foundation wants a COM thread, and the interface thread must not wait for it.
@@ -150,6 +150,8 @@ pub fn setup(install: bool, name: &str) -> Result<()> {
         let path = wide(&dll);
         RegSetKeyValueW(HKEY_LOCAL_MACHINE, &sub, PCWSTR::null(), REG_SZ.0, Some(path.as_ptr() as _), path.len() as u32 * 2).ok()?;
         RegSetKeyValueW(HKEY_LOCAL_MACHINE, &sub, w!("ThreadingModel"), REG_SZ.0, Some(w!("Both").as_ptr() as _), 10).ok()?;
+        let build = wide(Path::new(BUILD));
+        RegSetKeyValueW(HKEY_LOCAL_MACHINE, &key, w!("Build"), REG_SZ.0, Some(build.as_ptr() as _), build.len() as u32 * 2).ok()?;
     }
     // Without the task the webcam still works, only under the longer name.
     let text = task_xml(&user()?, &known(&FOLDERID_System)?.join("rundll32.exe"), &dll, name);

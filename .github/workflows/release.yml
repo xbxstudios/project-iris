@@ -1,0 +1,67 @@
+# Builds the installer for the version in Cargo.toml, signs it for the updater and publishes it as a release.
+# Only by hand, from main: Actions, Release, Run workflow. See docs/RELEASING.md.
+name: Release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/checks.yml
+  release:
+    needs: checks
+    # The signing key is a secret of this environment, so other workflows and branches can't read it.
+    environment: release
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/desktop/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - name: Check the version and the key
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          v=$(node scripts/version.mjs)
+          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::v$v is already released. Run node scripts/version.mjs with a newer one."; exit 1; fi
+          if [ "$HAS_KEY" != true ]; then echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing (docs/RELEASING.md)"; exit 1; fi
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+      # No cache here: a release is built from its commit alone.
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/desktop
+      - name: Build and sign the installer
+        run: pnpm app:installer
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      # A draft until everything is uploaded, so no app ever sees half a release.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.v }}
+        run: |
+          exe=$(ls target/release/bundle/nsis/*_"$V"_x64-setup.exe)
+          node scripts/latest.mjs "$exe" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$V/$(basename "$exe")" "$V" latest.json
+          gh release create "v$V" "$exe" "$exe.sig" latest.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Iris $V" --generate-notes --draft
+          gh release edit "v$V" --repo "$GITHUB_REPOSITORY" --draft=false --latest
