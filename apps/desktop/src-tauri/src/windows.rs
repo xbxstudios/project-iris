@@ -231,23 +231,23 @@ mod tests {
     use super::*;
     #[test]
     fn knows_its_own_start_entry_in_both_forms() {
-        let exe = Path::new(r"C:\Apps\iris-desktop.exe");
-        assert_eq!(run_entry(exe), r#""C:\Apps\iris-desktop.exe" --background"#);
-        assert!(starts(&run_entry(exe), exe) && starts(r#""c:\apps\iris-desktop.exe""#, exe));
-        assert!(!starts(r#""C:\Other\iris-desktop.exe" --background"#, exe) && !starts("", exe));
+        let exe = Path::new(r"C:\Apps\iris.exe");
+        assert_eq!(run_entry(exe), r#""C:\Apps\iris.exe" --background"#);
+        assert!(starts(&run_entry(exe), exe) && starts(r#""c:\apps\iris.exe""#, exe));
+        assert!(!starts(r#""C:\Other\iris.exe" --background"#, exe) && !starts("", exe));
     }
     #[test]
     fn finds_only_its_own_active_block_rules() {
-        let exe = Path::new(r"C:\Apps\iris-desktop.exe");
+        let exe = Path::new(r"C:\Apps\iris.exe");
         let rule = |a: &str, on: &str, dir: &str, app: &str| {
             format!("v2.33|Action={a}|Active={on}|Dir={dir}|Protocol=6|Profile=Private|App={app}|Name=Iris|")
         };
-        assert!(blocks(&rule("Block", "TRUE", "In", r"c:\apps\iris-desktop.exe"), exe));
+        assert!(blocks(&rule("Block", "TRUE", "In", r"c:\apps\iris.exe"), exe));
         for r in [
-            rule("Allow", "TRUE", "In", r"C:\Apps\iris-desktop.exe"),
-            rule("Block", "FALSE", "In", r"C:\Apps\iris-desktop.exe"),
-            rule("Block", "TRUE", "Out", r"C:\Apps\iris-desktop.exe"),
-            rule("Block", "TRUE", "In", r"C:\Other\iris-desktop.exe"),
+            rule("Allow", "TRUE", "In", r"C:\Apps\iris.exe"),
+            rule("Block", "FALSE", "In", r"C:\Apps\iris.exe"),
+            rule("Block", "TRUE", "Out", r"C:\Apps\iris.exe"),
+            rule("Block", "TRUE", "In", r"C:\Other\iris.exe"),
             String::new(),
         ] {
             assert!(!blocks(&r, exe), "{r}");

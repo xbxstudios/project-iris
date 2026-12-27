@@ -74,7 +74,9 @@ impl LogFile {
 }
 impl Log for LogFile {
     fn enabled(&self, m: &Metadata) -> bool {
-        m.target().starts_with("iris_")
+        // The app itself is `iris`, the other crates are `iris_core` and so on.
+        let krate = m.target().split("::").next().unwrap_or_default();
+        krate == "iris" || krate.starts_with("iris_")
     }
     fn log(&self, r: &Record) {
         if !self.enabled(r.metadata()) {
@@ -216,7 +218,7 @@ mod tests {
         let d = folder("size");
         let l = LogFile::new(path(&d), 1000);
         for i in 0..200 {
-            log(&l, "iris_desktop", log::Level::Info, &format!("event {i}"));
+            log(&l, "iris::control", log::Level::Info, &format!("event {i}"));
         }
         let (new, old) = (path(&d), path(&d).with_file_name("iris.old.log"));
         let text = std::fs::read_to_string(&new).unwrap();

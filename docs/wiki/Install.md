@@ -18,7 +18,7 @@ There is no download yet, so you build Iris yourself. The first build downloads 
    pnpm app:start
    ```
 
-The program is `target\release\iris-desktop.exe`. If Windows asks whether Iris may use the network, allow it for private networks.
+The program is `target\release\iris.exe`. If Windows asks whether Iris may use the network, allow it for private networks.
 
 ## Linux
 
