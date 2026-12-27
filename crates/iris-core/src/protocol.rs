@@ -4,6 +4,7 @@
 //! speaks the same messages. Unknown fields and unknown message types are ignored, so either side can add
 //! to version 1 without breaking the other. Bump `VERSION` only when an existing message changes meaning.
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 pub const VERSION: u32 = 1;
 
@@ -71,7 +72,7 @@ pub struct ClientInfo {
     pub version: String,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum CameraStatus {
     #[default]
@@ -86,8 +87,9 @@ pub enum CameraStatus {
 }
 
 /// What the phone's camera can do and is doing right now. `None` means the phone does not offer it.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
+#[ts(rename = "Camera")]
 pub struct CameraReport {
     pub status: CameraStatus,
     pub detail: Option<String>,
@@ -106,7 +108,7 @@ pub struct CameraReport {
     pub chosen_here: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Lens {
     pub id: String,
@@ -120,7 +122,7 @@ pub struct Lens {
     pub factor: Option<f64>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum LensKind {
     /// Several lenses acting as one. The phone switches between them while zooming.
@@ -134,7 +136,7 @@ pub enum LensKind {
     Other,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
 pub struct Range {
     pub min: f64,
     pub max: f64,
@@ -142,7 +144,7 @@ pub struct Range {
     pub step: f64,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Mode {
     #[default]
@@ -151,7 +153,7 @@ pub enum Mode {
     Remote,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CameraRequest {
     pub mode: Mode,

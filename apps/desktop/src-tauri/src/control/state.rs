@@ -8,8 +8,9 @@ use iris_core::{pairing::*, phase::Phase, protocol::*, tailscale, APP_NAME};
 use iris_media::Stats;
 use serde::Serialize;
 use std::net::Ipv4Addr;
+use ts_rs::TS;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Code {
     pub(super) url: String,
@@ -17,7 +18,7 @@ pub struct Code {
     pub(super) via: Via,
     pub(super) expires: u64,
 }
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Steps {
     pub(super) url: String,
@@ -25,8 +26,9 @@ pub struct Steps {
     pub(super) name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(rename = "State")]
 pub struct UiState {
     pub(super) app: String,
     /// Some steps and words differ there.

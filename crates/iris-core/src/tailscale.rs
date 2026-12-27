@@ -3,9 +3,11 @@ use anyhow::{anyhow, ensure, Result};
 use serde::Serialize;
 use serde_json::Value;
 use std::{net::Ipv4Addr, process::Command};
+use ts_rs::TS;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(tag = "state", rename_all = "camelCase")]
+#[ts(rename = "Tailscale")]
 pub enum Status {
     NotInstalled,
     SignedOut,

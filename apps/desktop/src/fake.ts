@@ -1,9 +1,9 @@
 // Development only: lets the interface run in a normal browser, in any state. Try ?s=approval.
-import type { Api, Lens, State, Phase, Look } from './api'
+import type { Api, Lens, LensKind, Look, Phase, Recording, State, WebcamStatus } from './api'
 const q = new URLSearchParams(location.search)
 const qr =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h2v1H6zM5 7h2v1H5z"/></svg>'
-const lens = (id: string, kind: Lens['kind'], factor: number | null): Lens => ({
+const lens = (id: string, kind: LensKind, factor: number | null): Lens => ({
   id,
   label: id,
   front: kind === 'front',
@@ -22,6 +22,7 @@ const base: State = {
   devices: [{ id: 'a', name: 'iPhone', added: 1766700000, lastSeen: 1766700000 }],
   camera: {
     status: 'live',
+    detail: null,
     lenses: [
       lens('Auto', 'auto', 1),
       lens('Ultra wide', 'ultraWide', 0.5),
@@ -39,6 +40,7 @@ const base: State = {
     width: 1920,
     height: 1080,
     fps: 30,
+    chosenHere: false,
   },
   want: {
     mode: 'call',
@@ -49,17 +51,19 @@ const base: State = {
     zoom: 1,
     torch: false,
     whiteBalanceLocked: false,
+    startKbps: 6000,
+    maxKbps: 12000,
   },
   stats: { width: 1920, height: 1080, fps: 30, kbps: 4200, receiveMs: 3, rttMs: 9, lossPercent: 0, path: 'local' },
   picture: [1920, 1080],
   useTailscale: true,
   useLocal: true,
   prefer: 'local',
-  tailscale: { state: 'ready', name: 'my-pc.example.ts.net' },
+  tailscale: { state: 'ready', name: 'my-pc.example.ts.net', ip: '100.64.0.20' },
   lan: '192.168.1.20',
   canCloseCode: false,
   webcam: {
-    status: (q.get('webcam') as State['webcam']['status']) ?? 'ready',
+    status: (q.get('webcam') as WebcamStatus) ?? 'ready',
     inUse: q.has('used'),
     problem: null,
     name: 'Iris',
@@ -70,7 +74,7 @@ const base: State = {
   update: { is: 'idle' },
   updatesItself: true,
   capture: {
-    recording: (q.get('rec') ?? 'off') as State['capture']['recording'],
+    recording: (q.get('rec') ?? 'off') as Recording,
     seconds: 754,
     folder: 'C:\\Users\\you\\Videos\\Iris',
     room: q.has('low') ? 240 : 52000,
@@ -134,7 +138,7 @@ const long: Partial<State> = {
     path: 'tailscale',
   },
   lan: 'fd7a:115c:a1e0:ab12:4843:cd96:6258:b240',
-  tailscale: { state: 'ready', name: 'desktop-wohnzimmer-arbeitsplatz-2.tailnet-name-1234.ts.net' },
+  tailscale: { state: 'ready', name: 'desktop-wohnzimmer-arbeitsplatz-2.tailnet-name-1234.ts.net', ip: '100.64.0.20' },
   webcam: {
     status: 'ready',
     inUse: true,
