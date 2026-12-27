@@ -27,17 +27,17 @@ Rules from the owner that still hold:
 | Part | Where |
 | --- | --- |
 | Pairing, certificates, HTTPS server, protocol | `crates/iris-core` |
-| Receiving, decoding, adjustments, native preview | `crates/iris-media/src/{rtc,decode,engine,look}.rs` |
-| Recording and snapshots | `crates/iris-media/src/record.rs`, `apps/desktop/src-tauri/src/capture.rs`, `apps/desktop/src/capture.tsx` |
-| OBS feed | `crates/iris-core/src/feed.rs` (server), `apps/obs` (page), `crates/iris-media/src/stream.rs` (encoder) |
-| Virtual webcam, its setup, its plain name | `crates/iris-camera`, `crates/iris-media/src/webcam.rs` |
+| Receiving, decoding, adjustments, native preview | `crates/iris-media/src/{rtc,look}.rs`, `crates/iris-media/src/windows/{decode,engine}.rs` |
+| Recording and snapshots | `crates/iris-media/src/recording.rs`, `crates/iris-media/src/windows/record.rs`, `apps/desktop/src-tauri/src/capture.rs`, `apps/desktop/src/capture.tsx` |
+| OBS feed | `crates/iris-core/src/feed.rs` (server), `apps/obs` (page), `crates/iris-media/src/windows/stream.rs` (encoder) |
+| Virtual webcam, its setup, its plain name | `crates/iris-camera`, `crates/iris-media/src/windows/webcam.rs` |
 | Controller: one queue, one state for the interface | `apps/desktop/src-tauri/src/control.rs`. Network, phone, recording, webcam, updates, saved settings and the state each have a file in `control/`, with their decisions as plain functions that have tests |
 | Types shared with the interface | `apps/desktop/src/types.ts`, written from the Rust types by `apps/desktop/src-tauri/src/types.rs` |
 | Firewall, start with Windows, folders | `apps/desktop/src-tauri/src/windows.rs` |
 | Updates, installer, release workflow | `updater.rs`, `installer.json`, `windows/hooks.nsh`, `.github/workflows` |
 | Settings | `apps/desktop/src/settings.tsx` |
 | Phone page and Home Screen app | `apps/phone` |
-| Linux: decoding, adjustments, recording, feed, webcam | `crates/iris-media/src/linux`, each file the twin of the one above it |
+| Linux: decoding, adjustments, recording, feed, webcam | `crates/iris-media/src/linux`, each file the twin of the one in `windows` |
 | Linux: preview window, firewall, start at sign-in, folders, package | `apps/desktop/src-tauri/src/linux.rs`, `installer.linux.json`, `linux/removed.sh` |
 
 ## Not built yet
