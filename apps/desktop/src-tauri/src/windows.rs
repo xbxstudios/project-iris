@@ -177,10 +177,10 @@ pub fn videos() -> Option<PathBuf> {
         Some(s.ok()?.into())
     }
 }
-/// The time in a form that sorts and is allowed in file names.
+/// The local time in a form that sorts, like `2026-12-27 18:50:15`.
 pub fn stamp() -> String {
     let t = unsafe { GetLocalTime() };
-    format!("{:04}-{:02}-{:02} {:02}.{:02}.{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
+    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
 }
 /// Windows' own folder window. Nothing when the user cancels.
 pub fn pick_folder(window: isize, now: &Path) -> Result<Option<PathBuf>> {

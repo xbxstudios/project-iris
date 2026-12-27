@@ -90,7 +90,7 @@ impl Log for LogFile {
                 Some(n) => text += &format!(" ({n} more like this)"),
             }
         }
-        let line = format!("{} {:<5} {text}\n", system::stamp().replace('.', ":"), r.level());
+        let line = format!("{} {:<5} {text}\n", system::stamp(), r.level());
         // Nobody can be told that the log itself fails.
         let _ = self.write(&line);
         if !cfg!(test) {
