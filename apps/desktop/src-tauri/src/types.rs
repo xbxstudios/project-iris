@@ -58,7 +58,7 @@ fn files() -> [(&'static str, String); 2] {
 fn path(file: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(file)
 }
-/// Prettier formats the files afterwards. This leaves out everything it may change.
+/// `pnpm format` formats the files afterwards. This leaves out everything it may change.
 fn plain(text: &str) -> String {
     text.replace(|c: char| c.is_whitespace() || ",;'\"()".contains(c), "").replace("=|", "=")
 }

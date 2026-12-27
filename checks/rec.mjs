@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { start } from './app.mjs'
-export default async ({ ui, ph, st, cmd, phase, ok, sleep, app, data, port }) => {
+export default async ({ ui, ph, st, cmd, ok, sleep, app, data, port }) => {
   const dir = path.join(data, 'captures'),
     ls = () => (fs.existsSync(dir) ? fs.readdirSync(dir) : []),
     wait = async (f, ms = 15000) => {
