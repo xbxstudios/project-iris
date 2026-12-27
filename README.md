@@ -46,6 +46,7 @@
 - **Record and take snapshots.** MP4 video up to 4K and PNG pictures, in a folder you choose. If the phone drops out, the recording waits for it. If the app crashes, the next start saves what was recorded. There is no sound.
 - **Feed OBS directly.** A page for a Browser Source shows only the finished picture, in its full size, and is see-through while no phone is connected.
 - **Connect from anywhere.** At home over Wi-Fi, or away through your own Tailscale network.
+- **Keep it in the background.** Closing the window keeps the webcam on, and Iris stays in the tray. It can also start quietly when you sign in. On Linux desktops without a tray, closing the window quits. See [In the background](docs/GUIDE.md#in-the-background).
 - **Put it on the Home Screen.** The phone page opens full screen from its own icon.
 
 ## Quick start
