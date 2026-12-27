@@ -102,17 +102,9 @@ fn change(p: Preview) {
                     width as i32 * 4,
                 )
                 .ok();
-                let (k, r) = (s.area.scale_factor() as f32, s.glide.now());
-                if s.glide.moving() {
-                    s.area.queue_draw()
-                } else {
-                    s.area.queue_draw_area(
-                        (r[0] / k) as i32 - 1,
-                        (r[1] / k) as i32 - 1,
-                        ((r[2] - r[0]) / k) as i32 + 3,
-                        ((r[3] - r[1]) / k) as i32 + 3,
-                    )
-                }
+                // All of it: WebKit leaves out a strip at the bottom when only a part of the window is drawn again, and the
+                // video would cover what lies on it there.
+                s.area.queue_draw()
             }
         }
     });

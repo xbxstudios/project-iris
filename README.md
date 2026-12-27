@@ -64,17 +64,18 @@ pnpm app:package     # Linux: makes a .deb in target/release/bundle/deb
 
 Then connect the phone:
 
-1. Choose how it connects. Safari allows the camera only on secure pages, and there are two ways to get one:
+1. Iris asks where you will use the iPhone. Safari allows the camera only on secure pages, and there are two ways to get one:
 
-   | | Tailscale | Home network |
+   | | Anywhere, with Tailscale | At home, on your own network |
    | --- | --- | --- |
-   | Needs | Tailscale on both devices | A certificate on the iPhone, Iris shows the steps |
+   | Needs | An account, and Tailscale on both devices. Iris guides you through it. | The iPhone has to trust your PC once |
    | Works away from home | Yes | No |
    | Good to know | Your PC's name appears in public certificate logs | A new PC address means pairing again |
 
-2. Scan the QR code with the iPhone's camera, then approve the phone on the PC.
-3. Press **Start camera** on the phone.
-4. For other apps, open **Webcam** and choose **Set up webcam**. Your PC asks for permission once. Linux needs a package first, see [Webcam on Linux](docs/GUIDE.md#webcam-on-linux).
+2. Scan the QR code with the iPhone's camera and follow the page. At home it explains how to trust your PC first.
+3. Check that both show the same number, and allow the phone on the PC.
+4. Press **Start camera** on the phone.
+5. For other apps, choose **Set up webcam** under the first picture, or later in **Webcam**. Your PC asks for permission once. Linux needs a package first, see [Webcam on Linux](docs/GUIDE.md#webcam-on-linux).
 
 Something in the way? See [Setup and help](docs/GUIDE.md).
 
@@ -130,9 +131,10 @@ The display name is `productName` in [`tauri.conf.json`](apps/desktop/src-tauri/
 
 - Iris listens only on your home network and Tailscale addresses, port 8443, never on a public one.
 - Every request needs a pairing code, a waiting approval or a remembered phone. Everything else gets a 403.
-- A pairing code works once and expires after five minutes.
+- A pairing code works once and expires after five minutes. Certificate steps on a phone make it last longer, see below.
 - The local certificate authority is made on your PC. It can vouch only for private addresses. On Windows its key is encrypted for your account. On Linux the key is a plain file that only your account can read, like an SSH key, so a backup or another program running as you could copy it.
-- While the certificate steps are on screen, port 8480 offers the public certificate over plain HTTP, with its own code.
+- While the first code for the home network is on screen, port 8480 offers the public certificate and a page that explains it, over plain HTTP and with its own code. The pairing code is behind the `#` of the address, so it never leaves the phone unencrypted.
+- A phone that opened these steps has half an hour for them. The number on both screens still has to be allowed on the PC.
 - The OBS feed is off until you turn it on. It listens on this PC only, port 8481, and answers only to its own address, which holds a secret key.
 - Updates install only if they are signed with the project's key, and only when you press the button.
 

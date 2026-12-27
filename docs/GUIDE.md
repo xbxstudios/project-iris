@@ -1,5 +1,19 @@
 # Setup and help
 
+## The first phone
+
+At the first start Iris asks **Where will you use your iPhone?** You can add the other way later under **Settings**, **Connection**.
+
+**At home.** One QR code does everything. The page it opens lets you download the certificate, names the two places in the iPhone's settings, and goes on by itself once the iPhone trusts your PC. If it doesn't notice, press **Continue** there. If the page doesn't help at all, choose **Do it by hand** on the PC: then there is one code for the certificate and, after **Done**, one for pairing.
+
+**Anywhere.** Iris guides you through Tailscale and ticks off what is done:
+
+1. **This PC:** install Tailscale and log in.
+2. **Your iPhone:** get the app with the code and log in with the same account. If Iris doesn't notice, press **It's connected**.
+3. **Secure address:** turn on MagicDNS and HTTPS Certificates in Tailscale's settings. This makes your PC's name public in certificate logs.
+
+**Another phone.** At home, open **Settings**, **Connection**, **iPhone certificate**, **Show steps** first, because every iPhone has to trust the PC once.
+
 ## Webcam
 
 Open **Webcam** in the sidebar and choose **Set up webcam**. Windows asks for admin permission once, to copy the camera to `Program Files\Iris` and register it. Running Iris needs no admin rights. Then choose the camera named "Iris" in the other app. It delivers the preview picture in 1080p.
