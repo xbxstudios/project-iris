@@ -606,7 +606,7 @@ impl Control {
 fn phone_page() -> Page {
     let page = include_str!("../../../phone/index.html")
         .replace("/*{{CSS}}*/", include_str!("../../../phone/phone.css"))
-        .replace("/*{{JS}}*/", include_str!("../../../phone/phone.js"));
+        .replace("/*{{JS}}*/", include_str!("../../../phone/dist/phone.js")); // made by `pnpm phone`
     let setup = include_str!("../../../phone/setup.html")
         .replace("/*{{CSS}}*/", include_str!("../../../phone/phone.css"))
         .replace("/*{{JS}}*/", include_str!("../../../phone/setup.js"));

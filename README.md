@@ -119,8 +119,8 @@ The display name is `productName` in [`tauri.conf.json`](apps/desktop/src-tauri/
 
 | Command | Where | What it does |
 | --- | --- | --- |
+| `pnpm build` | `apps/desktop` | Type check and build of the interface and the phone page. Rust needs it once before it compiles. |
 | `cargo test --workspace` | root | Protocol, pairing, security, video and updater tests |
-| `pnpm build` | `apps/desktop` | Type check and interface build |
 | `pnpm dev` | `apps/desktop` | The interface alone, in a browser, with a simulated phone. `?s=approval` opens a state from [`fake.ts`](apps/desktop/src/fake.ts). |
 | `pnpm app:installer` | `apps/desktop` | The installer for Windows, see [Releasing](docs/RELEASING.md) |
 | `pnpm app:package` | `apps/desktop` | The package for Ubuntu and Debian |

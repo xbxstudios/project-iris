@@ -1,4 +1,4 @@
-# Interface checks, in two groups. Needs `pnpm dev` running in apps/desktop. Pictures and logs go to checks/out.
+# Interface checks, in two groups. Needs `pnpm dev` running in apps/desktop, which also builds the phone page's script. Pictures and logs go to checks/out.
 cd "$(dirname "$0")"; mkdir -p out
 run() { n=$1; shift; (node "$@" > "out/$n.log" 2>&1; echo "exit $?" >> "out/$n.log") & }
 run s1 states.mjs 1180x760; run s2 states.mjs 640x460; run s3 states.mjs 1920x1080
