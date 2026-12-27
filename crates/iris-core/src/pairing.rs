@@ -213,8 +213,9 @@ impl Access {
             None => false,
         }
     }
-    /// Asked by the waiting phone. Hands out the lasting credential exactly once.
-    pub fn claim(&self, ticket: &str, now: u64) -> Result<Claim> {
+    /// Asked by the waiting phone. Hands out the lasting credential exactly once. `known` is the credential it already has:
+    /// a remembered phone keeps that one with its name, instead of being listed twice.
+    pub fn claim(&self, ticket: &str, known: Option<&str>, now: u64) -> Result<Claim> {
         let mut i = self.inner.lock().unwrap();
         let Some(p) = i.pending.as_ref().filter(|p| now < p.expires && same(&p.ticket, ticket)) else {
             return Ok(Claim::Refused);
@@ -228,6 +229,11 @@ impl Access {
             Some(true) => {}
         }
         let name = i.pending.take().unwrap().approval.name;
+        if let Some((credential, n)) = known.and_then(|c| Some((c, holder(&i, c)?))) {
+            i.devices[n].last_seen = now;
+            self.save(&i)?;
+            return Ok(Claim::Approved { credential: credential.into(), device: public(&i.devices[n]) });
+        }
         let (id, secret) = (hex(&random::<8>()), hex(&random::<32>()));
         let d = Stored { id: id.clone(), name, hash: hex(&hash(&secret)), app: None, added: now, last_seen: now };
         i.devices.push(d.clone());
@@ -240,15 +246,8 @@ impl Access {
 
     /// Checks a remembered phone's credential.
     pub fn device(&self, credential: &str) -> Option<Device> {
-        let (id, secret) = credential.split_once('.')?;
         let i = self.inner.lock().unwrap();
-        let d = i.devices.iter().find(|d| d.id == id)?;
-        let given = hex(&hash(secret));
-        let ok = [Some(&d.hash), d.app.as_ref()]
-            .into_iter()
-            .flatten()
-            .any(|h| verify_slices_are_equal(given.as_bytes(), h.as_bytes()).is_ok());
-        ok.then(|| public(d))
+        holder(&i, credential).map(|n| public(&i.devices[n]))
     }
 
     /// Lets a remembered phone pass its access on to its own Home Screen app. The newest link replaces older ones.
@@ -311,6 +310,17 @@ impl Access {
     }
 }
 
+/// The remembered phone that a credential belongs to, also as its Home Screen app.
+fn holder(i: &Inner, credential: &str) -> Option<usize> {
+    let (id, secret) = credential.split_once('.')?;
+    let n = i.devices.iter().position(|d| d.id == id)?;
+    let (d, given) = (&i.devices[n], hex(&hash(secret)));
+    [Some(&d.hash), d.app.as_ref()]
+        .into_iter()
+        .flatten()
+        .any(|h| verify_slices_are_equal(given.as_bytes(), h.as_bytes()).is_ok())
+        .then_some(n)
+}
 fn install_for(i: &Inner, t: &str, now: u64) -> Option<usize> {
     let (_, _, id) = i.install.as_ref().filter(|(h, e, _)| now < *e && same(h, t))?;
     i.devices.iter().position(|d| d.id == *id)
@@ -327,7 +337,7 @@ mod tests {
         let (t, _) = a.issue_token(0);
         let k = a.redeem(&t, "Phone", 1).unwrap();
         assert!(a.decide(&k.approval.id, true, 2));
-        match a.claim(&k.secret, 3).unwrap() {
+        match a.claim(&k.secret, None, 3).unwrap() {
             Claim::Approved { credential, .. } => credential,
             x => panic!("{x:?}"),
         }
@@ -357,10 +367,10 @@ mod tests {
                 !a.decide(&preview.approval.id, true, 3),
                 "an answer to the old number does not count for the new one"
             );
-            assert_eq!(a.claim(&preview.secret, 3).unwrap(), Claim::Refused);
+            assert_eq!(a.claim(&preview.secret, None, 3).unwrap(), Claim::Refused);
             assert!(a.token_open(3) && a.decide(&safari.approval.id, allow, 3));
             assert!(!a.token_open(4) && !a.token_ok(&t, 4) && a.redeem(&t, "x", 4).is_none(), "used up");
-            assert_eq!(matches!(a.claim(&safari.secret, 4).unwrap(), Claim::Approved { .. }), allow);
+            assert_eq!(matches!(a.claim(&safari.secret, None, 4).unwrap(), Claim::Approved { .. }), allow);
         }
     }
 
@@ -395,17 +405,17 @@ mod tests {
         let a = Access::open(None).unwrap();
         let (t, _) = a.issue_token(0);
         let k = a.redeem(&t, "x", 0).unwrap();
-        assert_eq!(a.claim(&k.secret, 1).unwrap(), Claim::Waiting);
-        assert_eq!(a.claim("someone else", 1).unwrap(), Claim::Refused);
+        assert_eq!(a.claim(&k.secret, None, 1).unwrap(), Claim::Waiting);
+        assert_eq!(a.claim("someone else", None, 1).unwrap(), Claim::Refused);
         assert!(!a.decide("wrong id", true, 1));
         assert!(a.decide(&k.approval.id, false, 1));
         assert!(!a.decide(&k.approval.id, true, 1), "a rejection cannot be turned around");
-        assert_eq!(a.claim(&k.secret, 2).unwrap(), Claim::Refused);
+        assert_eq!(a.claim(&k.secret, None, 2).unwrap(), Claim::Refused);
         assert!(a.devices().is_empty());
         let (t, _) = a.issue_token(10);
         let k = a.redeem(&t, "x", 10).unwrap();
         assert!(!a.decide(&k.approval.id, true, 10 + APPROVAL_SECS), "too late");
-        assert_eq!(a.claim(&k.secret, 10 + APPROVAL_SECS).unwrap(), Claim::Refused);
+        assert_eq!(a.claim(&k.secret, None, 10 + APPROVAL_SECS).unwrap(), Claim::Refused);
     }
 
     #[test]
@@ -437,7 +447,7 @@ mod tests {
         assert!(a.devices().is_empty() && phones.iter().all(|c| a.device(c).is_none()));
         assert_eq!([gone.try_recv().unwrap(), gone.try_recv().unwrap()], ids);
         assert!(!a.token_ok(&t, 2) && !a.install_ok(&link, 2) && a.pending(2).is_none());
-        assert_eq!(a.claim(&k.secret, 2).unwrap(), Claim::Refused);
+        assert_eq!(a.claim(&k.secret, None, 2).unwrap(), Claim::Refused);
     }
 
     #[test]
@@ -487,5 +497,32 @@ mod tests {
         assert!(a.setup_token_ok(&s, 1) && !a.token_ok(&s, 1) && a.redeem(&s, "x", 1).is_none());
         let (t, _) = a.issue_token(0);
         assert!(!a.setup_token_ok(&t, 1));
+    }
+
+    #[test]
+    fn a_remembered_phone_pairs_again_without_a_second_entry() {
+        let a = Access::open(None).unwrap();
+        let mine = paired(&a);
+        let id = mine.split('.').next().unwrap().to_string();
+        a.rename(&id, "Desk").unwrap();
+        let again = |known: Option<&str>| {
+            let k = a.redeem(&a.issue_token(10).0, "iPhone", 11).unwrap();
+            // Knowing a credential replaces neither the code nor the answer on the PC.
+            assert_eq!(a.claim(&k.secret, known, 12).unwrap(), Claim::Waiting);
+            assert!(a.decide(&k.approval.id, true, 12));
+            match a.claim(&k.secret, known, 13).unwrap() {
+                Claim::Approved { credential, .. } => credential,
+                c => panic!("{c:?}"),
+            }
+        };
+        assert_eq!(again(Some(&mine)), mine);
+        let d = a.devices();
+        assert_eq!((d.len(), d[0].name.as_str(), d[0].last_seen), (1, "Desk", 13));
+        // The right phone with a wrong key, and a phone that was removed, are new ones.
+        assert_ne!(again(Some(&format!("{id}.00"))), mine);
+        assert_eq!(a.devices().len(), 2);
+        a.revoke(&id).unwrap();
+        assert_ne!(again(Some(&mine)), mine);
+        assert!(a.device(&mine).is_none() && a.devices().len() == 2);
     }
 }

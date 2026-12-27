@@ -126,7 +126,7 @@ impl Control {
             Err(e) => {
                 self.bound.clear();
                 self.blocked = Some(format!(
-                    "{APP_NAME} can't open its phone connection: {e:#}. Another program may be using it."
+                    "{APP_NAME} can’t open its phone connection: {e:#}. Another program may be using it."
                 ));
             }
         }
@@ -170,7 +170,7 @@ impl Control {
             Ok(None) => {}
             Err(e) => {
                 self.steps_open = false;
-                self.problem = Some(format!("The certificate can't be offered to the phone: {e:#}."));
+                self.problem = Some(format!("The certificate can’t be offered to the phone: {e:#}."));
             }
         }
     }
@@ -200,7 +200,7 @@ impl Control {
                 self.blocked = None;
                 self.network();
             }
-            Err(e) => self.blocked = Some(format!("Tailscale didn't provide a certificate. {e:#}")),
+            Err(e) => self.blocked = Some(format!("Tailscale didn’t provide a certificate. {e:#}")),
         }
     }
     /// Starts over after a problem.

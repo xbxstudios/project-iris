@@ -120,7 +120,7 @@ export function CameraPanel({ s, look, setLook, thumb }: PanelProps) {
         <Switch
           label="Torch"
           on={!!c?.torchAvailable && s.want.torch}
-          off={!c?.torchAvailable && "This lens can't use the torch"}
+          off={!c?.torchAvailable && 'This lens can’t use the torch'}
           onChange={torch => api.send({ do: 'camera', torch })}
         />
       )}
@@ -245,33 +245,29 @@ export function PresetsPanel({ look, setLook, presets, setPresets, thumb, keys, 
   const caps = nine('preset').map(a => keys[a])
   const at = presets.findIndex(x => matches(x, look)),
     own = presets[at]?.own
+  const [fresh, setFresh] = useState<number | null>(null),
+    [ask, setAsk] = useState<number | null>(null)
+  // Only right after saving, as with the scenes.
+  useEffect(() => {
+    if (fresh === at) setFresh(null)
+    setAsk(null)
+  }, [at])
   const save = () => {
     let n = 1
     while (presets.some(x => x.name === 'Preset ' + n)) n++
     const { brightness, contrast, saturation, temperature } = look,
       name = 'Preset ' + n
     setPresets([...presets, { name, own: true, brightness, contrast, saturation, temperature }])
+    setFresh(presets.length)
     say('Saved as ' + name)
   }
   return (
     <>
       <h2>
         Presets
-        {own ? (
-          <button
-            className="soft mini"
-            onClick={() => {
-              setPresets(presets.filter((_, i) => i !== at))
-              setLook(FLAT)
-            }}
-          >
-            Delete
-          </button>
-        ) : (
-          <button className="soft mini" disabled={at >= 0} onClick={save}>
-            Save current
-          </button>
-        )}
+        <button className="soft mini" disabled={at >= 0} onClick={save}>
+          Save current
+        </button>
       </h2>
       <Radios
         kind="looks"
@@ -286,11 +282,37 @@ export function PresetsPanel({ look, setLook, presets, setPresets, thumb, keys, 
                 <Picture thumb={thumb} tone={x} />
                 {caps[i] && <kbd>{caps[i]}</kbd>}
               </div>
-              {x.name}
+              <span>{x.name}</span>
             </span>
           ),
         }))}
       />
+      {own && (
+        <div className="edit" key={at}>
+          <NameField
+            label="Preset name"
+            name={presets[at].name}
+            fresh={fresh === at}
+            onChange={name => setPresets(presets.map((x, i) => (i === at ? { ...x, name } : x)))}
+          />
+          {ask === at ? (
+            <Sure
+              yes="Delete preset"
+              onYes={() => {
+                setPresets(presets.filter((_, i) => i !== at))
+                setLook(FLAT)
+              }}
+              onNo={() => setAsk(null)}
+            />
+          ) : (
+            <div className="btns">
+              <button className="soft mini" onClick={() => setAsk(at)}>
+                Delete
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </>
   )
 }

@@ -48,7 +48,7 @@ const NO_CAMERA = 'NoCamera',
 function cameraError(e: unknown) {
   if (nameOf(e) === NO_CAMERA) {
     set('failed', NO_CAMERA)
-    card("This browser can't use the camera", elsewhere)
+    card('This browser can’t use the camera', elsewhere)
   } else if (denied(e)) {
     set('denied')
     card(
@@ -64,12 +64,12 @@ function cameraError(e: unknown) {
   } else if (nameOf(e) === NO_ENCODER) {
     set('failed', NO_ENCODER)
     card(
-      "This browser can't send the video",
+      'This browser can’t send the video',
       'Scan a new code on your PC and open it in another browser, such as Chrome.',
     )
   } else {
     set('failed', nameOf(e))
-    card("The camera didn't start", 'Close other apps that use the camera, then try again.', 'Try again', begin)
+    card('The camera didn’t start', 'Close other apps that use the camera, then try again.', 'Try again', begin)
   }
 }
 

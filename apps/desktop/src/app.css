@@ -359,6 +359,26 @@ svg.big {
   opacity: 1;
   transform: none;
 }
+/* In the settings, where the notice over the picture can't be seen. */
+.said {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.said .pill {
+  background: #262626;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 6px 18px rgba(0, 0, 0, 0.5);
+  transform: translateY(10px);
+}
+.said .pill.on {
+  transform: none;
+}
 /* Page effects can't blur the native video, so these are tinted and see-through instead. */
 .glass {
   background: rgba(8, 8, 8, 0.66);
@@ -691,7 +711,7 @@ h3 output {
   inset: 0;
   margin: auto;
 }
-.scene > span {
+.look > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1214,6 +1234,7 @@ kbd {
   }
 }
 .frame {
+  position: relative;
   width: 100%;
   max-width: 640px;
   height: 100%;

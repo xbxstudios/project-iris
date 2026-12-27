@@ -125,7 +125,7 @@ function connect() {
     // Before the first picture there is nothing else on screen that says so. It still goes on by itself.
     if (tries === 1 && status === 'live' && document.body.dataset.view === 'start')
       card(
-        "Can't reach your PC",
+        'Can’t reach your PC',
         'Check that the app is open there and both use the same network.',
         'Try again',
         reload,

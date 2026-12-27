@@ -233,7 +233,7 @@ impl Encoder {
             }
         }
         Err(last.unwrap_or_else(|| anyhow::anyhow!("Windows has no H.264 encoder installed")))
-            .context("Windows can't encode video of this size")
+            .context("Windows can’t encode video of this size")
     }
 
     fn set_up(

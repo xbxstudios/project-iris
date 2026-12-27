@@ -128,7 +128,7 @@ const variants: Record<string, Partial<State>> = {
   error: {
     ...off,
     problem:
-      "Iris can't open its phone connection: port 8443 on 192.168.1.20 is not available. Another program may be using it.",
+      'Iris can’t open its phone connection: port 8443 on 192.168.1.20 is not available. Another program may be using it.',
   },
 }
 // ?long shows the longest values that can really happen: other languages, long names, a full disk, an error from Windows.

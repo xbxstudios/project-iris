@@ -35,7 +35,7 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] With Tailscale on both already, the guide is skipped.
 - [ ] A second phone pairs at home through **Settings**, **Connection**, **Show steps**.
 - [ ] The first picture opens smoothly, **Set up webcam** works there, and "in your call" appears once an app uses it.
-- [ ] **Start again** in the settings leads through the setup with a phone that is already paired, and **Cancel** brings its picture back.
+- [ ] **Start again** in the settings leads through the setup with a phone that is already paired, and **Cancel** brings its picture back. Going through it the same way as before leaves the phone listed once, under its name.
 - [ ] **Reset** forgets the phone, which then says so. It pairs again at home after trusting the new certificate. On Windows, starting with Windows is off afterwards. Tried on Linux with a simulated phone only.
 - [ ] An installed copy with a paired phone starts as before, without the onboarding.
 - [ ] A copy from before the ID changed to `wtf.xbx.iris` keeps its phones, certificates and settings: `%LOCALAPPDATA%\dev.iris.desktop` is gone and `wtf.xbx.iris` is there instead. Right after an update it may take one more start. Tried on Linux only.
@@ -54,6 +54,9 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] Two scenes with different lenses, crops and colors switch with `1` and `2`, in the preview, the webcam and OBS. The switch looks clean: the new crop comes at once, the new lens a moment later.
 - [ ] Pressing `1` and `2` quickly, also while the phone still changes its lens, always ends at the last one.
 - [ ] Your own shortcuts work, also `Ctrl` + `P`, `Ctrl` + `R`, `F5` and one typed with AltGr, without the web view printing, reloading or searching. They are still there after a restart.
+- [ ] Without shortcuts of your own, `F5`, `Ctrl` + `R`, `Ctrl` + `P` and `Ctrl` + `F` do nothing in the window.
+- [ ] The middle button in the title bar shows two squares while the window is maximized, also after dragging it to the top edge or pressing `Win` + `Up`.
+- [ ] A problem that comes up in the settings can be read there, for example turning on the OBS feed while another program uses port 8481.
 - [ ] On a French keyboard `1` to `9` switch scenes without Shift.
 - [ ] Scenes keep their pictures and still find their lenses after restarting Iris, after reloading the page on the iPhone, and in the Home Screen app.
 - [ ] A scene saved with one iPhone works on another without that lens, and Iris names the replacement.

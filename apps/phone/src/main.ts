@@ -9,6 +9,6 @@ const token = location.pathname.match(/^\/pair\/([0-9a-f]+)$/)?.[1],
   home = document.body.dataset.home
 if (token) arrive(token)
 else if (home === 'claim')
-  claim().catch(() => ended("Can't reach your PC", 'Check that the phone is on the same network.', 'Try again'))
+  claim().catch(() => ended('Can’t reach your PC', 'Check that the phone is on the same network.', 'Try again'))
 else if (home === 'known' && !standalone) guide()
 else ready()

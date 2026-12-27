@@ -145,7 +145,7 @@ impl Recording {
             };
             // Some PCs have no usable hardware encoder. Windows' own one is slower but always there.
             let sink = if cfg!(test) && SOFTWARE.get() { open(false) } else { open(true).or_else(|_| open(false)) }
-                .context("Windows can't encode video of this size")?;
+                .context("Windows can’t encode video of this size")?;
             let frames = textures(&m, &raw)?;
             let (tx, rx) = sync_channel(8);
             let path = path.to_owned();
@@ -225,7 +225,7 @@ pub(crate) fn repack(from: &Path, to: &Path, damaged: bool) -> Result<()> {
                 break;
             }
             read?;
-            ensure!(flags & MF_SOURCE_READERF_ERROR.0 as u32 == 0, "the recording can't be read back");
+            ensure!(flags & MF_SOURCE_READERF_ERROR.0 as u32 == 0, "the recording can’t be read back");
             if let Some(x) = x {
                 w.WriteSample(s, &x)?;
                 n += 1;

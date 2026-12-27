@@ -178,7 +178,7 @@ impl Control {
                 self.save();
             }
             Ok(None) => {}
-            Err(e) => self.problem = Some(format!("The folder can't be used. {e:#}")),
+            Err(e) => self.problem = Some(format!("The folder can’t be used. {e:#}")),
         }
     }
     pub(super) fn show_captures(&self) {
