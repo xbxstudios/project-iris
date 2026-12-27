@@ -39,18 +39,19 @@ try {
     throw Error(`wanted ${p}, got ${s.phase} ${s.problem || ''}`)
   }
   await phase('firstRun')
-  await ui.until("document.querySelector('.pick')")
+  await ui.until("document.querySelector('.doors button')")
   ok('first run is shown', true)
   shot('app-first')
-  await ui.ev("document.querySelectorAll('.pick')[1].click()")
-  await ui.until('/Trust this PC/.test(document.body.innerText)')
-  ok('certificate steps', true)
-  await ui.ev("[...document.querySelectorAll('.msg button')].find(b=>b.textContent==='Done').click()")
-  let s = await phase('waiting')
-  await ui.until("document.querySelector('.url code')")
-  s = await st()
-  ok('code shown', s.code?.url.startsWith(`https://127.0.0.1:${port}/pair/`))
-  const pd = fs.mkdtempSync(path.join(os.tmpdir(), 'iris-phone-'))
+  await ui.ev("document.querySelectorAll('.doors button')[0].click()")
+  await ui.until('/Scan with your iPhone/.test(document.body.innerText)')
+  let s = await st()
+  ok(
+    'one code for certificate and pairing',
+    /^http:\/\/127\.0\.0\.1:\d+\/start\/\w+#\w+$/.test(s.steps?.url),
+    s.steps?.url,
+  )
+  const first = s.steps.url,
+    pd = fs.mkdtempSync(path.join(os.tmpdir(), 'iris-phone-'))
   edge = spawn(
     EDGE,
     [
@@ -66,13 +67,14 @@ try {
       '--disable-background-timer-throttling',
       '--disable-renderer-backgrounding',
       '--window-size=430,932',
-      s.code.url,
+      s.steps.url,
     ],
     { stdio: 'ignore' },
   )
   const ph = await page((await list(dbg + 1)).webSocketDebuggerUrl)
   globalThis.D2 = { ph, st }
   await ph.size(430, 932, 2)
+  // It trusts every certificate, so the first page goes on at once.
   s = await phase('approval')
   await ph.until("document.querySelectorAll('.digits b').length===4")
   ok(
@@ -84,7 +86,15 @@ try {
   await sleep(300)
   shot('app-approve')
   await ui.ev("document.querySelector('.msg .main').click()")
-  await phase('connecting')
+  s = await phase('connecting')
+  ok(
+    'the first page is closed again',
+    !s.steps &&
+      (await fetch(first).then(
+        () => 0,
+        () => 1,
+      )),
+  )
   await ph.until("/Start camera/.test(document.querySelector('#go').textContent)")
   await sleep(300)
   await ph.shot(D + '/out/ph-start.png')
@@ -102,7 +112,13 @@ try {
     .split(' ')
     .map(c => c.split(',').map(Number))
   ok('video is visible on screen', px[0][1] > 80 && px[1][1] > 80, px.join(' | '))
-  ok('dock stays black', Math.max(...px[2]) < 30)
+  await ui.ev("[...document.querySelectorAll('.offer button')].find(b=>/Later|Done/.test(b.textContent)).click()")
+  await sleep(900)
+  const after = shot('app-whole')
+    .split(' ')
+    .map(c => c.split(',').map(Number))
+  ok('controls come in and the video moves over', after[0][1] > 80 && (await ui.ev("!document.querySelector('.solo')")))
+  ok('dock stays black', Math.max(...after[2]) < 30)
   globalThis.X = { ui, ph, st, cmd, phase, ok, shot, sleep, app, data, port, root, s }
   if (process.argv[2]) await (await import('./' + process.argv[2])).default(globalThis.X)
   await ui.collect?.()

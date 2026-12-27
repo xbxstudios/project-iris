@@ -49,6 +49,16 @@ const more = (text, act) => {
   $('more').textContent = text
   $('more').onclick = act
 }
+/** How far the first connection is. The last step is the camera; at home, trusting the PC came first. */
+let guided = false
+function way(at) {
+  const n = guided ? 3 : 2,
+    now = n - 2 + at
+  $('way').hidden = false
+  $('way').setAttribute('aria-label', `Step ${now + 1} of ${n}`)
+  while ($('way').children.length < n) $('way').append(document.createElement('i'))
+  ;[...$('way').children].forEach((x, i) => (x.className = i < now ? 'done' : i === now ? 'now' : ''))
+}
 const reload = () => location.reload()
 
 /* Home Screen app. iOS gives it cookies of its own, so a remembered phone makes a link the app can start from. */
@@ -84,9 +94,9 @@ function ready() {
     })
     .catch(() => {})
 }
-const start = () => {
+const start = first => {
   card(
-    'Use this iPhone as a camera',
+    first ? 'Last step: your camera' : 'Use this iPhone as a camera',
     'Your iPhone will ask for the camera. Video goes straight to your PC and nowhere else.',
     'Start camera',
     begin,
@@ -99,12 +109,15 @@ const start = () => {
 const ended = (t, p, button) => {
   running = false
   release()
+  $('way').hidden = true
   dot('', 'Not connected')
   card(t, p, button, reload)
 }
 
 /* Pairing: the code in the link is used up once, then the PC decides. */
 async function pair(token) {
+  guided = location.hash === '#guided'
+  way(0)
   history.replaceState(null, '', '/') // keeps the used code out of bookmarks and history
   card('Connecting to your PC', 'One moment.')
   dot('warn', 'Pairing')
@@ -131,7 +144,8 @@ async function pair(token) {
     if (q.status === 202) continue
     if (!q.ok) return ended('Not allowed', 'The request was rejected or took too long. Scan a new code to try again.')
     dot('ok', 'Paired')
-    return start()
+    way(1)
+    return start(true)
   }
 }
 
@@ -689,6 +703,7 @@ function connect() {
 let hintT
 function goLive() {
   document.body.dataset.view = 'live'
+  $('way').hidden = true
   draw()
   $('hint').classList.remove('gone')
   clearTimeout(hintT)

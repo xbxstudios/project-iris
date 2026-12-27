@@ -19,6 +19,23 @@ const html = fs
   .replace('/*{{JS}}*/', () => mock + fs.readFileSync(P + 'phone.js', 'utf8'))
   .replaceAll('{{APP}}', 'Iris')
   .replaceAll('{{NONCE}}', 'x')
+const setupPage = fs
+  .readFileSync(P + 'setup.html', 'utf8')
+  .replace('/*{{CSS}}*/', () => fs.readFileSync(P + 'phone.css', 'utf8'))
+  .replace('/*{{JS}}*/', () => {
+    const js = fs.readFileSync(P + 'setup.js', 'utf8')
+    return (
+      'window.trusts=false;window.fetch=async()=>{if(!trusts)throw 0};' +
+      js +
+      ';go=()=>{window.went=(window.went||0)+1;leaving=true}'
+    )
+  })
+  .replaceAll('{{APP}}', 'Iris')
+  .replaceAll('{{NONCE}}', 'x')
+  .replaceAll('{{NAME}}', 'Iris Local CA 1A2B3C')
+  .replaceAll('{{HTTPS}}', '192.168.1.20:8443')
+let downloads = 0,
+  allowed = false
 let standalone = false,
   cookie = true,
   claims = 0,
@@ -48,7 +65,14 @@ const srv = http
     }
     if (q.url.startsWith('/api/v1/pair')) {
       if (q.method === 'POST') return r.end('{"digits":"4821"}')
+      if (allowed) return r.end('{"state":"approved"}')
       return
+    }
+    if (q.url.startsWith('/start/')) return r.end(setupPage)
+    if (q.url.startsWith('/ca/')) {
+      downloads++
+      r.setHeader('content-disposition', 'attachment; filename="local-ca.cer"')
+      return r.end('x')
     }
     r.end(
       html
@@ -76,6 +100,58 @@ await b.send('Page.navigate', { url: url + '/pair/ab12' })
 await b.until("document.querySelectorAll('.digits b').length===4")
 await b.sleep(700)
 await b.shot(D + '/out/m-pair.png')
+const way = () => b.ev("[...document.querySelectorAll('#way i')].map(x=>x.className||'-').join()")
+ok('two parts through Tailscale', (await way()) === 'now,-', await way())
+await b.send('Page.navigate', { url: url + '/pair/ab13#guided' })
+await b.until("document.querySelectorAll('.digits b').length===4")
+ok('three parts at home, one is done', (await way()) === 'done,now,-', await way())
+allowed = true
+await b.send('Page.navigate', { url: url + '/pair/ab14#guided' })
+await b.until("document.querySelector('#title').textContent==='Last step: your camera'")
+ok('the camera is the last part', (await way()) === 'done,done,now', await way())
+await b.sleep(600)
+await b.shot(D + '/out/m-last.png')
+allowed = false
+// the first page at home, before the iPhone trusts the PC
+const fits = () =>
+  b.ev(
+    "(()=>{const c=document.querySelector('#card');return c.scrollHeight<=c.clientHeight+1&&c.scrollWidth<=c.clientWidth})()",
+  )
+await b.send('Page.setDownloadBehavior', { behavior: 'deny' })
+await b.send('Page.navigate', { url: url + '/start/ab12' })
+await b.until('/Scan the code again/.test(document.body.innerText)')
+ok('no way on without the code', await b.ev("document.querySelector('#go').hidden"))
+await b.send('Page.navigate', { url: url + '/start/ab12?#cd34' })
+await b.until("document.querySelector('#title').textContent==='Trust your PC once'")
+await b.sleep(400)
+await b.shot(D + '/out/m-trust.png')
+await b.ev("document.querySelector('#go').click()")
+await b.until('/Certificate Trust Settings/.test(document.body.innerText)')
+await b.sleep(500)
+ok('offers the certificate', downloads === 1, downloads)
+await b.shot(D + '/out/m-settings.png')
+for (const [w, h] of [
+  [430, 932],
+  [320, 568],
+]) {
+  await b.size(w, h, 2)
+  await b.sleep(100)
+  ok(`certificate steps fit ${w}`, await fits())
+}
+await b.size(430, 932, 2)
+await b.ev("document.querySelector('#go').click()")
+await b.until('/yet/.test(document.body.innerText)')
+ok(
+  'says that it is not trusted yet, and offers a way past the check',
+  await b.ev("!window.went&&document.querySelector('#more').textContent==='Open anyway'"),
+)
+await b.send('Page.reload')
+await b.until("document.querySelector('#title')")
+await b.sleep(300)
+ok('a reload keeps the place', await b.ev("!document.querySelector('#steps').hidden"))
+await b.ev('trusts=true')
+await b.sleep(3300)
+ok('goes on by itself, once', await b.ev('window.went===1'))
 await b.send('Page.navigate', { url })
 await b.sleep(500)
 await b.shot(D + '/out/m-start.png')

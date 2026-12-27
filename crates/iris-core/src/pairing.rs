@@ -10,6 +10,8 @@ use ts_rs::TS;
 
 pub const TOKEN_SECS: u64 = 300;
 pub const APPROVAL_SECS: u64 = 120;
+/// How long the certificate steps on the phone may take.
+pub const SETUP_SECS: u64 = 1800;
 pub const INSTALL_SECS: u64 = 1800;
 const NAME_MAX: usize = 40;
 
@@ -136,6 +138,12 @@ impl Access {
     pub fn cancel_token(&self) {
         self.inner.lock().unwrap().token = None;
     }
+    /// The phone that scanned the code is at the certificate steps, which take longer than a code normally lives.
+    pub fn extend_token(&self, now: u64) {
+        if let Some((_, e)) = self.inner.lock().unwrap().token.as_mut().filter(|(_, e)| now < *e) {
+            *e = now + SETUP_SECS
+        }
+    }
     pub fn token_ok(&self, t: &str, now: u64) -> bool {
         self.inner.lock().unwrap().token.as_ref().is_some_and(|(h, e)| now < *e && same(h, t))
     }
@@ -143,7 +151,7 @@ impl Access {
     /// Setup tokens travel over plain HTTP and only unlock the public CA certificate, so they are kept apart.
     pub fn issue_setup_token(&self, now: u64) -> String {
         let t = hex(&random::<16>());
-        self.inner.lock().unwrap().setup = Some((hash(&t), now + 1800));
+        self.inner.lock().unwrap().setup = Some((hash(&t), now + SETUP_SECS));
         t
     }
     pub fn setup_token_ok(&self, t: &str, now: u64) -> bool {
@@ -313,6 +321,20 @@ mod tests {
         let (old, _) = a.issue_token(200);
         let (new, _) = a.issue_token(200);
         assert!(!a.token_ok(&old, 201) && a.token_ok(&new, 201), "a new code replaces the old one");
+    }
+
+    #[test]
+    fn certificate_steps_give_a_code_more_time_but_no_second_life() {
+        let a = Access::open(None).unwrap();
+        let (t, end) = a.issue_token(0);
+        a.extend_token(10);
+        assert!(a.token_ok(&t, end + 1) && !a.token_ok(&t, 10 + SETUP_SECS));
+        assert!(a.redeem(&t, "x", end + 1).is_some());
+        a.extend_token(end + 2);
+        assert!(!a.token_ok(&t, end + 3), "still single use");
+        let (t, end) = a.issue_token(0);
+        a.extend_token(end);
+        assert!(!a.token_ok(&t, end), "an expired code stays expired");
     }
 
     #[test]

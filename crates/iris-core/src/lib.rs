@@ -12,7 +12,7 @@ pub mod tailscale;
 pub const APP_NAME: &str = env!("APP_DISPLAY_NAME");
 
 pub const HTTPS_PORT: u16 = 8443;
-/// Serves only the local CA certificate, and only with a setup token.
+/// Serves only the local CA certificate and the page that explains it, and only with a setup token.
 pub const CERT_PORT: u16 = 8480;
 /// The OBS feed, on loopback only.
 pub const FEED_PORT: u16 = 8481;

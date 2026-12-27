@@ -34,6 +34,8 @@ const SILENCE: Duration = Duration::from_secs(13);
 #[derive(Clone, Copy)]
 pub struct Page {
     pub html: &'static str,
+    /// Guides through trusting the certificate. Comes over plain HTTP, so it must not hold anything secret.
+    pub setup: &'static str,
     pub worker: &'static str,
     pub icon: &'static [u8],
 }
@@ -41,6 +43,8 @@ pub struct Page {
 /// What the server tells the rest of the app.
 #[derive(Debug)]
 pub enum Event {
+    /// A phone opened the certificate steps.
+    SetupOpened,
     PairRequested(Approval),
     PairDone(Device),
     /// Dropping `out` closes the connection.
@@ -174,12 +178,16 @@ fn bearer(h: &HeaderMap) -> Option<&str> {
     h.get(header::AUTHORIZATION)?.to_str().ok()?.strip_prefix("Pair ")
 }
 
+fn nonce() -> String {
+    let mut b = [0u8; 16];
+    let _ = aws_lc_rs::rand::fill(&mut b);
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
 /// The whole phone page is one document, so nothing has to be served to phones that have not proven anything.
 /// `home` tells the page how it was opened through an install link, `icon` where its Home Screen icon is.
 fn page(s: &S, home: &str, icon: &str) -> Response {
-    let mut b = [0u8; 16];
-    let _ = aws_lc_rs::rand::fill(&mut b);
-    let nonce: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    let nonce = nonce();
     let html = s
         .page
         .html
@@ -193,6 +201,27 @@ fn page(s: &S, home: &str, icon: &str) -> Response {
             (header::CONTENT_TYPE, "text/html; charset=utf-8".to_string()),
             (header::CONTENT_SECURITY_POLICY, csp),
             (header::HeaderName::from_static("permissions-policy"), "camera=(self), microphone=()".into()),
+        ],
+        html,
+    )
+        .into_response()
+}
+/// `https` is where the page goes once the phone trusts the certificate, and the only place it may ask.
+fn setup_page(html: &str, name: &str, https: &str) -> Response {
+    let nonce = nonce();
+    let html = html
+        .replace("{{NONCE}}", &nonce)
+        .replace("{{NAME}}", name)
+        .replace("{{HTTPS}}", https)
+        .replace("{{APP}}", APP_NAME);
+    let csp = format!("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src https://{https}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    (
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CONTENT_SECURITY_POLICY, csp.as_str()),
+            (header::CACHE_CONTROL, "no-store"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::REFERRER_POLICY, "no-referrer"),
         ],
         html,
     )
@@ -447,7 +476,14 @@ impl Server {
     }
 
     /// Plain HTTP for one thing: the public CA certificate, which the phone needs before it can trust HTTPS.
-    pub fn offer_certificate(&self, addr: Option<SocketAddr>) -> Result<Option<SocketAddr>> {
+    /// `/ca/…` is the file, `/start/…` a page that explains it and goes on to `https` once the phone trusts it. The code
+    /// for that is behind the `#` of the address, which browsers never send.
+    pub fn offer_certificate(
+        &self,
+        addr: Option<SocketAddr>,
+        name: &str,
+        https: Option<SocketAddr>,
+    ) -> Result<Option<SocketAddr>> {
         let mut cur = self.cert_page.lock().unwrap();
         if let (Some(a), Some((b, _))) = (addr, cur.as_ref()) {
             if a == *b {
@@ -462,15 +498,23 @@ impl Server {
         let l = TcpListener::bind(a).with_context(|| format!("port {} is not available", a.port()))?;
         l.set_nonblocking(true)?;
         let at = l.local_addr()?;
-        let (access, ca) = (self.shared.access.clone(), self.ca.clone());
+        let (s, ca, name) = (self.shared.clone(), self.ca.clone(), name.to_string());
+        let https = https.map(|a| a.to_string()).unwrap_or_default();
         let app = Router::new().fallback(move |m: Method, u: Uri| {
-            let ok =
-                m == Method::GET && u.path().strip_prefix("/ca/").is_some_and(|t| access.setup_token_ok(t, unix_now()));
-            let ca = ca.clone();
+            let ok = |start: &str| {
+                let token = u.path().strip_prefix(start).filter(|_| m == Method::GET);
+                token.is_some_and(|t| s.access.setup_token_ok(t, unix_now()))
+            };
+            let page = ok("/start/").then(|| setup_page(s.page.setup, &name, &https));
+            let ca = ok("/ca/").then(|| ca.clone());
+            if page.is_some() || ca.is_some() {
+                let _ = s.events.send(Event::SetupOpened);
+            }
             async move {
-                if !ok {
-                    return refuse();
+                if let Some(p) = page {
+                    return p;
                 }
+                let Some(ca) = ca else { return refuse() };
                 (
                     [
                         (header::CONTENT_TYPE, "application/x-x509-ca-cert"),

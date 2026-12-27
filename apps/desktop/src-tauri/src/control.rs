@@ -51,6 +51,8 @@ pub enum Command {
         via: Option<Via>,
     },
     HideCode,
+    /// Back to the first question. Only before the first phone is paired.
+    StartOver,
     /// The iPhone trusts the local certificate now, or the user wants to see the steps again.
     CertificateSteps {
         open: bool,
@@ -124,6 +126,8 @@ pub enum Place {
     Source,
     Releases,
     Data,
+    TailscaleDownload,
+    TailscaleDns,
 }
 const SOURCE: &str = "https://github.com/xbxstudios/project-iris";
 
@@ -176,6 +180,8 @@ pub struct Control {
     show_code: bool,
     steps: Option<Steps>,
     steps_open: bool,
+    /// When the code of the steps stops working.
+    steps_until: u64,
     /// Shown as a notice. `blocked` also stops the server from starting until the user retries.
     problem: Option<String>,
     blocked: Option<String>,
@@ -253,6 +259,7 @@ impl Control {
             show_code: false,
             steps: None,
             steps_open: false,
+            steps_until: 0,
             problem: None,
             blocked: None,
             expecting: None,
@@ -308,6 +315,8 @@ impl Control {
                 }
             }
         });
+        // The app was closed in the middle of setting up the first phone.
+        c.steps_open = c.set.needs_steps() && c.access.devices().is_empty();
         c.rescue();
         // Test runs leave the real webcam alone unless told otherwise.
         if test.is_none() || std::env::var_os("IRIS_WEBCAM").is_some() {
@@ -398,7 +407,7 @@ impl Control {
             Command::Use { via } => {
                 self.set.choose(via);
                 (self.code, self.show_code) = (None, true);
-                self.steps_open = via == Via::Local && !self.set.certificate_done;
+                self.steps_open = self.set.needs_steps();
                 self.save();
                 self.asked_tailscale = None;
                 self.network();
@@ -408,10 +417,23 @@ impl Control {
                     self.set.prefer = via;
                     self.save();
                 }
-                self.show_code = true;
-                self.code = None;
+                (self.code, self.show_code, self.steps_open) = (None, true, self.set.needs_steps());
+                self.offer_steps();
             }
-            Command::HideCode => (self.show_code, self.steps_open, self.expecting) = (false, false, None),
+            Command::HideCode => {
+                (self.show_code, self.steps_open, self.expecting) = (false, false, None);
+                self.offer_steps();
+            }
+            Command::StartOver => {
+                if !self.access.devices().is_empty() {
+                    return;
+                }
+                self.set.start_over();
+                (self.show_code, self.steps_open, self.expecting) = (false, false, None);
+                (self.problem, self.blocked) = (None, None);
+                self.save();
+                self.network();
+            }
             Command::CertificateSteps { open } => {
                 self.steps_open = open;
                 if !open {
@@ -424,6 +446,12 @@ impl Control {
                 let done = self.access.decide(&id, allow, unix_now());
                 self.expecting = (done && allow).then(Instant::now);
                 self.show_code = !allow;
+                // It got here over the home network's secure page, so it trusts the certificate.
+                if done && allow && self.steps_open {
+                    (self.steps_open, self.set.certificate_done) = (false, true);
+                    self.save();
+                    self.offer_steps();
+                }
             }
             Command::Rename { id, name } => self.note(|a| a.rename(&id, &name)),
             Command::Revoke { id } => {
@@ -479,6 +507,8 @@ impl Control {
             Command::Open { what } => match what {
                 Place::Source => system::open(SOURCE),
                 Place::Releases => system::open(&format!("{SOURCE}/releases")),
+                Place::TailscaleDownload => system::open("https://tailscale.com/download"),
+                Place::TailscaleDns => system::open("https://login.tailscale.com/admin/dns"),
                 Place::Data => system::open(&self.store.path("").to_string_lossy()),
             },
             Command::UpdateCheck => self.check_updates(),
@@ -577,8 +607,12 @@ fn phone_page() -> Page {
     let page = include_str!("../../../phone/index.html")
         .replace("/*{{CSS}}*/", include_str!("../../../phone/phone.css"))
         .replace("/*{{JS}}*/", include_str!("../../../phone/phone.js"));
+    let setup = include_str!("../../../phone/setup.html")
+        .replace("/*{{CSS}}*/", include_str!("../../../phone/phone.css"))
+        .replace("/*{{JS}}*/", include_str!("../../../phone/setup.js"));
     Page {
         html: Box::leak(page.into_boxed_str()),
+        setup: Box::leak(setup.into_boxed_str()),
         worker: include_str!("../../../phone/worker.js"),
         icon: include_bytes!("../../../phone/icon.png"),
     }
