@@ -57,6 +57,7 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] Without shortcuts of your own, `F5`, `Ctrl` + `R`, `Ctrl` + `P` and `Ctrl` + `F` do nothing in the window.
 - [ ] The middle button in the title bar shows two squares while the window is maximized, also after dragging it to the top edge or pressing `Win` + `Up`.
 - [ ] A problem that comes up in the settings can be read there, for example turning on the OBS feed while another program uses port 8481.
+- [ ] **Settings**, **About**, **Report** opens the form for a bug, and **Open** beside **Licenses** shows the texts in an editor.
 - [ ] On a French keyboard `1` to `9` switch scenes without Shift.
 - [ ] Scenes keep their pictures and still find their lenses after restarting Iris, after reloading the page on the iPhone, and in the Home Screen app.
 - [ ] A scene saved with one iPhone works on another without that lens, and Iris names the replacement.

@@ -58,10 +58,11 @@ Run these in the repository's folder unless a line names another. The `pnpm` one
 | --- | --- |
 | `cargo fmt --all` and `pnpm format` | Formats Rust, and the TypeScript, JavaScript and CSS in `apps`, `checks` and `scripts`. With `--check` and `pnpm format:check` they only look. |
 | `pnpm lint` | Looks for mistakes in the same web files. Warnings fail too. |
-| `pnpm check` | The quick checks in one go: version, formatting, `pnpm lint` and `pnpm build`. Changes no code. |
+| `pnpm check` | The quick checks in one go: version, license texts, formatting, `pnpm lint` and `pnpm build`. Changes no code. |
 | `pnpm types` | Writes `apps/desktop/src/types.ts` and the phone page's `protocol.ts` again. Needed after changing a Rust type that the interface or the phone uses, otherwise `cargo test` fails. |
 | `pnpm phone` in `apps/desktop` | Puts the phone page's script into one file, `apps/phone/dist/phone.js`. `pnpm build` does it too, after a type check. |
 | `pnpm pictures` | Takes the pictures in `docs/images` again, for the README and the guide. With names it takes only those: `pnpm pictures scenes webcam`. They show the simulated phone and a drawn person. Needs a Chromium, named in `EDGE` unless it is `google-chrome`, or Edge on Windows. |
+| `pnpm licenses` | Writes `apps/desktop/src-tauri/licenses.txt` again, the licenses of all libraries in the app. Needed after a library was added or updated, otherwise `pnpm check` fails. A library without a license file takes its text from `scripts/licenses`. |
 | `pnpm test` | `pnpm build`, then all Rust tests, recording with the real encoder included: `cargo test --workspace --features tauri/custom-protocol` |
 | `bash checks/all.sh` | Interface and phone page in headless Edge, also with the longest names and texts (`?long`), with pictures in `checks/out`. Needs `pnpm dev` running. |
 | `node checks/onboarding.mjs` | Part of `all.sh`: the first start on both ways, screen by screen |
@@ -90,7 +91,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **Quiet start:** the entry for signing in passes `--background`. The updater passes the old arguments on and adds `--open`, because the user was looking at the window.
 - **Without a visible window** Windows 11 slows a program down and gives it coarse timers. `iris_media::init` opts out, because the webcam goes on.
 - **When drawing is too slow**, pictures are only decoded and not drawn, so the delay stays short (`rtc.rs`).
-- **Library updates:** Dependabot opens a few pull requests a month ([dependabot.yml](../.github/dependabot.yml)). **Checks** doesn't start on them by itself, so run the [checks](#checks) before merging one. Tauri's Rust and npm packages need the same minor version, so merge those two together.
+- **Library updates:** Dependabot opens a few pull requests a month ([dependabot.yml](../.github/dependabot.yml)). **Checks** doesn't start on them by itself, so run the [checks](#checks) before merging one. Tauri's Rust and npm packages need the same minor version, so merge those two together. Run `pnpm licenses` on its branch first.
 - **Version:** only in `Cargo.toml`. release-please raises it, see [RELEASING.md](RELEASING.md).
 - **Log:** use `log::error!`, `warn!` and `info!` in every crate, never `println!`, because the released app has no console. People attach the file to public issues: never log codes, keys, names of phones or whole addresses. `log_file.rs` cuts out what looks like one, but that is only the second guard. A problem shown on screen gets in by itself.
 - **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed (`build.rs` hashes it).
