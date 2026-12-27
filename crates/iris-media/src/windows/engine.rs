@@ -3,22 +3,27 @@
 use crate::{
     decode::{Decoder, Frame},
     glide::{Glide, Place, Rect, CURVE, GLIDE, STEP},
-    look::{Color, Look, Params, View},
+    look::{Color, Look, Params, View, GLOW},
     record::{RecordEvent, Recording},
     stream::{Output, Streaming},
     webcam::Feed,
 };
 use anyhow::{anyhow, Context, Result};
 use iris_camera::link::{H, W};
-use std::{path::Path, sync::Mutex};
+use std::{
+    path::Path,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 use windows::Win32::{
-    Foundation::{HMODULE, HWND, POINT},
+    Foundation::{HMODULE, HWND, POINT, RECT},
     Graphics::{
         Direct3D::{Fxc::*, *},
         Direct3D11::*,
         DirectComposition::*,
         Dxgi::{Common::*, IDXGIDevice},
     },
+    UI::WindowsAndMessaging::GetClientRect,
 };
 use windows_core::{Interface, PCSTR};
 
@@ -52,11 +57,19 @@ struct Plane {
 /// What a plane holds where there is no picture.
 const EMPTY: [[f32; 4]; 2] = [[16.0 / 255.0; 4], [128.0 / 255.0; 4]];
 
+/// The blurred copy behind the preview changes at most this often.
+const GLOW_EVERY: Duration = Duration::from_millis(66);
+
 struct Layer {
+    hwnd: HWND,
     dc: IDCompositionDevice,
     _target: IDCompositionTarget,
     root: IDCompositionVisual,
     black: IDCompositionVisual,
+    /// The dark, blurred copy, stretched over the whole window.
+    glow: IDCompositionVisual,
+    spread: IDCompositionScaleTransform,
+    glowing: (IDCompositionSurface, Option<Instant>),
     clipped: IDCompositionVisual,
     video: IDCompositionVisual,
     clip: IDCompositionRectangleClip,
@@ -73,6 +86,7 @@ struct Inner {
     vs: ID3D11VertexShader,
     adjust: ID3D11PixelShader,
     show: ID3D11PixelShader,
+    glow: ID3D11PixelShader,
     sampler: ID3D11SamplerState,
     consts: ID3D11Buffer,
     source: Option<Source>,
@@ -368,16 +382,37 @@ impl Inner {
                 .map(|rt| self.draw(&rt, [at.x as f32, at.y as f32, w as f32, h as f32], &self.show, &[Some(view)]));
             s.EndDraw()?;
             drawn?;
+            if self.visible && (!l.attached || l.glowing.1.is_none_or(|t| t.elapsed() >= GLOW_EVERY)) {
+                self.glow()?;
+            }
+            let l = self.layer.as_ref().unwrap();
             if self.visible != l.attached {
                 if self.visible {
-                    l.root.AddVisual(&l.clipped, true, &l.black)?;
+                    l.root.AddVisual(&l.glow, true, &l.black)?;
+                    l.root.AddVisual(&l.clipped, true, &l.glow)?;
                 } else {
                     l.root.RemoveVisual(&l.clipped)?;
+                    l.root.RemoveVisual(&l.glow)?;
                 }
                 self.layer.as_mut().unwrap().attached = self.visible;
             }
             self.layer.as_ref().unwrap().dc.Commit()?;
         }
+        Ok(())
+    }
+
+    /// Refreshes the blurred copy behind the preview. No other output ever sees it.
+    fn glow(&mut self) -> Result<()> {
+        let (Some(c), Some(l)) = (&self.canvas, &self.layer) else { return Ok(()) };
+        let (s, mut at) = (&l.glowing.0, POINT::default());
+        unsafe {
+            let t: ID3D11Texture2D = s.BeginDraw(None, &mut at)?;
+            let area = [at.x as f32, at.y as f32, GLOW.0 as f32, GLOW.1 as f32];
+            let drawn = self.target(&t).map(|rt| self.draw(&rt, area, &self.glow, &[Some(c.view.clone())]));
+            s.EndDraw()?;
+            drawn?;
+        }
+        self.layer.as_mut().unwrap().glowing.1 = Some(Instant::now());
         Ok(())
     }
 }
@@ -406,13 +441,22 @@ impl Layer {
             grow.SetScaleY2(4000.0)?;
             black.SetTransform(&grow)?;
             root.AddVisual(&black, false, None)?;
+            let (glow, spread) = (dc.CreateVisual()?, dc.CreateScaleTransform()?);
+            let blurred = dc.CreateSurface(GLOW.0, GLOW.1, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_IGNORE)?;
+            glow.SetContent(&blurred)?;
+            glow.SetTransform(&spread)?;
+            glow.SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR)?;
             target.SetRoot(&root)?;
             dc.Commit()?;
             Ok(Self {
+                hwnd,
                 dc,
                 _target: target,
                 root,
                 black,
+                glow,
+                spread,
+                glowing: (blurred, None),
                 clipped,
                 video,
                 clip,
@@ -438,6 +482,14 @@ impl Layer {
     fn place(&mut self, p: Place) -> Result<()> {
         let (from, to, glide): (Rect, Rect, bool) = self.glide.place(p);
         unsafe {
+            // One texel wider than the window on every side, because the outer ones fade out.
+            let mut win = RECT::default();
+            GetClientRect(self.hwnd, &mut win)?;
+            let (kx, ky) = (win.right as f32 / (GLOW.0 - 2) as f32, win.bottom as f32 / (GLOW.1 - 2) as f32);
+            self.spread.SetScaleX2(kx)?;
+            self.spread.SetScaleY2(ky)?;
+            self.glow.SetOffsetX2(-kx)?;
+            self.glow.SetOffsetY2(-ky)?;
             let c = &self.clip;
             for f in [
                 IDCompositionRectangleClip::SetTopLeftRadiusX2,
@@ -540,6 +592,7 @@ impl Engine {
                 Ok(s.unwrap())
             };
             let split = [shader(b"webcamY\0")?, shader(b"webcamUV\0")?];
+            let glow = shader(b"glow\0")?;
             let layer = hwnd.map(|h| Layer::new(&dev, HWND(h as _))).transpose()?;
             Ok(Self(Mutex::new(Inner {
                 dev,
@@ -547,6 +600,7 @@ impl Engine {
                 vs: vs.unwrap(),
                 adjust: adjust.unwrap(),
                 show: show.unwrap(),
+                glow,
                 sampler: sampler.unwrap(),
                 consts: consts.unwrap(),
                 source: None,

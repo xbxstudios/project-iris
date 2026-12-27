@@ -11,6 +11,7 @@ pub struct Gpu {
     consts: Buffer,
     adjust: RenderPipeline,
     show: RenderPipeline,
+    glow: RenderPipeline,
     luma: RenderPipeline,
     color: RenderPipeline,
     stages: Mutex<HashMap<u64, Buffer>>,
@@ -18,6 +19,7 @@ pub struct Gpu {
 #[derive(Clone, Copy)]
 pub enum Pass {
     Show,
+    Glow,
     Luma,
     Color,
 }
@@ -98,6 +100,7 @@ impl Gpu {
         Ok(Self {
             adjust: pipe("adjust", TextureFormat::Bgra8Unorm),
             show: pipe("show", TextureFormat::Bgra8Unorm),
+            glow: pipe("glow", TextureFormat::Bgra8Unorm),
             luma: pipe("luma", TextureFormat::R8Unorm),
             color: pipe("color", TextureFormat::Rg8Unorm),
             sampler,
@@ -206,6 +209,7 @@ impl Gpu {
     pub fn paint(&self, pass: Pass, from: &Target, to: &Target, area: [f32; 4], clear: f64) {
         let pipe = match pass {
             Pass::Show => &self.show,
+            Pass::Glow => &self.glow,
             Pass::Luma => &self.luma,
             Pass::Color => &self.color,
         };

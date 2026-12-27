@@ -108,6 +108,10 @@ fn the_window_gets_the_picture_in_the_size_it_shows() {
         "nothing to see before it is shown"
     );
     e.show(true).unwrap();
+    let Ok(Preview::Glow { bgra: glow, .. }) = rx.try_recv() else { panic!("no backdrop") };
+    assert_eq!(glow.len(), (GLOW.0 * GLOW.1 * 4) as usize);
+    // Red on the left, and dark enough for text everywhere.
+    assert!(glow[2] > glow[0] && glow[2] > 40 && glow.chunks(4).all(|p| p[1] < 60), "{:?}", &glow[..4]);
     let Ok(Preview::Picture { width: 32, height: 16, bgra }) = rx.try_recv() else { panic!("no picture") };
     assert_eq!((bgra.len(), bgra[0], bgra[2]), (32 * 16 * 4, 0, 255));
     assert!(matches!(rx.try_recv(), Ok(Preview::Show(true))));
