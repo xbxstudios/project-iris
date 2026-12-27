@@ -67,7 +67,6 @@ const base: State = {
     inUse: q.has('used'),
     problem: null,
     name: 'Iris',
-    driver: q.has('driver'),
   },
   firewallBlocks: q.has('blocked'),
   startsWithWindows: false,
@@ -173,7 +172,6 @@ const long: Partial<State> = {
     problem:
       'The webcam could not be registered: HRESULT_FROM_WIN32(ERROR_ACCESS_DENIED) C:\\ProgramData\\Iris\\iris_camera_0123456789abcdef.dll',
     name: 'Iris (Windows virtuelle Kamera)',
-    driver: false,
   },
   capture: {
     recording: 'paused',
@@ -234,21 +232,7 @@ export const fake: Api = {
     calls.push(c)
     if (c.do === 'webcamSetUp') {
       set({ webcam: { ...s.webcam, status: 'working' } })
-      setTimeout(
-        () =>
-          set({
-            webcam:
-              q.has('refused') && c.driver
-                ? {
-                    ...s.webcam,
-                    status: 'ready',
-                    driver: false,
-                    problem: 'The driver did not work here, so the Windows camera is in use.',
-                  }
-                : { ...s.webcam, status: 'ready', problem: null, driver: c.driver ?? s.webcam.driver },
-          }),
-        600,
-      )
+      setTimeout(() => set({ webcam: { ...s.webcam, status: 'ready' } }), 600)
     }
     if (c.do === 'firewallAllow') setTimeout(() => set({ firewallBlocks: false }), 300)
     if (c.do === 'startWithWindows') set({ startsWithWindows: c.on })

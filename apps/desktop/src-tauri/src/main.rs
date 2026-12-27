@@ -85,15 +85,13 @@ fn data_dir(identifier: &str) -> Option<std::path::PathBuf> {
 /// Steps that need admin rights run as a second, short-lived copy of this program.
 #[cfg(windows)]
 fn admin_step() {
-    use iris_media::webcam::{setup, Setup};
     let step = std::env::args().nth(1);
     if let Some(r) = match step.as_deref() {
-        Some("--webcam-install") => Some(setup(Setup::Windows, APP_NAME)),
-        Some("--webcam-driver") => Some(setup(Setup::Driver, APP_NAME)),
-        Some("--webcam-remove") => Some(setup(Setup::Remove, APP_NAME)),
+        Some("--webcam-install") => Some(iris_media::webcam::setup(true, APP_NAME)),
+        Some("--webcam-remove") => Some(iris_media::webcam::setup(false, APP_NAME)),
         Some("--firewall-allow") => Some(system::firewall_allow()),
         // The uninstaller asks for admin rights once, for everything the app ever used them for.
-        Some("--uninstall") => Some(system::firewall_forget().and(setup(Setup::Remove, APP_NAME))),
+        Some("--uninstall") => Some(system::firewall_forget().and(iris_media::webcam::setup(false, APP_NAME))),
         _ => None,
     } {
         let code = r.map_or_else(
