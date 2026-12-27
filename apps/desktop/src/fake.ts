@@ -9,7 +9,7 @@ const base: State = {
   camera: { status: 'live', lenses: [lens('Auto', 'auto', 1), lens('Ultra wide', 'ultraWide', .5), lens('Main', 'wide', 1), lens('Telephoto', 'telephoto', 3), lens('Front', 'front', 1)], lens: 'Auto', zoomRange: { min: .5, max: 10, step: .1 }, zoom: 1, torchAvailable: true, torch: false, whiteBalanceLock: true, whiteBalanceLocked: false, width: 1920, height: 1080, fps: 30 },
   want: { mode: 'call', width: 1920, height: 1080, fps: 30, lens: 'Auto', zoom: 1, torch: false, whiteBalanceLocked: false },
   stats: { width: 1920, height: 1080, fps: 30, kbps: 4200, receiveMs: 3, rttMs: 9, lossPercent: 0, path: 'local' },
-  picture: [1920, 1080], useTailscale: true, useLocal: true, prefer: 'local', tailscale: { state: 'ready', name: 'my-pc.example.ts.net' }, lan: '192.168.1.20', canCloseCode: false, webcam: { status: q.get('webcam') as State['webcam']['status'] ?? 'ready', inUse: q.has('used'), problem: null, name: q.has('long') ? 'Iris (Windows virtuelle Kamera)' : 'Iris' }, firewallBlocks: q.has('blocked'), startsWithWindows: false, version: '0.1.0', update: { is: 'idle' }, updatesItself: true,
+  picture: [1920, 1080], useTailscale: true, useLocal: true, prefer: 'local', tailscale: { state: 'ready', name: 'my-pc.example.ts.net' }, lan: '192.168.1.20', canCloseCode: false, webcam: { status: q.get('webcam') as State['webcam']['status'] ?? 'ready', inUse: q.has('used'), problem: null, name: q.has('long') ? 'Iris (Windows virtuelle Kamera)' : 'Iris' }, firewallBlocks: q.has('blocked'), startsWithWindows: false, version: '0.1.0', update: { is: 'idle' }, updatesItself: true, capture: { recording: (q.get('rec') ?? 'off') as State['capture']['recording'], seconds: 754, folder: 'C:\\Users\\you\\Videos\\Iris', room: q.has('low') ? 240 : 52000, low: q.has('low'), saved: null, count: 0 },
 }
 const code: State['code'] = { url: 'https://192.168.1.20:8443/pair/0123456789abcdef0123456789abcdef', qr, via: 'local', expires: 0 }
 const off = { camera: null, stats: null, connected: null, picture: null }
@@ -34,6 +34,8 @@ export const fake: Api = {
     if (c.do === 'firewallAllow') setTimeout(() => set({ firewallBlocks: false }), 300)
     if (c.do === 'startWithWindows') set({ startsWithWindows: c.on })
     if (c.do === 'connection') set(c.via === 'local' ? { useLocal: c.on } : { useTailscale: c.on })
+    if (c.do === 'record') { const x = s.capture; if (c.on) set({ capture: { ...x, recording: 'on', seconds: 0 } }); else { set({ capture: { ...x, recording: 'saving' } }); setTimeout(() => set({ capture: { ...s.capture, recording: 'off', count: s.capture.count + 1, saved: 'Iris 1.mp4' } }), 400) } }
+    if (c.do === 'snapshot') setTimeout(() => set({ capture: { ...s.capture, count: s.capture.count + 1, saved: 'Iris 1.png' } }), 80)
     if (c.do === 'updateCheck') { set({ update: { is: 'checking' } }); setTimeout(() => set({ update: { is: 'downloading', version: '0.2.0', percent: 40 } }), 300); setTimeout(() => set({ update: { is: 'ready', version: '0.2.0' } }), 900) }
     if (c.do === 'updateInstall') set({ update: { is: 'installing', version: '0.2.0' } })
     if (c.do === 'updateByItself') set({ updatesItself: c.on })

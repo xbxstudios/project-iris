@@ -8,6 +8,17 @@ Open **Webcam** in the sidebar and choose **Set up webcam**. Windows asks for ad
 
 **After an update** the panel offers **Update webcam** only if the camera itself changed.
 
+## Recording and snapshots
+
+**Record** and the snapshot button are under the video, or press `R` and `S`. **Settings**, **Recording** has the folder and how much still fits.
+
+- A recording holds the finished picture, with crop and adjustments, in the size it had when you started. If you change the crop meanwhile, black bars fill the rest.
+- When the phone is gone or its camera paused, the recording pauses and goes on by itself. After two minutes without the phone it ends and is saved.
+- Closing Iris saves the recording first.
+- While recording, the file is called `….recording.mp4`. It stays readable if the PC loses power, up to about the last two seconds. Iris turns it into a normal MP4 at the end, or at the next start after a crash.
+- With less than ten minutes of space left, Iris says so. Before the disk is full, it stops and saves.
+- There is no sound, because the phone's microphone is not used.
+
 ## Home Screen app
 
 On the paired iPhone, tap **Add to Home Screen** on the start page and follow the steps.
@@ -33,7 +44,7 @@ While the GitHub repository is private, no installed app can see its releases. *
 ## Uninstall
 
 1. Uninstall Iris in the Windows settings. If the webcam is set up, Windows asks for permission once, to remove the webcam, its task and the firewall rule.
-2. Tick **Delete the application data** in the uninstaller, or delete `%LOCALAPPDATA%\dev.iris.desktop` yourself.
+2. Tick **Delete the application data** in the uninstaller, or delete `%LOCALAPPDATA%\dev.iris.desktop` yourself. Recordings stay.
 3. If you used the home network, remove the profile on the iPhone under Settings, General, VPN & Device Management.
 
 For a build without the installer: choose **Webcam**, **Remove webcam**, turn off **Open Iris when Windows starts**, remove the "Iris" entries in Windows Firewall, and delete the folder above and the program.

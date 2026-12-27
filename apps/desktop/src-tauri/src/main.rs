@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! The desktop app: one window, one controller, and the commands the interface may call.
+mod capture;
 mod control;
 mod store;
 mod updater;
@@ -77,6 +78,10 @@ fn main() {
         })
         // Shown once the page has drawn, so the window never flashes empty.
         .on_page_load(|w, p| if p.event() == tauri::webview::PageLoadEvent::Finished { let _ = w.window().show(); })
+        // A recording is finished before the app goes away.
+        .on_window_event(|w, e| if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+            if let Some(d) = w.try_state::<Desk>() { if d.tx.send(control::Input::Close).is_ok() { api.prevent_close(); } }
+        })
         .run(tauri::generate_context!())
         .expect("the app could not start");
 }

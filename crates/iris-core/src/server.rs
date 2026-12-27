@@ -186,26 +186,31 @@ async fn pair_wait(State(s): State<S>, h: HeaderMap) -> Response {
 async fn session(State(s): State<S>, Extension(d): Extension<Device>, u: WebSocketUpgrade) -> Response {
     // Subscribe before upgrading, so a revoke during the handshake is not missed.
     let gone = s.access.on_revoke();
-    u.max_message_size(256 << 10).max_frame_size(256 << 10).on_upgrade(move |w| socket(s, d, w, gone))
+    u.max_message_size(256 << 10).max_frame_size(256 << 10).on_upgrade(move |mut w| async move {
+        socket(s, d, &mut w, gone).await;
+        // Dropping a connection with unread data resets it, and the phone would lose the last message, which says why.
+        let _ = w.send(Message::Close(None)).await;
+        let _ = tokio::time::timeout(Duration::from_secs(1), async { while let Some(Ok(_)) = w.recv().await {} }).await;
+    })
 }
 async fn send(w: &mut WebSocket, m: &ServerMsg) -> bool {
     w.send(Message::Text(serde_json::to_string(m).unwrap().into())).await.is_ok()
 }
-async fn socket(s: S, d: Device, mut w: WebSocket, mut revoked: tokio::sync::broadcast::Receiver<String>) {
+async fn socket(s: S, d: Device, w: &mut WebSocket, mut revoked: tokio::sync::broadcast::Receiver<String>) {
     // Nothing counts as connected until a compatible client says hello.
     let hello = tokio::time::timeout(Duration::from_secs(5), w.recv()).await;
     match hello {
         Ok(Some(Ok(Message::Text(t)))) => match serde_json::from_str::<ClientMsg>(&t) {
             Ok(ClientMsg::Hello { protocol: VERSION, .. }) => {}
-            Ok(ClientMsg::Hello { protocol, .. }) => { send(&mut w, &ServerMsg::Error { code: ErrorCode::UnsupportedProtocol, message: format!("This PC speaks version {VERSION}, the phone speaks {protocol}.") }).await; return }
-            _ => { send(&mut w, &ServerMsg::Error { code: ErrorCode::BadMessage, message: "Say hello first.".into() }).await; return }
+            Ok(ClientMsg::Hello { protocol, .. }) => { send(w, &ServerMsg::Error { code: ErrorCode::UnsupportedProtocol, message: format!("This PC speaks version {VERSION}, the phone speaks {protocol}.") }).await; return }
+            _ => { send(w, &ServerMsg::Error { code: ErrorCode::BadMessage, message: "Say hello first.".into() }).await; return }
         },
         _ => return,
     }
-    if s.access.devices().iter().all(|x| x.id != d.id) { send(&mut w, &ServerMsg::Bye { reason: ByeReason::Revoked }).await; return }
+    if s.access.devices().iter().all(|x| x.id != d.id) { send(w, &ServerMsg::Bye { reason: ByeReason::Revoked }).await; return }
     let _ = s.access.seen(&d.id, unix_now());
     let want = s.want.lock().unwrap().clone();
-    if !send(&mut w, &ServerMsg::Welcome { protocol: VERSION, app: APP_NAME.into(), want }).await { return }
+    if !send(w, &ServerMsg::Welcome { protocol: VERSION, app: APP_NAME.into(), want }).await { return }
     let conn = s.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let (out, mut rx): (_, UnboundedReceiver<ServerMsg>) = tokio::sync::mpsc::unbounded_channel();
     let id = d.id.clone();
@@ -217,13 +222,13 @@ async fn socket(s: S, d: Device, mut w: WebSocket, mut revoked: tokio::sync::bro
                 Some(Ok(Message::Text(t))) => match serde_json::from_str(&t) {
                     Ok(ClientMsg::Unknown) => {}
                     Ok(msg) => { let _ = s.events.send(Event::Message { conn, msg }); }
-                    Err(e) => { if !send(&mut w, &ServerMsg::Error { code: ErrorCode::BadMessage, message: e.to_string() }).await { break } }
+                    Err(e) => { if !send(w, &ServerMsg::Error { code: ErrorCode::BadMessage, message: e.to_string() }).await { break } }
                 },
                 Some(Ok(Message::Close(_)) | Err(_)) | None => break,
                 Some(Ok(_)) => {}
             } }
-            m = rx.recv() => match m { Some(m) => { if !send(&mut w, &m).await || matches!(m, ServerMsg::Bye { .. }) { break } } None => break },
-            r = revoked.recv() => if !matches!(r, Ok(x) if x != id) { send(&mut w, &ServerMsg::Bye { reason: ByeReason::Revoked }).await; break },
+            m = rx.recv() => match m { Some(m) => { if !send(w, &m).await || matches!(m, ServerMsg::Bye { .. }) { break } } None => break },
+            r = revoked.recv() => if !matches!(r, Ok(x) if x != id) { send(w, &ServerMsg::Bye { reason: ByeReason::Revoked }).await; break },
             _ = ping.tick() => if heard.elapsed() > SILENCE || w.send(Message::Ping(Default::default())).await.is_err() { break },
         }
     }

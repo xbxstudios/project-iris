@@ -28,7 +28,7 @@
   <a href="#your-data">Your data</a>
 </p>
 
-> **In development.** Recording, snapshots and the OBS feed are not built yet, and the webcam has not been tested in Zoom or Teams. "Iris" is a working name.
+> **In development.** The OBS feed is not built yet, and the webcam has not been tested in Zoom or Teams. "Iris" is a working name.
 
 ## What you can do
 
@@ -36,7 +36,8 @@
 - **Use it as a webcam.** Other apps find a camera called Iris. With no phone connected it shows a clean placeholder, so they keep it selected.
 - **Pick a lens.** Ultra wide, main, telephoto or front, with quick zoom, torch and white balance lock. Iris shows only what the phone really offers.
 - **Choose a mode.** Call for 1080p, Studio for up to 4K, Remote for slow connections. The real resolution, frame rate, bitrate and delay are always on screen.
-- **Frame and adjust.** Crop, rotate, mirror, brightness, contrast, saturation and temperature, with presets. The preview and the webcam show the same picture.
+- **Frame and adjust.** Crop, rotate, mirror, brightness, contrast, saturation and temperature, with presets. The preview, the webcam and recordings show the same picture.
+- **Record and take snapshots.** MP4 video up to 4K and PNG pictures, in a folder you choose. If the phone drops out, the recording waits for it. If the app crashes, the next start saves what was recorded. There is no sound.
 - **Connect from anywhere.** At home over Wi-Fi, or away through your own Tailscale network.
 - **Put it on the Home Screen.** The phone page opens full screen from its own icon.
 
@@ -71,6 +72,8 @@ Something in the way? See [Setup and help](docs/GUIDE.md).
 
 | Key | What it does |
 | --- | --- |
+| `R` | Record, stop |
+| `S` | Snapshot |
 | `Alt` + `1` to `9` | Use a preset |
 | Mouse wheel over the video | Zoom |
 | `Shift` + arrows | Bigger slider steps |
@@ -83,6 +86,7 @@ Something in the way? See [Setup and help](docs/GUIDE.md).
 iPhone Safari ── HTTPS + WebSocket ──▶ iris-core     pairing, certificates, protocol
               ── WebRTC, H.264 ──────▶ iris-media    decode ▶ one adjustment pass on the GPU ▶ preview
                                        iris-camera   the same picture ▶ shared memory ▶ webcam
+                                       (iris-media)  the same picture ▶ hardware encoder ▶ MP4
                                        apps/desktop  window, controller, interface
 ```
 
@@ -93,7 +97,7 @@ The video is a native layer under a see-through interface, so it never passes th
 | [`apps/desktop/`](apps/desktop) | The Windows app: Tauri, with a React interface in [`src/`](apps/desktop/src) |
 | [`apps/phone/`](apps/phone) | The page the iPhone opens |
 | [`crates/iris-core/`](crates/iris-core) | Protocol, pairing, certificates and the HTTPS server. No video code. |
-| [`crates/iris-media/`](crates/iris-media) | WebRTC receiver, decoder, GPU pass, native preview |
+| [`crates/iris-media/`](crates/iris-media) | WebRTC receiver, decoder, GPU pass, native preview, recorder |
 | [`crates/iris-camera/`](crates/iris-camera) | The webcam that Windows loads for other apps |
 | [`spikes/`](spikes), [`prototypes/`](prototypes) | Early experiments and design drafts, kept for reference |
 
@@ -120,7 +124,7 @@ The display name is `productName` in [`tauri.conf.json`](apps/desktop/src-tauri/
 
 ## Your data
 
-Settings, phones and certificates are in `%LOCALAPPDATA%\dev.iris.desktop`. There is no telemetry. The installed app asks GitHub for a new version every four hours, which you can turn off under **Settings**, **About**.
+Settings, phones and certificates are in `%LOCALAPPDATA%\dev.iris.desktop`. Recordings and snapshots are in `Videos\Iris` unless you choose another folder. There is no telemetry. The installed app asks GitHub for a new version every four hours, which you can turn off under **Settings**, **About**.
 
 To remove everything, see [Uninstall](docs/GUIDE.md#uninstall).
 
@@ -135,9 +139,10 @@ To remove everything, see [Uninstall](docs/GUIDE.md#uninstall).
 
 | Guide | What's in it |
 | --- | --- |
-| [Setup and help](docs/GUIDE.md) | Webcam, Home Screen app, firewall, updates, uninstall |
+| [Setup and help](docs/GUIDE.md) | Webcam, recording, Home Screen app, firewall, updates, uninstall |
 | [Manual tests](docs/TESTING.md) | What a person still has to try on real devices |
 | [Releasing](docs/RELEASING.md) | Versions, the signing key and publishing |
+| [Handoff](docs/HANDOFF.md) | Where the work stands and what comes next |
 | [Spike report](docs/spike-report.md) | Measurements, and the reasons behind the design |
 
 ## Credits

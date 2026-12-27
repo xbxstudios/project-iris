@@ -1,6 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type Look, type Phase, type State, type Thumb } from './api'
+import { CaptureBar } from './capture'
 import { Icon, Radios, vars, type IconName } from './controls'
 import { BUILT_IN, PLAIN, type Preset } from './look'
 import { message } from './messages'
@@ -112,6 +113,10 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
     const keys = (e: KeyboardEvent) => {
       if (settings) return
       if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key) && live) { const x = presets[+e.key - 1]; if (x) { e.preventDefault(); setLook(tone(x)); say(x.name) } }
+      else if (/^[rs]$/i.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && !(e.target as Element).closest?.('input:not([type=range]),dialog')) {
+        const r = s.capture.recording
+        if (e.key.toLowerCase() === 's') { if (live) api.send({ do: 'snapshot' }) } else if (r === 'on' || r === 'paused') api.send({ do: 'record', on: false }); else if (live && r === 'off') api.send({ do: 'record', on: true })
+      }
       else if (e.key === 'Escape' && open) { change({ open: false }); rail.current?.querySelector<HTMLElement>(`[data-t=${tab}]`)?.focus() }
     }
     addEventListener('keydown', keys)
@@ -153,6 +158,6 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
       <Messages id={s.phase + (s.steps ? '-steps' : s.firewallBlocks ? '-blocked' : '')}>{message(s, say)}</Messages>
     </section>
     <Settings s={s} open={settings} onClose={() => setSettings(false)} go={t => { setSettings(false); if (usable(t)) change({ open: true, tab: t }) }} />
-    <footer className="dock" style={{ left, right: RIGHT, height: BOTTOM }}><span className="stats">{live && t?.width ? [`${t.width} × ${t.height}`, `${t.fps.toFixed(0)} fps`, rate(t.kbps), t.rttMs != null && `${Math.round(t.rttMs)} ms round trip`, t.path === 'tailscale' && 'Tailscale', s.webcam.inUse && 'Webcam in use'].filter(Boolean).join('  ·  ') : ''}</span></footer>
+    <footer className="dock" style={{ left, right: RIGHT, height: BOTTOM }}><span className="stats">{live && t?.width ? [`${t.width} × ${t.height}`, `${t.fps.toFixed(0)} fps`, rate(t.kbps), t.rttMs != null && `${Math.round(t.rttMs)} ms round trip`, t.path === 'tailscale' && 'Tailscale', s.webcam.inUse && 'Webcam in use'].filter(Boolean).join('  ·  ') : ''}</span>{s.phase !== 'firstRun' && (live || held || s.capture.recording !== 'off' || !!s.capture.count) && <CaptureBar {...{ s, live, say }} />}</footer>
   </div>
 }
