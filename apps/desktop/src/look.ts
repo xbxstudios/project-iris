@@ -25,7 +25,7 @@ export function region(l: Look, shape: number) {
   return { w, h, x: ((1 + l.x) * (1 - w)) / 2, y: ((1 + l.y) * (1 - h)) / 2 }
 }
 
-/** Same math as `adjust` in crates/iris-media/src/shader.hlsl, for the small preset pictures. */
+/** Same math as `adjust` in crates/iris-media/src/windows/shader.hlsl, for the small preset pictures. */
 export function toned(t: Thumb, l: Tone): ImageData {
   const out = new Uint8ClampedArray(t.rgba),
     b = 1 + l.brightness / 100,

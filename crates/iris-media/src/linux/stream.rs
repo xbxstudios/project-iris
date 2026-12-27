@@ -1,4 +1,4 @@
-//! The finished picture as live H.264, for the OBS feed. Same behavior as ../stream.rs, with an encoder from GStreamer.
+//! The finished picture as live H.264, for the OBS feed. Same behavior as ../windows/stream.rs, with an encoder from GStreamer.
 use crate::{
     record::{encoder, source, Line, SOFTWARE},
     recording::{Clock, SECOND},

@@ -1,4 +1,4 @@
-// The same picture pass as ../shader.hlsl, for Linux. Constants match `Params` in ../look.rs.
+// The same picture pass as ../windows/shader.hlsl, for Linux. Constants match `Params` in ../look.rs.
 struct P {
   u: vec4f, v: vec4f,                // finished picture -> camera picture
   r: vec4f, g: vec4f, b: vec4f,      // YUV -> RGB rows, offset in w
