@@ -9,6 +9,13 @@ const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 /// This home network, and Tailscale's own range.
 const FROM: &str = "remoteip=localsubnet,100.64.0.0/10";
 
+/// How messages name the system.
+pub const NAME: &str = "Windows";
+
+pub fn handle(w: &tauri::WebviewWindow) -> isize { w.hwnd().map_or(0, |h| h.0 as isize) }
+/// The engine draws right into the window, under the interface.
+pub fn engine(w: &tauri::WebviewWindow) -> Result<iris_media::Engine> { iris_media::Engine::new(Some(w.hwnd()?.0 as isize)) }
+
 /// Windows adds blocking rules without a word when its network question is dismissed. No phone can connect then.
 fn blocks(rule: &str, exe: &Path) -> bool {
     let has = |k: &str, v: &str| rule.split('|').any(|p| p.split_once('=').is_some_and(|(a, b)| a.eq_ignore_ascii_case(k) && b.eq_ignore_ascii_case(v)));
@@ -39,6 +46,8 @@ fn netsh(a: &[&str]) -> Result<std::process::Output> {
     let netsh = PathBuf::from(String::from_utf16_lossy(&b[..n])).join("netsh.exe");
     Ok(Command::new(netsh).args(["advfirewall", "firewall"]).args(a).creation_flags(0x0800_0000).output()?)
 }
+/// Asks for admin rights, then lets phones in. `false` when the user declines.
+pub fn firewall_ask(window: isize) -> Result<bool> { iris_media::webcam::elevate("--firewall-allow", window) }
 /// Needs admin rights. Removes every incoming rule of this program. Having none is fine.
 pub fn firewall_forget() -> Result<()> { netsh(&["delete", "rule", "name=all", "dir=in", &program()?]).map(|_| ()) }
 /// Needs admin rights. Replaces every incoming rule of this program with one that lets in nearby devices and Tailscale only.
@@ -49,13 +58,13 @@ pub fn firewall_allow() -> Result<()> {
     Ok(())
 }
 
-pub fn starts_with_windows() -> bool {
+pub fn starts_at_sign_in() -> bool {
     let (mut b, mut n) = ([0u16; 1024], 2048u32);
     let name = HSTRING::from(APP_NAME);
     let ok = unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, &name, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) }.is_ok();
     ok && std::env::current_exe().is_ok_and(|e| String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1)]).eq_ignore_ascii_case(&format!("\"{}\"", e.display())))
 }
-pub fn start_with_windows(on: bool) -> Result<()> {
+pub fn start_at_sign_in(on: bool) -> Result<()> {
     let name = HSTRING::from(APP_NAME);
     unsafe {
         if !on { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, &name); return Ok(()) }

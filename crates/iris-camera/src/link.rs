@@ -3,10 +3,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::*};
 use windows::{core::*, Win32::{Foundation::*, Security::{Authorization::*, *}, System::{Memory::*, SystemInformation::GetTickCount64, Threading::*}}};
 
-pub const W: usize = 1920;
-pub const H: usize = 1080;
-/// One NV12 frame: a full-size brightness plane, then a half-size color plane.
-pub const LEN: usize = W * H * 3 / 2;
+pub use crate::picture::{H, LEN, W};
 const SLOTS: usize = 3;
 const HEAD: usize = 4096;
 const BYTES: usize = HEAD + LEN * SLOTS;

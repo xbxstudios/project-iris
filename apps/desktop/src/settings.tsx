@@ -12,7 +12,7 @@ const Toggle = ({ title, note, on, off, onChange }: { title: string; note?: stri
 function General({ s, say, go }: { s: State; say(t: string): void; go(tab: 'Webcam'): void }) {
   const w = s.webcam
   return <><div className="card">
-    <Toggle title={`Open ${s.app} when Windows starts`} on={s.startsWithWindows} onChange={on => api.send({ do: 'startWithWindows', on })} />
+    <Toggle title={`Open ${s.app} when ${s.linux ? 'you sign in' : 'Windows starts'}`} on={s.startsWithWindows} onChange={on => api.send({ do: 'startWithWindows', on })} />
     <Row title="Webcam for other apps" note={{ missing: 'Not set up', outdated: 'Needs an update', working: 'Working…', ready: 'Ready' }[w.status]}><button className="soft" onClick={() => go('Webcam')}>Open</button></Row>
     <Row title="App data" note="Settings, phones and certificates"><button className="soft" onClick={() => api.send({ do: 'open', what: 'data' })}>Show folder</button></Row>
   </div><div className="card">
@@ -27,7 +27,7 @@ function Connection({ s, close }: { s: State; close(): void }) {
     <Toggle title="Home network" note="Needs a certificate on the iPhone" on={s.useLocal} off={s.useLocal && !s.useTailscale && only} onChange={on => api.send({ do: 'connection', via: 'local', on })} />
     {s.useLocal && <Row title="iPhone certificate" note="For a new phone"><button className="soft" onClick={() => { api.send({ do: 'certificateSteps', open: true }); close() }}>Show steps</button></Row>}
   </div><div className="card">
-    <Row title="Windows Firewall" note={<><i className={'dot ' + (s.firewallBlocks ? 'bad' : 'ok still')} />{s.firewallBlocks ? 'Blocks your phone' : 'Not blocking'}</>}>{s.firewallBlocks && <button className="soft main" onClick={() => api.send({ do: 'firewallAllow' })}>Allow phones</button>}</Row>
+    <Row title={s.linux ? 'Firewall' : 'Windows Firewall'} note={<><i className={'dot ' + (s.firewallBlocks ? 'bad' : 'ok still')} />{s.firewallBlocks ? s.linux ? 'May block your phone' : 'Blocks your phone' : 'Not blocking'}</>}>{s.firewallBlocks && <button className="soft main" onClick={() => api.send({ do: 'firewallAllow' })}>Allow phones</button>}</Row>
   </div></>
 }
 function Recording({ s }: { s: State }) {
@@ -47,7 +47,7 @@ function About({ s }: { s: State }) {
   const u = s.update, busy = u.is === 'checking' || u.is === 'downloading' || u.is === 'installing'
   const text = u.is === 'failed' ? { offline: 'GitHub can’t be reached', noRelease: 'No release to update from yet', signature: 'The download wasn’t genuine, so it was deleted', other: 'The update didn’t work' }[u.problem]
     : u.is === 'downloading' ? `Downloading ${u.version}${u.percent == null ? '…' : ` · ${u.percent}%`}` : u.is === 'ready' ? `${u.version} is ready${s.connected ? '. The camera stops for a moment.' : ''}` : u.is === 'installing' ? `Installing ${u.version}…`
-    : { off: 'Only in the installed app', idle: 'Not checked yet', checking: 'Checking…', latest: 'You have the newest version' }[u.is]
+    : { off: s.linux ? 'Not on Linux yet' : 'Only in the installed app', idle: 'Not checked yet', checking: 'Checking…', latest: 'You have the newest version' }[u.is]
   return <><div className="about"><img className="logo" src={icon} alt="" /><div><b>{s.app}</b><small>Version {s.version}</small></div></div>
     <div className="card">
       <Row title="Updates" note={<span role="status">{text}</span>}>{u.is === 'ready' ? <button className="soft main" onClick={() => api.send({ do: 'updateInstall' })}>Restart to update</button> : u.is !== 'off' && <button className="soft" disabled={busy} onClick={() => api.send({ do: 'updateCheck' })}>Check</button>}</Row>

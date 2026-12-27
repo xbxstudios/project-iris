@@ -1,5 +1,5 @@
 //! Where recordings and snapshots go, and what the interface may know about them.
-use crate::windows;
+use crate::system;
 use iris_core::APP_NAME;
 use iris_media::record;
 use serde::Serialize;
@@ -31,7 +31,7 @@ pub struct Capture {
 pub fn folder(chosen: &Option<PathBuf>, fallback: &Path) -> PathBuf {
     // Test runs keep their files to themselves.
     if std::env::var_os("IRIS_DATA").is_some() && chosen.is_none() { return fallback.join("captures") }
-    chosen.clone().or_else(|| windows::videos().map(|v| v.join(APP_NAME))).unwrap_or_else(|| fallback.join("captures"))
+    chosen.clone().or_else(|| system::videos().map(|v| v.join(APP_NAME))).unwrap_or_else(|| fallback.join("captures"))
 }
 /// A name nobody has used yet, also not for a recording that is still being written.
 pub fn free_name(folder: &Path, stamp: &str, kind: &str) -> PathBuf {
