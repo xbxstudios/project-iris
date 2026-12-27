@@ -21,7 +21,7 @@ An open source alternative to Camo: an iPhone as a high-quality camera for a Win
 - Never claim that something works on hardware you have not tested.
 - Keep the app runnable after each step, with automated tests for protocol, pairing and security, and short manual tests for the iPhone.
 - GitHub Actions is turned off, and nothing may be released yet. Ask the owner before changing either.
-- Ask the owner before running `npx skills@latest add emilkowalski/skills`, and show the command. The skills are installed already.
+- Ask the owner before installing anything with `npx skills`, and show the command.
 
 ## Commits and pull requests
 
