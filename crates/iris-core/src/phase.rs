@@ -4,7 +4,20 @@ use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Phase { FirstRun, Waiting, Approval, Connecting, Live, Weak, Reconnecting, Background, Stopped, Denied, CameraFailed, Error }
+pub enum Phase {
+    FirstRun,
+    Waiting,
+    Approval,
+    Connecting,
+    Live,
+    Weak,
+    Reconnecting,
+    Background,
+    Stopped,
+    Denied,
+    CameraFailed,
+    Error,
+}
 
 /// How long a lost phone keeps its place before the QR code comes back.
 pub const LOST_SECS: u64 = 120;
@@ -17,21 +30,41 @@ pub enum Link {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct Facts { pub set_up: bool, pub server_failed: bool, pub approval: bool, pub show_code: bool, pub link: Link }
+pub struct Facts {
+    pub set_up: bool,
+    pub server_failed: bool,
+    pub approval: bool,
+    pub show_code: bool,
+    pub link: Link,
+}
 
 pub fn phase(f: &Facts) -> Phase {
     use CameraStatus as C;
-    if f.server_failed { return Phase::Error }
-    if !f.set_up { return Phase::FirstRun }
-    if f.approval { return Phase::Approval }
-    if f.show_code { return Phase::Waiting }
+    if f.server_failed {
+        return Phase::Error;
+    }
+    if !f.set_up {
+        return Phase::FirstRun;
+    }
+    if f.approval {
+        return Phase::Approval;
+    }
+    if f.show_code {
+        return Phase::Waiting;
+    }
     match f.link {
         Link::None => Phase::Waiting,
         Link::Open { camera: C::Denied, .. } => Phase::Denied,
         Link::Open { camera: C::Failed, .. } => Phase::CameraFailed,
         Link::Open { camera: C::Stopped, .. } => Phase::Stopped,
         Link::Open { camera: C::Paused, .. } => Phase::Background,
-        Link::Open { picture: true, weak, .. } => if weak { Phase::Weak } else { Phase::Live },
+        Link::Open { picture: true, weak, .. } => {
+            if weak {
+                Phase::Weak
+            } else {
+                Phase::Live
+            }
+        }
         Link::Open { had_picture: true, .. } => Phase::Reconnecting,
         Link::Open { .. } => Phase::Connecting,
         Link::Lost { secs, .. } if secs >= LOST_SECS => Phase::Waiting,
@@ -45,14 +78,19 @@ pub fn phase(f: &Facts) -> Phase {
 /// Decides when to warn about a weak connection. Needs a few seconds of trouble, and a few good ones to recover,
 /// so the warning does not flicker.
 #[derive(Debug, Default, Clone)]
-pub struct WeakMeter { run: u32, on: bool }
+pub struct WeakMeter {
+    run: u32,
+    on: bool,
+}
 
 impl WeakMeter {
     /// Call once a second.
     pub fn update(&mut self, expected_fps: f64, fps: f64, loss_percent: f64) -> bool {
         let bad = fps < expected_fps * 0.6 || loss_percent > 8.0;
         self.run = if bad != self.on { self.run + 1 } else { 0 };
-        if self.run >= 3 { (self.on, self.run) = (bad, 0) }
+        if self.run >= 3 {
+            (self.on, self.run) = (bad, 0)
+        }
         self.on
     }
 }
