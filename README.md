@@ -67,9 +67,10 @@ There is no download yet. You need Rust 1.99 or newer, Node 24.11 or newer (not 
 
 ```sh
 git clone https://github.com/xbxstudios/project-iris
-cd project-iris/apps/desktop
+cd project-iris
 pnpm install
 pnpm app:build       # makes target/release/iris-desktop, .exe on Windows
+pnpm app:start       # opens it
 pnpm app:package     # Linux: makes a .deb in target/release/bundle/deb
 ```
 

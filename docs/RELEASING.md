@@ -47,12 +47,12 @@ In PowerShell:
 ```powershell
 $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content ~\.tauri\iris.key -Raw
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = Read-Host "Key password" -MaskInput
-pnpm app:installer    # in apps/desktop, result in target\release\bundle\nsis
+pnpm app:installer    # result in target\release\bundle\nsis
 ```
 
 ## Linux
 
-Releases contain only the Windows installer, so the app does not look for updates on Linux. `pnpm app:package` in `apps/desktop` makes a package for Ubuntu and Debian, in `target/release/bundle/deb`.
+Releases contain only the Windows installer, so the app does not look for updates on Linux. `pnpm app:package` makes a package for Ubuntu and Debian, in `target/release/bundle/deb`.
 
 ## Before the first release
 
