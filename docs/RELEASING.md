@@ -50,7 +50,8 @@ Releases contain only the Windows installer, so the app does not look for update
 1. **Make releases readable.** GitHub shows a private repository's downloads only to people who are signed in, so apps can't update from it. Make this repository public, or publish releases in a separate public one and change `endpoints` in `tauri.conf.json` and the addresses in `release.yml`.
 2. **Back up the signing key.** It is `%USERPROFILE%\.tauri\iris.key` and has a password. Keep both in a password manager. Without them, no installed app can ever be updated again, and the password can't be recovered. Whoever has both can sign updates.
 3. **Give the key to GitHub.** Under **Settings**, **Environments**, create `release`, allow only the branch `main`, and add the key file's content as the secret `TAURI_SIGNING_PRIVATE_KEY`. Add the password as `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-4. **Check the icon license** (see the README).
+4. **Settle the icon license**, see [the handoff](HANDOFF.md#waiting-for-the-owner).
+5. **Turn on private reports** for security problems, because [SECURITY.md](../SECURITY.md) points there: **Settings**, **Advanced Security**, **Private vulnerability reporting**. GitHub offers it for public repositories.
 
 ## What is not signed
 

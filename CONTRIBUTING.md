@@ -1,0 +1,47 @@
+# Contributing
+
+Thanks for helping. Iris is small and still before its first release, so small, focused changes work best.
+
+- **Found a bug or have an idea?** [Open an issue](https://github.com/xbxstudios/project-iris/issues/new/choose). For security problems, see [SECURITY.md](SECURITY.md).
+- **Have a Windows PC, an iPhone or a Linux PC with a graphics card?** Pick something from [Still to test](docs/TESTING.md) and tell us how it went. That helps most right now.
+- **Planning something bigger?** Open an issue first. Some things are left out on purpose, see [the handoff](docs/HANDOFF.md#what-the-owner-wants).
+
+## Set up
+
+Install what the [quick start](README.md#1-build-iris) lists. Then, in `apps/desktop`:
+
+| Command | What it does |
+| --- | --- |
+| `pnpm install` | Gets the packages |
+| `pnpm dev` | The interface alone, in a browser, with a simulated phone. `http://localhost:5173/?s=approval` opens a state from [`fake.ts`](apps/desktop/src/fake.ts). |
+| `pnpm app` | The whole app, for development |
+| `pnpm build` | Type check and build of the interface and the phone page |
+
+**Run `pnpm build` once before any `cargo` command**, because the app contains the built pages.
+
+[How it works](README.md#how-it-works) shows which folder holds what. [Good to know](docs/HANDOFF.md#good-to-know) collects the surprises.
+
+## Before you open a pull request
+
+```sh
+cargo fmt --all
+cargo test --workspace --features tauri/custom-protocol
+cd apps/desktop
+pnpm format
+pnpm build
+```
+
+- **Changed a Rust type that the interface or the phone uses?** Run `pnpm types` in `apps/desktop`.
+- **Changed a file in `crates/iris-media/src/windows` or `linux`?** The other folder usually needs the same change.
+- **Changed what people see?** Add a picture, and run the interface checks. [Checks](docs/HANDOFF.md#checks) lists them all and what they need.
+- **Couldn't test something?** Say so, and add it to [Still to test](docs/TESTING.md). Never claim that something works on hardware you haven't tried.
+
+Checks don't start by themselves on GitHub yet, so what you ran on your PC counts.
+
+## Commits and pull requests
+
+- Name the branch after the work: `feature/obs-feed`, `fix/zoom-reset`.
+- Pull requests are squashed, and the title becomes the commit message. Write it as a [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/), like `fix: keep the zoom after reconnecting`. The version and the changelog are made from it, see [the types](docs/RELEASING.md#commit-messages).
+- Keep one topic per pull request.
+- Keep texts in the app short and plain.
+- Don't commit keys, certificates, recordings or pictures of real people.
