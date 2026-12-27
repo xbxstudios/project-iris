@@ -62,6 +62,7 @@ There is no download yet. You need Rust 1.99 or newer, Node 24.11 or newer (not 
   ```sh
   sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libdbus-1-dev libgstreamer-plugins-base1.0-dev \
     gstreamer1.0-plugins-{base,good,bad,ugly} gstreamer1.0-libav
+  sudo apt install libayatana-appindicator3-dev   # only for pnpm app:package
   ```
 
 ```sh
@@ -148,11 +149,11 @@ The display name is `productName` in [`tauri.conf.json`](apps/desktop/src-tauri/
 | --- | --- |
 | [Setup and help](docs/GUIDE.md) | Webcam, scenes, recording, OBS, Home Screen app, firewall, updates, uninstall |
 | [Contributing](CONTRIBUTING.md) | Setup for development, checks, commits and pull requests |
+| [Development](docs/DEVELOPMENT.md) | Where things are in the code, all checks, and what is easy to get wrong |
 | [Security](SECURITY.md) | How Iris protects itself, and how to report a problem |
 | [Still to test](docs/TESTING.md) | What a person still has to try on real devices |
 | [Releasing](docs/RELEASING.md) | Versions, the signing key and publishing |
-| [Handoff](docs/HANDOFF.md) | Where the work stands and what comes next |
-| [Own webcam driver](docs/webcam-driver.md) | Which kind it is, how it is signed, and the other ways |
+| [Own webcam driver](docs/webcam-driver.md) | Why Iris has none, and what was tried |
 | [Spike report](docs/spike-report.md) | Measurements, and the reasons behind the design |
 
 ## Contributing
