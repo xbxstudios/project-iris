@@ -2405,7 +2405,7 @@ checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
 name = "iris-camera"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "windows",
  "windows-core",
@@ -2413,7 +2413,7 @@ dependencies = [
 
 [[package]]
 name = "iris-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -2438,7 +2438,7 @@ dependencies = [
 
 [[package]]
 name = "iris-desktop"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -2460,7 +2460,7 @@ dependencies = [
 
 [[package]]
 name = "iris-media"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "gstreamer",
