@@ -32,15 +32,19 @@ pub fn firewall_blocks() -> bool {
         hit
     }
 }
-/// Needs admin rights. Replaces every incoming rule of this program with one that lets in nearby devices and Tailscale only.
-pub fn firewall_allow() -> Result<()> {
-    let program = format!("program={}", std::env::current_exe()?.display());
+fn program() -> Result<String> { Ok(format!("program={}", std::env::current_exe()?.display())) }
+fn netsh(a: &[&str]) -> Result<std::process::Output> {
     let mut b = [0u16; 260];
     let n = unsafe { GetSystemDirectoryW(Some(&mut b)) } as usize;
     let netsh = PathBuf::from(String::from_utf16_lossy(&b[..n])).join("netsh.exe");
-    let run = |a: &[&str]| Command::new(&netsh).args(["advfirewall", "firewall"]).args(a).creation_flags(0x0800_0000).output();
-    let _ = run(&["delete", "rule", "name=all", "dir=in", &program])?;
-    if !run(&["add", "rule", &format!("name={APP_NAME}"), "dir=in", "action=allow", "profile=any", FROM, &program])?.status.success() { bail!("Windows Firewall did not accept the rule") }
+    Ok(Command::new(netsh).args(["advfirewall", "firewall"]).args(a).creation_flags(0x0800_0000).output()?)
+}
+/// Needs admin rights. Removes every incoming rule of this program. Having none is fine.
+pub fn firewall_forget() -> Result<()> { netsh(&["delete", "rule", "name=all", "dir=in", &program()?]).map(|_| ()) }
+/// Needs admin rights. Replaces every incoming rule of this program with one that lets in nearby devices and Tailscale only.
+pub fn firewall_allow() -> Result<()> {
+    firewall_forget()?;
+    if !netsh(&["add", "rule", &format!("name={APP_NAME}"), "dir=in", "action=allow", "profile=any", FROM, &program()?])?.status.success() { bail!("Windows Firewall did not accept the rule") }
     if firewall_blocks() { bail!("Windows Firewall still blocks this app") }
     Ok(())
 }

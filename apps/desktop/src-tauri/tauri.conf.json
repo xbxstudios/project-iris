@@ -1,12 +1,19 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Iris",
-  "version": "0.1.0",
   "identifier": "dev.iris.desktop",
   "build": { "frontendDist": "../dist", "devUrl": "http://localhost:5173", "beforeDevCommand": "pnpm dev", "beforeBuildCommand": "pnpm build" },
   "app": {
     "windows": [],
-    "security": { "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost https://api.github.com" }
+    "security": { "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost" }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdEOUY2NTYzQjY1NzY0MTMKUldRVFpGZTJZMldmZlhYY252c0kxK0FEd0htVVJsQitYeHNBK213THllaWx4OFZCZWVjVnlnaWQK",
+      "endpoints": ["https://github.com/xbxstudios/project-iris/releases/latest/download/latest.json"],
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
   },
   "bundle": { "active": false, "icon": ["icons/icon.ico"] }
 }
