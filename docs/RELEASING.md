@@ -61,6 +61,7 @@ Releases contain only the Windows installer, so the app does not look for update
 3. **Give the key to GitHub.** Under **Settings**, **Environments**, create `release`, allow only the branch `main`, and add the key file's content as the secret `TAURI_SIGNING_PRIVATE_KEY`. Add the password as `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 4. **Settle the icon license.** The free package links to [Nucleo's license](https://nucleoapp.com/license), which allows up to 100 icons in public source files. Iris uses about 20. It also says that whoever chooses or imports icons needs a license of their own, and doesn't say whether the free package counts as one. Ask Nucleo first.
 5. **Turn on private reports** for security problems, because [SECURITY.md](../SECURITY.md) points there: **Settings**, **Advanced Security**, **Private vulnerability reporting**. GitHub offers it for public repositories.
+6. **Fill the wiki.** On GitHub's free plan only public repositories have one. Turn it on under **Settings**, **General**, **Features**, make any first page, then run `pnpm wiki`. It copies [docs/wiki](wiki/Home.md) there. Run it again after changing those pages.
 
 ## What is not signed
 

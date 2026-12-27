@@ -1,6 +1,32 @@
 # Development
 
-For whoever changes the code: where things are, how to check a change, and what is easy to get wrong. Start with [Contributing](../CONTRIBUTING.md), and see [How it works](../README.md#how-it-works) for the big picture.
+For whoever changes the code: where things are, how to check a change, and what is easy to get wrong. Start with [Contributing](../CONTRIBUTING.md).
+
+Also here: [Releasing](RELEASING.md), [Still to test](TESTING.md), why Iris has [no webcam driver of its own](webcam-driver.md), and the [spike report](spike-report.md) with measurements and the reasons behind the design.
+
+## How it works
+
+```
+Phone browser ── HTTPS + WebSocket ──▶ iris-core     pairing, certificates, protocol
+              ── WebRTC, H.264 ──────▶ iris-media    decode ▶ one adjustment pass on the GPU ▶ preview
+                                       iris-camera   the same picture ▶ shared memory ▶ webcam (Linux: v4l2loopback)
+                                       (iris-media)  the same picture ▶ hardware encoder ▶ MP4
+                                       (iris-media)  the same picture ▶ hardware encoder ▶ OBS feed
+                                       apps/desktop  window, controller, interface
+```
+
+The video is a native layer under a see-through interface, so it never passes through the web view. Windows uses Media Foundation and Direct3D 11, Linux uses GStreamer, wgpu and GTK. The [phone protocol](../crates/iris-core/src/protocol.rs) is versioned and assumes no browser, so a native iPhone app could replace the page.
+
+| Path | What |
+| --- | --- |
+| [`apps/desktop/`](../apps/desktop) | The app for Windows and Linux: Tauri, with a React interface in [`src/`](../apps/desktop/src) |
+| [`apps/phone/`](../apps/phone) | The page the phone opens |
+| [`apps/obs/`](../apps/obs) | The page for a Browser Source in OBS |
+| [`crates/iris-core/`](../crates/iris-core) | Protocol, pairing, certificates and the HTTPS server. No video code. |
+| [`crates/iris-media/`](../crates/iris-media) | WebRTC receiver, decoder, GPU pass, native preview, recorder. What differs per system is in [`src/windows/`](../crates/iris-media/src/windows) and [`src/linux/`](../crates/iris-media/src/linux). |
+| [`crates/iris-camera/`](../crates/iris-camera) | The webcam that Windows loads for other apps |
+
+The display name is `productName` in [`tauri.conf.json`](../apps/desktop/src-tauri/tauri.conf.json), and nowhere else.
 
 ## Where things are
 
