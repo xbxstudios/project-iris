@@ -8,11 +8,22 @@ fn main() {
     for f in files {
         println!("cargo:rerun-if-changed={}", f.display());
         // Git may change line endings.
-        for b in std::fs::read(f).unwrap().into_iter().filter(|b| *b != b'\r') { h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3); }
+        for b in std::fs::read(f).unwrap().into_iter().filter(|b| *b != b'\r') {
+            h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+        }
     }
     // The camera must also load on a PC without the Visual C++ runtime. The rest of the C library is part of Windows.
     if std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| e == "msvc") {
-        for a in ["/NODEFAULTLIB:msvcrt.lib", "/NODEFAULTLIB:vcruntime.lib", "/NODEFAULTLIB:libucrt.lib", "/DEFAULTLIB:libcmt.lib", "/DEFAULTLIB:libvcruntime.lib", "/DEFAULTLIB:ucrt.lib"] { println!("cargo:rustc-cdylib-link-arg={a}"); }
+        for a in [
+            "/NODEFAULTLIB:msvcrt.lib",
+            "/NODEFAULTLIB:vcruntime.lib",
+            "/NODEFAULTLIB:libucrt.lib",
+            "/DEFAULTLIB:libcmt.lib",
+            "/DEFAULTLIB:libvcruntime.lib",
+            "/DEFAULTLIB:ucrt.lib",
+        ] {
+            println!("cargo:rustc-cdylib-link-arg={a}");
+        }
     }
     println!("cargo:rerun-if-changed=src");
     println!("cargo:rustc-env=CAMERA_BUILD={h:016x}");

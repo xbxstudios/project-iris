@@ -9,5 +9,8 @@ button{width:100%;max-width:26em;margin:0 auto;min-height:56px;border:0;border-r
 addEventListener('install', () => skipWaiting())
 addEventListener('activate', e => e.waitUntil(clients.claim()))
 addEventListener('fetch', e => {
-  if (e.request.mode === 'navigate') e.respondWith(fetch(e.request).catch(() => new Response(OFFLINE, { headers: { 'content-type': 'text/html; charset=utf-8' } })))
+  if (e.request.mode === 'navigate')
+    e.respondWith(
+      fetch(e.request).catch(() => new Response(OFFLINE, { headers: { 'content-type': 'text/html; charset=utf-8' } })),
+    )
 })

@@ -16,33 +16,69 @@ pub(crate) type Hash = [u8; 32];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Stored {
-    id: String, name: String, hash: String,
+    id: String,
+    name: String,
+    hash: String,
     /// The same phone's Home Screen app. iOS keeps its cookies apart from Safari's, so it has a key of its own.
-    #[serde(default, skip_serializing_if = "Option::is_none")] app: Option<String>,
-    added: u64, last_seen: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    app: Option<String>,
+    added: u64,
+    last_seen: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Device { pub id: String, pub name: String, pub added: u64, pub last_seen: u64 }
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub added: u64,
+    pub last_seen: u64,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Approval { pub id: String, pub name: String, pub digits: String }
+pub struct Approval {
+    pub id: String,
+    pub name: String,
+    pub digits: String,
+}
 
 /// Given to the phone once its QR token was accepted, so only that phone can collect the approval.
 #[derive(Debug)]
-pub struct Ticket { pub secret: String, pub digits: String, pub approval: Approval }
+pub struct Ticket {
+    pub secret: String,
+    pub digits: String,
+    pub approval: Approval,
+}
 
 #[derive(Debug, PartialEq)]
-pub enum Claim { Waiting, Approved { credential: String, device: Device }, Refused }
+pub enum Claim {
+    Waiting,
+    Approved { credential: String, device: Device },
+    Refused,
+}
 
-struct Pending { approval: Approval, ticket: Hash, expires: u64, decision: Option<bool> }
+struct Pending {
+    approval: Approval,
+    ticket: Hash,
+    expires: u64,
+    decision: Option<bool>,
+}
 
 #[derive(Default)]
-struct Inner { token: Option<(Hash, u64)>, setup: Option<(Hash, u64)>, install: Option<(Hash, u64, String)>, pending: Option<Pending>, devices: Vec<Stored> }
+struct Inner {
+    token: Option<(Hash, u64)>,
+    setup: Option<(Hash, u64)>,
+    install: Option<(Hash, u64, String)>,
+    pending: Option<Pending>,
+    devices: Vec<Stored>,
+}
 
-pub struct Access { inner: Mutex<Inner>, file: Option<PathBuf>, revoked: broadcast::Sender<String> }
+pub struct Access {
+    inner: Mutex<Inner>,
+    file: Option<PathBuf>,
+    revoked: broadcast::Sender<String>,
+}
 
 fn random<const N: usize>() -> [u8; N] {
     let mut b = [0; N];
@@ -50,13 +86,24 @@ fn random<const N: usize>() -> [u8; N] {
     b
 }
 /// 128 random bits as text.
-pub(crate) fn secret() -> String { hex(&random::<16>()) }
-fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
-pub(crate) fn hash(s: &str) -> Hash { digest::digest(&digest::SHA256, s.as_bytes()).as_ref().try_into().unwrap() }
-pub(crate) fn same(a: &Hash, s: &str) -> bool { verify_slices_are_equal(a, &hash(s)).is_ok() }
+pub(crate) fn secret() -> String {
+    hex(&random::<16>())
+}
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+pub(crate) fn hash(s: &str) -> Hash {
+    digest::digest(&digest::SHA256, s.as_bytes()).as_ref().try_into().unwrap()
+}
+pub(crate) fn same(a: &Hash, s: &str) -> bool {
+    verify_slices_are_equal(a, &hash(s)).is_ok()
+}
 fn clean_name(s: &str) -> String {
     let s: String = s.chars().filter(|c| !c.is_control()).take(NAME_MAX).collect();
-    match s.trim() { "" => "iPhone".into(), t => t.into() }
+    match s.trim() {
+        "" => "iPhone".into(),
+        t => t.into(),
+    }
 }
 
 impl Access {
@@ -85,7 +132,9 @@ impl Access {
         i.pending = None;
         (t, now + TOKEN_SECS)
     }
-    pub fn cancel_token(&self) { self.inner.lock().unwrap().token = None; }
+    pub fn cancel_token(&self) {
+        self.inner.lock().unwrap().token = None;
+    }
     pub fn token_ok(&self, t: &str, now: u64) -> bool {
         self.inner.lock().unwrap().token.as_ref().is_some_and(|(h, e)| now < *e && same(h, t))
     }
@@ -103,41 +152,65 @@ impl Access {
     /// Uses up the QR token. The phone then waits for the user to approve it on the PC.
     pub fn redeem(&self, token: &str, name: &str, now: u64) -> Option<Ticket> {
         let mut i = self.inner.lock().unwrap();
-        if !i.token.as_ref().is_some_and(|(h, e)| now < *e && same(h, token)) { return None }
+        if !i.token.as_ref().is_some_and(|(h, e)| now < *e && same(h, token)) {
+            return None;
+        }
         i.token = None;
         let (secret, n) = (hex(&random::<32>()), u32::from_le_bytes(random()) % 10_000);
         let approval = Approval { id: hex(&random::<8>()), name: clean_name(name), digits: format!("{n:04}") };
-        i.pending = Some(Pending { approval: approval.clone(), ticket: hash(&secret), expires: now + APPROVAL_SECS, decision: None });
+        i.pending = Some(Pending {
+            approval: approval.clone(),
+            ticket: hash(&secret),
+            expires: now + APPROVAL_SECS,
+            decision: None,
+        });
         Some(Ticket { secret, digits: approval.digits.clone(), approval })
     }
     pub fn ticket_ok(&self, ticket: &str, now: u64) -> bool {
         self.inner.lock().unwrap().pending.as_ref().is_some_and(|p| now < p.expires && same(&p.ticket, ticket))
     }
     pub fn pending(&self, now: u64) -> Option<Approval> {
-        self.inner.lock().unwrap().pending.as_ref().filter(|p| now < p.expires && p.decision.is_none()).map(|p| p.approval.clone())
+        self.inner
+            .lock()
+            .unwrap()
+            .pending
+            .as_ref()
+            .filter(|p| now < p.expires && p.decision.is_none())
+            .map(|p| p.approval.clone())
     }
     /// The user's answer on the PC. False when that request is no longer open.
     pub fn decide(&self, id: &str, allow: bool, now: u64) -> bool {
         let mut i = self.inner.lock().unwrap();
         match i.pending.as_mut().filter(|p| p.approval.id == id && now < p.expires && p.decision.is_none()) {
-            Some(p) => { p.decision = Some(allow); true }
+            Some(p) => {
+                p.decision = Some(allow);
+                true
+            }
             None => false,
         }
     }
     /// Asked by the waiting phone. Hands out the lasting credential exactly once.
     pub fn claim(&self, ticket: &str, now: u64) -> Result<Claim> {
         let mut i = self.inner.lock().unwrap();
-        let Some(p) = i.pending.as_ref().filter(|p| now < p.expires && same(&p.ticket, ticket)) else { return Ok(Claim::Refused) };
+        let Some(p) = i.pending.as_ref().filter(|p| now < p.expires && same(&p.ticket, ticket)) else {
+            return Ok(Claim::Refused);
+        };
         match p.decision {
             None => return Ok(Claim::Waiting),
-            Some(false) => { i.pending = None; return Ok(Claim::Refused) }
+            Some(false) => {
+                i.pending = None;
+                return Ok(Claim::Refused);
+            }
             Some(true) => {}
         }
         let name = i.pending.take().unwrap().approval.name;
         let (id, secret) = (hex(&random::<8>()), hex(&random::<32>()));
         let d = Stored { id: id.clone(), name, hash: hex(&hash(&secret)), app: None, added: now, last_seen: now };
         i.devices.push(d.clone());
-        if let Err(e) = self.save(&i) { i.devices.pop(); return Err(e) }
+        if let Err(e) = self.save(&i) {
+            i.devices.pop();
+            return Err(e);
+        }
         Ok(Claim::Approved { credential: format!("{id}.{secret}"), device: public(&d) })
     }
 
@@ -147,7 +220,10 @@ impl Access {
         let i = self.inner.lock().unwrap();
         let d = i.devices.iter().find(|d| d.id == id)?;
         let given = hex(&hash(secret));
-        let ok = [Some(&d.hash), d.app.as_ref()].into_iter().flatten().any(|h| verify_slices_are_equal(given.as_bytes(), h.as_bytes()).is_ok());
+        let ok = [Some(&d.hash), d.app.as_ref()]
+            .into_iter()
+            .flatten()
+            .any(|h| verify_slices_are_equal(given.as_bytes(), h.as_bytes()).is_ok());
         ok.then(|| public(d))
     }
 
@@ -157,23 +233,37 @@ impl Access {
         self.inner.lock().unwrap().install = Some((hash(&t), now + INSTALL_SECS, id.into()));
         t
     }
-    pub fn install_ok(&self, t: &str, now: u64) -> bool { install_for(&self.inner.lock().unwrap(), t, now).is_some() }
+    pub fn install_ok(&self, t: &str, now: u64) -> bool {
+        install_for(&self.inner.lock().unwrap(), t, now).is_some()
+    }
     /// Uses up the link. The app's key belongs to the same phone, so revoking the phone ends both.
     pub fn redeem_install(&self, t: &str, now: u64) -> Result<Option<String>> {
         let mut i = self.inner.lock().unwrap();
         let Some(n) = install_for(&i, t, now) else { return Ok(None) };
         let secret = hex(&random::<32>());
         let old = i.devices[n].app.replace(hex(&hash(&secret)));
-        if let Err(e) = self.save(&i) { i.devices[n].app = old; return Err(e) }
+        if let Err(e) = self.save(&i) {
+            i.devices[n].app = old;
+            return Err(e);
+        }
         i.install = None;
         Ok(Some(format!("{}.{secret}", i.devices[n].id)))
     }
-    pub fn devices(&self) -> Vec<Device> { self.inner.lock().unwrap().devices.iter().map(public).collect() }
-    pub fn seen(&self, id: &str, now: u64) -> Result<()> { self.edit(id, |d| d.last_seen = now) }
-    pub fn rename(&self, id: &str, name: &str) -> Result<()> { let n = clean_name(name); self.edit(id, |d| d.name = n) }
+    pub fn devices(&self) -> Vec<Device> {
+        self.inner.lock().unwrap().devices.iter().map(public).collect()
+    }
+    pub fn seen(&self, id: &str, now: u64) -> Result<()> {
+        self.edit(id, |d| d.last_seen = now)
+    }
+    pub fn rename(&self, id: &str, name: &str) -> Result<()> {
+        let n = clean_name(name);
+        self.edit(id, |d| d.name = n)
+    }
     fn edit(&self, id: &str, f: impl FnOnce(&mut Stored)) -> Result<()> {
         let mut i = self.inner.lock().unwrap();
-        if let Some(d) = i.devices.iter_mut().find(|d| d.id == id) { f(d) }
+        if let Some(d) = i.devices.iter_mut().find(|d| d.id == id) {
+            f(d)
+        }
         self.save(&i)
     }
     /// Forgets a phone and tells open connections to close.
@@ -184,14 +274,18 @@ impl Access {
         let _ = self.revoked.send(id.into());
         self.save(&i)
     }
-    pub fn on_revoke(&self) -> broadcast::Receiver<String> { self.revoked.subscribe() }
+    pub fn on_revoke(&self) -> broadcast::Receiver<String> {
+        self.revoked.subscribe()
+    }
 }
 
 fn install_for(i: &Inner, t: &str, now: u64) -> Option<usize> {
     let (_, _, id) = i.install.as_ref().filter(|(h, e, _)| now < *e && same(h, t))?;
     i.devices.iter().position(|d| d.id == *id)
 }
-fn public(d: &Stored) -> Device { Device { id: d.id.clone(), name: d.name.clone(), added: d.added, last_seen: d.last_seen } }
+fn public(d: &Stored) -> Device {
+    Device { id: d.id.clone(), name: d.name.clone(), added: d.added, last_seen: d.last_seen }
+}
 
 #[cfg(test)]
 mod tests {
@@ -201,7 +295,10 @@ mod tests {
         let (t, _) = a.issue_token(0);
         let k = a.redeem(&t, "Phone", 1).unwrap();
         assert!(a.decide(&k.approval.id, true, 2));
-        match a.claim(&k.secret, 3).unwrap() { Claim::Approved { credential, .. } => credential, x => panic!("{x:?}") }
+        match a.claim(&k.secret, 3).unwrap() {
+            Claim::Approved { credential, .. } => credential,
+            x => panic!("{x:?}"),
+        }
     }
 
     #[test]
@@ -241,7 +338,11 @@ mod tests {
         let mut gone = a.on_revoke();
         let c = paired(&a);
         let id = a.device(&c).unwrap().id;
-        assert!(a.device(&format!("{id}.{}", "0".repeat(64))).is_none() && a.device(&id).is_none() && a.device("").is_none());
+        assert!(
+            a.device(&format!("{id}.{}", "0".repeat(64))).is_none()
+                && a.device(&id).is_none()
+                && a.device("").is_none()
+        );
         a.revoke(&id).unwrap();
         assert!(a.device(&c).is_none());
         assert_eq!(gone.try_recv().unwrap(), id);
@@ -272,12 +373,19 @@ mod tests {
         assert!(a.redeem_install(&t, 10 + INSTALL_SECS).unwrap().is_none(), "expired");
         let app = a.redeem_install(&t, 11).unwrap().unwrap();
         assert!(a.redeem_install(&t, 12).unwrap().is_none(), "single use");
-        assert!(app != c && a.device(&app).unwrap().id == id && a.device(&c).unwrap().id == id && a.devices().len() == 1);
+        assert!(
+            app != c && a.device(&app).unwrap().id == id && a.device(&c).unwrap().id == id && a.devices().len() == 1
+        );
         let next = a.redeem_install(&a.issue_install(&id, 20), 21).unwrap().unwrap();
         assert!(a.device(&app).is_none() && a.device(&next).is_some(), "installing again replaces the old key");
         let late = a.issue_install(&id, 30);
         a.revoke(&id).unwrap();
-        assert!(a.device(&next).is_none() && a.device(&c).is_none() && !a.install_ok(&late, 31) && a.redeem_install(&late, 31).unwrap().is_none());
+        assert!(
+            a.device(&next).is_none()
+                && a.device(&c).is_none()
+                && !a.install_ok(&late, 31)
+                && a.redeem_install(&late, 31).unwrap().is_none()
+        );
     }
 
     #[test]
