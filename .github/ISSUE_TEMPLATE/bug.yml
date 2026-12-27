@@ -1,0 +1,57 @@
+name: Bug
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "This issue may be public. Please leave out pairing links, the OBS feed's address and anything else you want to keep private."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: And what did you expect instead? A picture or a short video helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      placeholder: |
+        1. Open Webcam
+        2. Press Set up webcam
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Iris version or commit
+      description: Under Settings, About. If you built it yourself, also the output of `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: input
+    id: pc
+    attributes:
+      label: PC
+      description: System and version, graphics card. On Linux also the desktop, and X11 or Wayland.
+      placeholder: Windows 11 26H2, RTX 2060
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: iPhone and iOS version
+      placeholder: iPhone 14 Pro Max, iOS 27.4
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options:
+        - At home, own network
+        - Anywhere, with Tailscale
+        - Not connected yet
+  - type: input
+    id: other
+    attributes:
+      label: Other app
+      description: If it is about the webcam or the OBS feed, which app and version?

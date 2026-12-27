@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/xbxstudios/project-iris/security/policy
+    about: Please report it privately, not in an issue.
+  - name: Setup and help
+    url: https://github.com/xbxstudios/project-iris/blob/main/docs/GUIDE.md
+    about: Pairing, webcam, OBS, firewall and uninstalling.

@@ -20,15 +20,21 @@
 </p>
 
 <p align="center">
+  <img src="docs/images/iris.webp" alt="The Iris window: lens and framing controls on the left, the live picture on the right" width="860" />
+</p>
+<p align="center"><sub>The real interface with a simulated phone and a drawn picture.</sub></p>
+
+<p align="center">
   <a href="#what-you-can-do">What you can do</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
-  <a href="#development">Development</a> ·
-  <a href="#security">Security</a> ·
-  <a href="#your-data">Your data</a>
+  <a href="#security-and-your-data">Security and your data</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="#contributing">Contributing</a>
 </p>
 
-> **In development.** The OBS feed has not been tried in OBS yet, and the webcam has not been tested in Zoom or Teams. On Linux, nothing has been tried with a real iPhone or a graphics card yet. "Iris" is a working name.
+> [!WARNING]
+> **Iris is in development and has no release yet.** An early version ran on Windows 11 with an iPhone 14 Pro Max. The newest code has only been tested with a simulated phone on Linux, not on a real Windows PC, iPhone or graphics card. Neither the webcam in Zoom and Teams nor the feed in OBS has been tried. [Still to test](docs/TESTING.md) has the full list.
 
 ## What you can do
 
@@ -44,7 +50,9 @@
 
 ## Quick start
 
-There is no download yet, so you build Iris yourself. You need Rust 1.99 or newer, Node 24 or newer and [pnpm](https://pnpm.io/installation), and also:
+### 1. Build Iris
+
+There is no download yet. You need Rust 1.99 or newer, Node 24 or newer and [pnpm](https://pnpm.io/installation), and also:
 
 - **Windows 11:** the Windows 11 SDK.
 - **Linux:** the libraries below. Names are for Ubuntu 24.04, the only system tried so far.
@@ -55,14 +63,14 @@ There is no download yet, so you build Iris yourself. You need Rust 1.99 or newe
   ```
 
 ```sh
-cd apps/desktop
+git clone https://github.com/xbxstudios/project-iris
+cd project-iris/apps/desktop
 pnpm install
-pnpm app             # run while developing
 pnpm app:build       # makes target/release/iris-desktop, .exe on Windows
 pnpm app:package     # Linux: makes a .deb in target/release/bundle/deb
 ```
 
-Then connect the phone:
+### 2. Connect the phone
 
 1. Iris asks where you will use the iPhone. Safari allows the camera only on secure pages, and there are two ways to get one:
 
@@ -115,33 +123,14 @@ The video is a native layer under a see-through interface, so it never passes th
 
 The display name is `productName` in [`tauri.conf.json`](apps/desktop/src-tauri/tauri.conf.json), and nowhere else.
 
-## Development
+## Security and your data
 
-| Command | Where | What it does |
-| --- | --- | --- |
-| `pnpm build` | `apps/desktop` | Type check and build of the interface and the phone page. Rust needs it once before it compiles. |
-| `cargo test --workspace` | root | Protocol, pairing, security, video and updater tests |
-| `pnpm dev` | `apps/desktop` | The interface alone, in a browser, with a simulated phone. `?s=approval` opens a state from [`fake.ts`](apps/desktop/src/fake.ts). |
-| `pnpm app:installer` | `apps/desktop` | The installer for Windows, see [Releasing](docs/RELEASING.md) |
-| `pnpm app:package` | `apps/desktop` | The package for Ubuntu and Debian |
-| `cargo run -p iris-media --example webcam -- list` | root | How Windows lists the webcam right now |
+- **Only your own devices.** Iris listens on your home network and Tailscale addresses, never on a public one. Each phone has to be allowed on the PC once, and everything else is refused.
+- **Encrypted.** Video goes from the phone to your PC, with no server of ours in between. At home, the certificate comes from an authority that is made on your PC and can vouch only for private addresses.
+- **No telemetry, no account.** The only thing the installed Windows app asks for by itself is a new version on GitHub, which you can turn off under **Settings**, **About**. An update has to be signed with the project's key and waits for you to press the button.
+- **Your files stay with you.** Settings, phones and certificates are in `%LOCALAPPDATA%\dev.iris.desktop`, on Linux in `~/.local/share/dev.iris.desktop`. Recordings and snapshots are in the folder `Iris` in your videos unless you choose another one.
 
-## Security
-
-- Iris listens only on your home network and Tailscale addresses, port 8443, never on a public one.
-- Every request needs a pairing code, a waiting approval or a remembered phone. Everything else gets a 403.
-- A pairing code works once and expires after five minutes. Certificate steps on a phone make it last longer, see below.
-- The local certificate authority is made on your PC. It can vouch only for private addresses. On Windows its key is encrypted for your account. On Linux the key is a plain file that only your account can read, like an SSH key, so a backup or another program running as you could copy it.
-- While the first code for the home network is on screen, port 8480 offers the public certificate and a page that explains it, over plain HTTP and with its own code. The pairing code is behind the `#` of the address, so it never leaves the phone unencrypted.
-- A phone that opened these steps has half an hour for them. The number on both screens still has to be allowed on the PC.
-- The OBS feed is off until you turn it on. It listens on this PC only, port 8481, and answers only to its own address, which holds a secret key.
-- Updates install only if they are signed with the project's key, and only when you press the button.
-
-## Your data
-
-Settings, phones and certificates are in `%LOCALAPPDATA%\dev.iris.desktop`, on Linux in `~/.local/share/dev.iris.desktop`. Recordings and snapshots are in the folder `Iris` in your videos unless you choose another folder. There is no telemetry. The installed Windows app asks GitHub for a new version every four hours, which you can turn off under **Settings**, **About**.
-
-To remove everything, see [Uninstall](docs/GUIDE.md#uninstall).
+[SECURITY.md](SECURITY.md) has the details and says how to report a problem. To remove everything, see [Uninstall](docs/GUIDE.md#uninstall).
 
 ## Limits of iOS
 
@@ -155,14 +144,20 @@ To remove everything, see [Uninstall](docs/GUIDE.md#uninstall).
 | Guide | What's in it |
 | --- | --- |
 | [Setup and help](docs/GUIDE.md) | Webcam, recording, OBS, Home Screen app, firewall, updates, uninstall |
+| [Contributing](CONTRIBUTING.md) | Setup for development, checks, commits and pull requests |
+| [Security](SECURITY.md) | How Iris protects itself, and how to report a problem |
 | [Still to test](docs/TESTING.md) | What a person still has to try on real devices |
 | [Releasing](docs/RELEASING.md) | Versions, the signing key and publishing |
 | [Handoff](docs/HANDOFF.md) | Where the work stands and what comes next |
 | [Own webcam driver](docs/webcam-driver.md) | Which kind it is, how it is signed, and the other ways |
 | [Spike report](docs/spike-report.md) | Measurements, and the reasons behind the design |
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Trying Iris on real hardware helps most right now. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Credits
 
-Icons from the free [Nucleo](https://nucleoapp.com) UI Essential set. Its package states no license terms, so they need checking before a public release.
+Built on [Tauri](https://tauri.app), [str0m](https://github.com/algesten/str0m), [rustls](https://github.com/rustls/rustls), [axum](https://github.com/tokio-rs/axum), [wgpu](https://github.com/gfx-rs/wgpu), [GStreamer](https://gstreamer.freedesktop.org) and [React](https://react.dev). Icons by [Nucleo](https://nucleoapp.com), under [their own license](https://nucleoapp.com/license).
 
 <p align="center"><sub>Badges by <a href="https://shieldcn.dev/">shieldcn</a>.</sub></p>
