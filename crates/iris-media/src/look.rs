@@ -37,7 +37,7 @@ impl Default for Look {
     }
 }
 
-/// Size of the dark, blurred copy behind the preview. Stretched over the window it stays soft, and it costs almost nothing.
+/// Size of the dark, blurred copy behind the preview. Stretched over the preview section it stays soft, and it costs almost nothing.
 pub(crate) const GLOW: (u32, u32) = (64, 36);
 
 /// Where each point of the finished picture comes from in the camera picture.

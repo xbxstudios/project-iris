@@ -16,14 +16,13 @@ use std::{
     time::{Duration, Instant},
 };
 use windows::Win32::{
-    Foundation::{HMODULE, HWND, POINT, RECT},
+    Foundation::{HMODULE, HWND, POINT},
     Graphics::{
         Direct3D::{Fxc::*, *},
         Direct3D11::*,
         DirectComposition::*,
         Dxgi::{Common::*, IDXGIDevice},
     },
-    UI::WindowsAndMessaging::GetClientRect,
 };
 use windows_core::{Interface, PCSTR};
 
@@ -61,23 +60,24 @@ const EMPTY: [[f32; 4]; 2] = [[16.0 / 255.0; 4], [128.0 / 255.0; 4]];
 const GLOW_EVERY: Duration = Duration::from_millis(66);
 
 struct Layer {
-    hwnd: HWND,
     dc: IDCompositionDevice,
     _target: IDCompositionTarget,
     root: IDCompositionVisual,
     black: IDCompositionVisual,
-    /// The dark, blurred copy, stretched over the whole window.
-    glow: IDCompositionVisual,
-    spread: IDCompositionScaleTransform,
-    glowing: (IDCompositionSurface, Option<Instant>),
-    clipped: IDCompositionVisual,
-    video: IDCompositionVisual,
-    clip: IDCompositionRectangleClip,
-    /// Stretches the picture on its way to a new size. Only there while it glides.
-    scale: Option<IDCompositionScaleTransform>,
+    video: Piece,
+    /// The dark, blurred copy, stretched over the preview section around the video.
+    glow: Piece,
     surface: Option<(IDCompositionSurface, u32, u32)>,
+    blurred: (IDCompositionSurface, Option<Instant>),
     attached: bool,
+}
+/// Something that fills a rectangle with round corners, and glides with it.
+struct Piece {
+    frame: IDCompositionVisual,
+    clip: IDCompositionRectangleClip,
+    content: IDCompositionVisual,
     glide: Glide,
+    gliding: bool,
 }
 
 struct Inner {
@@ -358,19 +358,19 @@ impl Inner {
 
     /// Draws the canvas at exactly the size it is shown, then hands picture and position to Windows in one step.
     fn present(&mut self) -> Result<()> {
-        if let Some(l) = self.layer.as_mut().filter(|l| l.scale.is_some() && !l.glide.moving()) {
-            l.rest()?;
+        if let Some(l) = &mut self.layer {
+            l.settle()?;
         }
         let (Some(c), Some(l)) = (&self.canvas, &self.layer) else { return Ok(()) };
         let (w, h) = (
-            ((l.glide.to[2] - l.glide.to[0]).round() as u32).clamp(1, 8192),
-            ((l.glide.to[3] - l.glide.to[1]).round() as u32).clamp(1, 8192),
+            ((l.video.glide.to[2] - l.video.glide.to[0]).round() as u32).clamp(1, 8192),
+            ((l.video.glide.to[3] - l.video.glide.to[1]).round() as u32).clamp(1, 8192),
         );
         let view = c.view.clone();
         unsafe {
             if l.surface.as_ref().map(|s| (s.1, s.2)) != Some((w, h)) {
                 let s = l.dc.CreateSurface(w, h, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_IGNORE)?;
-                l.video.SetContent(&s)?;
+                l.video.content.SetContent(&s)?;
                 self.layer.as_mut().unwrap().surface = Some((s, w, h));
             }
             let l = self.layer.as_ref().unwrap();
@@ -382,17 +382,17 @@ impl Inner {
                 .map(|rt| self.draw(&rt, [at.x as f32, at.y as f32, w as f32, h as f32], &self.show, &[Some(view)]));
             s.EndDraw()?;
             drawn?;
-            if self.visible && (!l.attached || l.glowing.1.is_none_or(|t| t.elapsed() >= GLOW_EVERY)) {
+            if self.visible && (!l.attached || l.blurred.1.is_none_or(|t| t.elapsed() >= GLOW_EVERY)) {
                 self.glow()?;
             }
             let l = self.layer.as_ref().unwrap();
             if self.visible != l.attached {
                 if self.visible {
-                    l.root.AddVisual(&l.glow, true, &l.black)?;
-                    l.root.AddVisual(&l.clipped, true, &l.glow)?;
+                    l.root.AddVisual(&l.glow.frame, true, &l.black)?;
+                    l.root.AddVisual(&l.video.frame, true, &l.glow.frame)?;
                 } else {
-                    l.root.RemoveVisual(&l.clipped)?;
-                    l.root.RemoveVisual(&l.glow)?;
+                    l.root.RemoveVisual(&l.video.frame)?;
+                    l.root.RemoveVisual(&l.glow.frame)?;
                 }
                 self.layer.as_mut().unwrap().attached = self.visible;
             }
@@ -404,7 +404,7 @@ impl Inner {
     /// Refreshes the blurred copy behind the preview. No other output ever sees it.
     fn glow(&mut self) -> Result<()> {
         let (Some(c), Some(l)) = (&self.canvas, &self.layer) else { return Ok(()) };
-        let (s, mut at) = (&l.glowing.0, POINT::default());
+        let (s, mut at) = (&l.blurred.0, POINT::default());
         unsafe {
             let t: ID3D11Texture2D = s.BeginDraw(None, &mut at)?;
             let area = [at.x as f32, at.y as f32, GLOW.0 as f32, GLOW.1 as f32];
@@ -412,7 +412,7 @@ impl Inner {
             s.EndDraw()?;
             drawn?;
         }
-        self.layer.as_mut().unwrap().glowing.1 = Some(Instant::now());
+        self.layer.as_mut().unwrap().blurred.1 = Some(Instant::now());
         Ok(())
     }
 }
@@ -423,12 +423,7 @@ impl Layer {
             let dc: IDCompositionDevice = DCompositionCreateDevice(&dev.cast::<IDXGIDevice>()?)?;
             // Not topmost, which puts it under the interface.
             let target = dc.CreateTargetForHwnd(hwnd, false)?;
-            let (root, clipped, video) = (dc.CreateVisual()?, dc.CreateVisual()?, dc.CreateVisual()?);
-            let clip = dc.CreateRectangleClip()?;
-            video.SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR)?;
-            clipped.SetClip(&clip)?;
-            clipped.SetBorderMode(DCOMPOSITION_BORDER_MODE_SOFT)?;
-            clipped.AddVisual(&video, true, None)?;
+            let (root, video, glow) = (dc.CreateVisual()?, Piece::new(&dc)?, Piece::new(&dc)?);
             // The window itself is see-through, so this layer is its black background.
             let (black, grow, mut at) = (dc.CreateVisual()?, dc.CreateScaleTransform()?, POINT::default());
             let s = dc.CreateSurface(8, 8, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_IGNORE)?;
@@ -441,56 +436,79 @@ impl Layer {
             grow.SetScaleY2(4000.0)?;
             black.SetTransform(&grow)?;
             root.AddVisual(&black, false, None)?;
-            let (glow, spread) = (dc.CreateVisual()?, dc.CreateScaleTransform()?);
             let blurred = dc.CreateSurface(GLOW.0, GLOW.1, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_IGNORE)?;
-            glow.SetContent(&blurred)?;
-            glow.SetTransform(&spread)?;
-            glow.SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR)?;
+            glow.content.SetContent(&blurred)?;
             target.SetRoot(&root)?;
             dc.Commit()?;
             Ok(Self {
-                hwnd,
                 dc,
                 _target: target,
                 root,
                 black,
-                glow,
-                spread,
-                glowing: (blurred, None),
-                clipped,
                 video,
-                clip,
-                scale: None,
+                glow,
                 surface: None,
+                blurred: (blurred, None),
                 attached: false,
-                glide: Glide::default(),
             })
         }
     }
-    fn curve(&self, a: f32, b: f32) -> Result<IDCompositionAnimation> {
-        unsafe {
-            let n = self.dc.CreateAnimation()?;
-            for (i, w) in CURVE.windows(2).enumerate() {
-                n.AddCubic((i as f32 * STEP) as f64, a + (b - a) * w[0], (b - a) * (w[1] - w[0]) / STEP, 0.0, 0.0)?;
+    fn place(&mut self, p: Place) -> Result<()> {
+        let way = self.video.glide.place(p);
+        self.video.go(&self.dc, way, (p.w, p.h), 0.0)?;
+        let way = self.glow.glide.stage(p);
+        self.glow.go(&self.dc, way, INNER, 1.0)
+    }
+    /// Ends what has arrived, so nothing of a glide can stay behind.
+    fn settle(&mut self) -> Result<()> {
+        let v = self.video.glide.to;
+        for (x, size, rim) in [(&mut self.video, (v[2] - v[0], v[3] - v[1]), 0.0), (&mut self.glow, INNER, 1.0)] {
+            if x.gliding && !x.glide.moving() {
+                x.go(&self.dc, (x.glide.to, x.glide.to, false), size, rim)?;
             }
-            n.End(GLIDE as f64, b)?;
-            Ok(n)
+        }
+        Ok(())
+    }
+}
+/// The blurred copy without its outer texels, which fade out and so lie outside the section.
+const INNER: (f32, f32) = ((GLOW.0 - 2) as f32, (GLOW.1 - 2) as f32);
+
+fn curve(dc: &IDCompositionDevice, a: f32, b: f32) -> Result<IDCompositionAnimation> {
+    unsafe {
+        let n = dc.CreateAnimation()?;
+        for (i, w) in CURVE.windows(2).enumerate() {
+            n.AddCubic((i as f32 * STEP) as f64, a + (b - a) * w[0], (b - a) * (w[1] - w[0]) / STEP, 0.0, 0.0)?;
+        }
+        n.End(GLIDE as f64, b)?;
+        Ok(n)
+    }
+}
+
+impl Piece {
+    fn new(dc: &IDCompositionDevice) -> Result<Self> {
+        unsafe {
+            let (frame, content, clip) = (dc.CreateVisual()?, dc.CreateVisual()?, dc.CreateRectangleClip()?);
+            content.SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR)?;
+            frame.SetClip(&clip)?;
+            frame.SetBorderMode(DCOMPOSITION_BORDER_MODE_SOFT)?;
+            frame.AddVisual(&content, true, None)?;
+            Ok(Self { frame, clip, content, glide: Glide::default(), gliding: false })
         }
     }
 
-    /// Glides from wherever the picture is right now, or jumps there.
-    fn place(&mut self, p: Place) -> Result<()> {
-        let (from, to, glide): (Rect, Rect, bool) = self.glide.place(p);
+    /// Glides to its new place, or jumps there. `size` is how large the content is by itself, `rim` how much of it lies
+    /// outside on every side.
+    fn go(
+        &mut self,
+        dc: &IDCompositionDevice,
+        (from, to, glide): (Rect, Rect, bool),
+        size: (f32, f32),
+        rim: f32,
+    ) -> Result<()> {
+        let scale = |r: Rect| ((r[2] - r[0]) / size.0, (r[3] - r[1]) / size.1);
+        let (a, b, r) = (scale(from), scale(to), self.glide.radius);
+        let (c, v) = (&self.clip, &self.content);
         unsafe {
-            // One texel wider than the window on every side, because the outer ones fade out.
-            let mut win = RECT::default();
-            GetClientRect(self.hwnd, &mut win)?;
-            let (kx, ky) = (win.right as f32 / (GLOW.0 - 2) as f32, win.bottom as f32 / (GLOW.1 - 2) as f32);
-            self.spread.SetScaleX2(kx)?;
-            self.spread.SetScaleY2(ky)?;
-            self.glow.SetOffsetX2(-kx)?;
-            self.glow.SetOffsetY2(-ky)?;
-            let c = &self.clip;
             for f in [
                 IDCompositionRectangleClip::SetTopLeftRadiusX2,
                 IDCompositionRectangleClip::SetTopLeftRadiusY2,
@@ -501,40 +519,38 @@ impl Layer {
                 IDCompositionRectangleClip::SetBottomRightRadiusX2,
                 IDCompositionRectangleClip::SetBottomRightRadiusY2,
             ] {
-                f(c, p.radius)?;
+                f(c, r)?;
             }
             if glide {
-                c.SetLeft(&self.curve(from[0], to[0])?)?;
-                c.SetTop(&self.curve(from[1], to[1])?)?;
-                c.SetRight(&self.curve(from[2], to[2])?)?;
-                c.SetBottom(&self.curve(from[3], to[3])?)?;
-                self.video.SetOffsetX(&self.curve(from[0], to[0])?)?;
-                self.video.SetOffsetY(&self.curve(from[1], to[1])?)?;
-                let scale = self.dc.CreateScaleTransform()?;
-                scale.SetScaleX(&self.curve((from[2] - from[0]) / p.w, 1.0)?)?;
-                scale.SetScaleY(&self.curve((from[3] - from[1]) / p.h, 1.0)?)?;
-                self.video.SetTransform(&scale)?;
-                self.scale = Some(scale);
+                c.SetLeft(&curve(dc, from[0], to[0])?)?;
+                c.SetTop(&curve(dc, from[1], to[1])?)?;
+                c.SetRight(&curve(dc, from[2], to[2])?)?;
+                c.SetBottom(&curve(dc, from[3], to[3])?)?;
+                v.SetOffsetX(&curve(dc, from[0] - rim * a.0, to[0] - rim * b.0)?)?;
+                v.SetOffsetY(&curve(dc, from[1] - rim * a.1, to[1] - rim * b.1)?)?;
+                let s = dc.CreateScaleTransform()?;
+                s.SetScaleX(&curve(dc, a.0, b.0)?)?;
+                s.SetScaleY(&curve(dc, a.1, b.1)?)?;
+                v.SetTransform(&s)?;
             } else {
-                self.rest()?;
+                c.SetLeft2(to[0])?;
+                c.SetTop2(to[1])?;
+                c.SetRight2(to[2])?;
+                c.SetBottom2(to[3])?;
+                v.SetOffsetX2(to[0] - rim * b.0)?;
+                v.SetOffsetY2(to[1] - rim * b.1)?;
+                // Always a new one or none, so no scale of a glide can stay behind.
+                if b == (1.0, 1.0) {
+                    v.SetTransform(None)?;
+                } else {
+                    let s = dc.CreateScaleTransform()?;
+                    s.SetScaleX2(b.0)?;
+                    s.SetScaleY2(b.1)?;
+                    v.SetTransform(&s)?;
+                }
             }
         }
-        Ok(())
-    }
-
-    /// Puts the picture where it belongs without any animation or scale, so nothing of a glide can stay behind.
-    fn rest(&mut self) -> Result<()> {
-        let to = self.glide.to;
-        unsafe {
-            self.clip.SetLeft2(to[0])?;
-            self.clip.SetTop2(to[1])?;
-            self.clip.SetRight2(to[2])?;
-            self.clip.SetBottom2(to[3])?;
-            self.video.SetOffsetX2(to[0])?;
-            self.video.SetOffsetY2(to[1])?;
-            self.video.SetTransform(None)?;
-        }
-        self.scale = None;
+        self.gliding = glide;
         Ok(())
     }
 }

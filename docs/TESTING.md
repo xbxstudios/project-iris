@@ -40,7 +40,7 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] The preview is smooth, also at 4K, and stays in place while the window changes size and panels open.
 - [ ] The panel, its background and the live picture move as one when a panel opens or closes, also when you click **Phones** several times quickly.
 - [ ] With the iPhone upright, the video has four round corners, sits in the middle above the zoom buttons and reaches down to the status line, also after maximizing the window while a panel opens.
-- [ ] The space around the video shows a soft, dark, blurred copy of it, without stripes or flicker, also while the window changes size. The webcam, recordings, snapshots and the OBS feed keep their black sides.
+- [ ] Only the preview section around the video shows a soft, dark, blurred copy of it, with round corners and without stripes or flicker. It moves with an opening panel. The sidebar, the title bar and the footer stay black, and so do the sides in the webcam, recordings, snapshots and the OBS feed.
 - [ ] After three seconds without the mouse only the video is left, a running recording stays visible, and the first move brings everything back.
 - [ ] Every adjustment, crop and preset looks the same in the preview, the webcam and a recording.
 - [ ] Iris offers **Update webcam** once, because the camera's source files changed, and not again afterwards.

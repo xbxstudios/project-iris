@@ -30,8 +30,10 @@ pub fn handle(_: &tauri::WebviewWindow) -> isize {
 struct Stage {
     area: gtk::DrawingArea,
     glide: Glide,
+    /// The preview section around the picture.
+    section: Glide,
     picture: Option<cairo::ImageSurface>,
-    /// The blurred copy, and the same stretched over the window. Stretching takes a while, so it is kept.
+    /// The blurred copy, and the same stretched over the section. Stretching takes a while, so it is kept.
     glow: Option<cairo::ImageSurface>,
     back: Option<cairo::ImageSurface>,
     visible: bool,
@@ -58,7 +60,15 @@ pub fn engine(w: &tauri::WebviewWindow) -> Result<Engine> {
     });
     layers.show_all();
     web.grab_focus();
-    STAGE.set(Some(Stage { area, glide: Glide::default(), picture: None, glow: None, back: None, visible: false }));
+    STAGE.set(Some(Stage {
+        area,
+        glide: Glide::default(),
+        section: Glide::default(),
+        picture: None,
+        glow: None,
+        back: None,
+        visible: false,
+    }));
 
     // Only the newest picture counts. If the interface is busy, older ones are dropped instead of piling up.
     let newest = Arc::new(Mutex::new(None));
@@ -84,10 +94,11 @@ fn change(p: Preview) {
         let Some(s) = s else { return };
         match p {
             Preview::Place(p) => {
-                if s.glide.place(p).2 {
+                let (picture, section) = (s.glide.place(p).2, s.section.stage(p).2);
+                if picture || section {
                     s.area.add_tick_callback(|a, _| {
                         a.queue_draw();
-                        if STAGE.with_borrow(|s| s.as_ref().is_some_and(|s| s.glide.moving())) {
+                        if STAGE.with_borrow(|s| s.as_ref().is_some_and(|s| s.glide.moving() || s.section.moving())) {
                             glib::ControlFlow::Continue
                         } else {
                             glib::ControlFlow::Break
@@ -118,7 +129,7 @@ fn surface(width: u32, height: u32, bgra: Vec<u8>) -> Option<cairo::ImageSurface
     let (w, h) = (width as i32, height as i32);
     cairo::ImageSurface::create_for_data(bgra, cairo::Format::Rgb24, w, h, w * 4).ok()
 }
-/// Stretches the blurred copy over a window of this many physical pixels.
+/// Stretches the blurred copy to this many physical pixels.
 fn stretch(glow: &cairo::ImageSurface, w: i32, h: i32) -> Result<cairo::ImageSurface, cairo::Error> {
     let to = cairo::ImageSurface::create(cairo::Format::Rgb24, w, h)?;
     let c = cairo::Context::new(&to)?;
@@ -130,28 +141,8 @@ fn stretch(glow: &cairo::ImageSurface, w: i32, h: i32) -> Result<cairo::ImageSur
     c.paint()?;
     Ok(to)
 }
-/// `k` is how many physical pixels the desktop counts as one.
-fn draw(s: &mut Stage, c: &cairo::Context, k: f64) -> Result<(), cairo::Error> {
-    // The window itself is see-through, so this is its black background.
-    c.set_source_rgb(0.0, 0.0, 0.0);
-    c.paint()?;
-    let Some(p) = s.picture.as_ref().filter(|_| s.visible) else { return Ok(()) };
-    if let Some(g) = &s.glow {
-        let size = ((s.area.allocated_width() as f64 * k) as i32, (s.area.allocated_height() as f64 * k) as i32);
-        if s.back.as_ref().map(|b| (b.width(), b.height())) != Some(size) {
-            s.back = Some(stretch(g, size.0, size.1)?);
-        }
-        c.save()?;
-        c.scale(1.0 / k, 1.0 / k);
-        c.set_source_surface(s.back.as_ref().unwrap(), 0.0, 0.0)?;
-        c.paint()?;
-        c.restore()?;
-    }
-    let [x, y, right, bottom] = s.glide.now().map(|v| v as f64 / k);
-    let (w, h, r) = (right - x, bottom - y, s.glide.radius as f64 / k);
-    if w < 1.0 || h < 1.0 {
-        return Ok(());
-    }
+/// Keeps everything drawn from now on inside a rectangle with round corners.
+fn rounded(c: &cairo::Context, [x, y, right, bottom]: [f64; 4], r: f64) {
     let turn = std::f64::consts::FRAC_PI_2;
     for (i, (cx, cy)) in
         [(right - r, y + r), (right - r, bottom - r), (x + r, bottom - r), (x + r, y + r)].into_iter().enumerate()
@@ -160,6 +151,36 @@ fn draw(s: &mut Stage, c: &cairo::Context, k: f64) -> Result<(), cairo::Error> {
     }
     c.close_path();
     c.clip();
+}
+/// `k` is how many physical pixels the desktop counts as one.
+fn draw(s: &mut Stage, c: &cairo::Context, k: f64) -> Result<(), cairo::Error> {
+    // The window itself is see-through, so this is its black background.
+    c.set_source_rgb(0.0, 0.0, 0.0);
+    c.paint()?;
+    let Some(p) = s.picture.as_ref().filter(|_| s.visible) else { return Ok(()) };
+    if let Some(g) = &s.glow {
+        // Kept in the size it glides to, and squeezed on the way there.
+        let ([l, t, r, b], to) = (s.section.now().map(|v| v as f64), s.section.to());
+        let size = (((to[2] - to[0]) as i32).max(1), ((to[3] - to[1]) as i32).max(1));
+        if s.back.as_ref().map(|b| (b.width(), b.height())) != Some(size) {
+            s.back = Some(stretch(g, size.0, size.1)?);
+        }
+        c.save()?;
+        c.scale(1.0 / k, 1.0 / k);
+        rounded(c, [l, t, r, b], s.section.radius as f64);
+        c.translate(l, t);
+        c.scale((r - l) / size.0 as f64, (b - t) / size.1 as f64);
+        c.set_source_surface(s.back.as_ref().unwrap(), 0.0, 0.0)?;
+        c.source().set_extend(cairo::Extend::Pad);
+        c.paint()?;
+        c.restore()?;
+    }
+    let [x, y, right, bottom] = s.glide.now().map(|v| v as f64 / k);
+    let (w, h) = (right - x, bottom - y);
+    if w < 1.0 || h < 1.0 {
+        return Ok(());
+    }
+    rounded(c, [x, y, right, bottom], s.glide.radius as f64 / k);
     c.translate(x, y);
     c.scale(w / p.width() as f64, h / p.height() as f64);
     c.set_source_surface(p, 0.0, 0.0)?;

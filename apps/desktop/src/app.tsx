@@ -151,6 +151,7 @@ function usePlacement(open: boolean, solo: boolean, picture: [number, number] | 
       w: Math.round(fw * dpr),
       h: Math.round(fh * dpr),
       radius: ROUND * dpr,
+      stage: [left, TOP, left + sw, TOP + sh].map(v => Math.round(v * dpr)) as [number, number, number, number],
       glide,
     })
     if (!glide) {
@@ -168,7 +169,7 @@ function usePlacement(open: boolean, solo: boolean, picture: [number, number] | 
       const [ax, ay] = n.dataset.ride!.split(' ').map(Number)
       ride(n, old.x + old.w * ax - x - fw * ax, old.y + old.h * ay - y - fh * ay)
     }
-  }, [left, x, y, fw, fh, dpr])
+  }, [left, x, y, fw, fh, sw, sh, dpr])
   return { stage, left, bottom, fit }
 }
 
