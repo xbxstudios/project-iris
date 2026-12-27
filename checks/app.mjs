@@ -117,7 +117,8 @@ export async function start({ data, port, dbg, stdio = 'ignore', args = [] }) {
   }
 }
 
-/** Pictures the app's own window and gives the colors at three points: twice the video, once the bar below it. */
+/** Pictures the app's own window and gives the colors at five points: twice the video, the footer, the sidebar and the
+ * backdrop below a sideways video. */
 export function shot(pid, file) {
   if (!linux)
     return execFileSync('powershell.exe', [
@@ -138,6 +139,8 @@ export function shot(pid, file) {
   return [
     [0.68, 0.35],
     [0.5, 0.3],
+    [0.68, 0.97],
+    [0.025, 0.75],
     [0.68, 0.93],
   ]
     .map(([x, y]) =>

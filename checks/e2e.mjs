@@ -132,7 +132,8 @@ try {
     .split(' ')
     .map(c => c.split(',').map(Number))
   ok('controls come in and the video moves over', after[0][1] > 80 && (await ui.ev("!document.querySelector('.solo')")))
-  ok('dock stays black', Math.max(...after[2]) < 30)
+  ok('footer and sidebar stay black', Math.max(...after[2], ...after[3]) < 5, after.join(' | '))
+  ok('the backdrop fills the preview around the video', after[4][1] > 20 && after[4][1] < 80, after.join(' | '))
   globalThis.X = { ui, ph, st, cmd, phase, ok, shot, sleep, app, data, port, root, s }
   if (process.argv[2]) await (await import('./' + process.argv[2])).default(globalThis.X)
   await ui.collect?.()
