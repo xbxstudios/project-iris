@@ -47,7 +47,7 @@ const press = t =>
 
 await go('s=live')
 await tab('Scenes')
-ok('says what scenes are', /Keeps crop/.test(await b.ev("document.querySelector('.panel').innerText")))
+ok('says what scenes are', /Save the whole picture/.test(await b.ev("document.querySelector('.panel').innerText")))
 await b.shot(D + '/out/scenes-empty.png')
 // 1. the whole desk
 await tab('Image')

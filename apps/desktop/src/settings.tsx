@@ -1,19 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, type State } from './api'
 import { lasts } from './capture'
-import { Icon, type IconName } from './controls'
+import { Icon, Row, type IconName } from './controls'
 import icon from './icon.png'
 import { Address } from './messages'
 
-const Row = ({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) => (
-  <div className="set-row">
-    <div>
-      {title}
-      {note && <small>{note}</small>}
-    </div>
-    {children}
-  </div>
-)
 const Toggle = ({
   title,
   note,
@@ -70,14 +61,14 @@ function General({ s, say, go }: { s: State; say(t: string): void; go(tab: 'Webc
             Open
           </button>
         </Row>
-        <Row title="App data" note="Settings, phones and certificates">
+        <Row title="App data" note="Folder with settings, phones and certificates">
           <button className="soft" onClick={() => api.send({ do: 'open', what: 'data' })}>
-            Show folder
+            Open
           </button>
         </Row>
         <Row title="Log" note="Errors, for bug reports">
           <button className="soft" onClick={() => api.send({ do: 'open', what: 'log' })}>
-            Show
+            Open
           </button>
         </Row>
       </div>
@@ -117,7 +108,7 @@ function Connection({ s, close }: { s: State; close(): void }) {
           onChange={on => api.send({ do: 'connection', via: 'local', on })}
         />
         {s.useLocal && (
-          <Row title="Phone certificate" note="For a new phone">
+          <Row title="Phone certificate" note="Once for each new phone">
             <button
               className="soft"
               onClick={() => {
@@ -136,7 +127,7 @@ function Connection({ s, close }: { s: State; close(): void }) {
           note={
             <>
               <i className={'dot ' + (s.firewallBlocks ? 'bad' : 'ok still')} />
-              {s.firewallBlocks ? (s.linux ? 'May block your phone' : 'Blocks your phone') : 'Not blocking'}
+              {s.firewallBlocks ? (s.linux ? 'May block your phone' : 'Blocks your phone') : 'Lets your phone in'}
             </>
           }
         >
@@ -153,51 +144,57 @@ function Connection({ s, close }: { s: State; close(): void }) {
 function Recording({ s }: { s: State }) {
   const c = s.capture
   return (
-    <div className="card">
-      <Row
-        title="Save to"
-        note={
-          <span className="path" title={c.folder}>
-            {c.folder}
-          </span>
-        }
-      >
-        <button
-          className="soft"
-          disabled={c.recording !== 'off'}
-          title={c.recording !== 'off' ? 'Stop the recording first' : undefined}
-          onClick={() => api.send({ do: 'chooseFolder' })}
-        >
-          Change
-        </button>
-      </Row>
-      <Row title="Recordings and snapshots">
-        <button className="soft" onClick={() => api.send({ do: 'showCaptures' })}>
-          Show
-        </button>
-      </Row>
-      {c.room != null && (
+    <>
+      <div className="card">
         <Row
-          title="Space for recording"
+          title="Save to"
           note={
-            c.low ? (
-              <>
-                <i className="dot warn" />
-                Almost full
-              </>
-            ) : undefined
+            <span className="path" title={c.folder}>
+              {c.folder}
+            </span>
           }
         >
-          <span className="dim">{lasts(c.room)}</span>
+          <button
+            className="soft"
+            disabled={c.recording !== 'off'}
+            title={c.recording !== 'off' ? 'Stop the recording first' : undefined}
+            onClick={() => api.send({ do: 'chooseFolder' })}
+          >
+            Change
+          </button>
         </Row>
-      )}
-      <Row title="Sound" note="Not recorded. Use OBS if you need it." />
-    </div>
+        <Row title="Recordings and snapshots">
+          <button className="soft" onClick={() => api.send({ do: 'showCaptures' })}>
+            Open
+          </button>
+        </Row>
+        {c.room != null && (
+          <Row
+            title="Space left"
+            note={
+              c.low ? (
+                <>
+                  <i className="dot warn" />
+                  Almost full
+                </>
+              ) : undefined
+            }
+          >
+            <span className="dim">
+              {lasts(c.room)}
+              {c.room >= 60 && ' of video'}
+            </span>
+          </Row>
+        )}
+      </div>
+      <p className="note">Recordings have no sound. Use OBS if you need it.</p>
+    </>
   )
 }
 const KEYS: [string, string[]][] = [
-  ['Record, stop', ['R']],
-  ['Snapshot', ['S']],
+  ['Start or stop recording', ['R']],
+  ['Take a snapshot', ['S']],
+  ['Switch to scene 1 to 9', ['1 – 9']],
   ['Use preset 1 to 9', ['Alt', '1 – 9']],
   ['Close a panel', ['Esc']],
   ['Zoom', ['Mouse wheel']],
@@ -275,8 +272,8 @@ function About({ s }: { s: State }) {
         )}
         {u.is !== 'off' && (
           <Toggle
-            title="Download updates by itself"
-            note="Installs only when you say so"
+            title="Download updates automatically"
+            note="You choose when to install"
             on={s.updatesItself}
             onChange={on => api.send({ do: 'updateByItself', on })}
           />

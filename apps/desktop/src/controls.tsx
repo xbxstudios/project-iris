@@ -18,6 +18,7 @@ import {
   IconRefresh2Outline18,
   IconShieldCheckOutline18,
   IconSlidersOutline18,
+  IconTrashOutline18,
   IconTriangleWarningOutline18,
   IconVideoOutline18,
   IconWandSparkleOutline18,
@@ -58,6 +59,7 @@ const ICONS = {
   Locked: IconLockOutline18,
   Video: IconVideoOutline18,
   Warning: IconTriangleWarningOutline18,
+  Remove: IconTrashOutline18,
   Settings: IconGear2Outline18,
   Keys: IconKeyboardOutline18,
   Info: IconCircleInfoOutline18,
@@ -250,12 +252,45 @@ export function NameField({
   )
 }
 
-/** One short line with a picture, where a paragraph would go unread. */
-export const Fact = ({ icon, children }: { icon: IconName; children: ReactNode }) => (
-  <p className="fact">
-    <Icon name={icon} />
-    <span>{children}</span>
-  </p>
+/** One line of a card: what it is on the left, what can be done on the right. */
+export const Row = ({
+  title,
+  note,
+  full,
+  icon,
+  children,
+}: {
+  title: string
+  note?: ReactNode
+  /** The whole note, where it can be too long for its line. */
+  full?: string
+  icon?: IconName
+  children?: ReactNode
+}) => (
+  <div className={icon || full ? 'set-row way' : 'set-row'}>
+    {icon && <Icon name={icon} />}
+    <div>
+      {title}
+      {note && <small title={full}>{note}</small>}
+    </div>
+    {children}
+  </div>
+)
+/** Asks before something is removed. Closing it again is the easy way out. */
+export const Sure = ({ yes, onYes, onNo }: { yes: string; onYes(): void; onNo(): void }) => (
+  <div className="btns">
+    <button className="soft mini danger" autoFocus onClick={onYes}>
+      {yes}
+    </button>
+    <button className="soft mini" onClick={onNo}>
+      Keep
+    </button>
+  </div>
+)
+export const Bin = ({ label, onClick }: { label: string; onClick(): void }) => (
+  <button className="bin" aria-label={label} title={label} onClick={onClick}>
+    <Icon name="Remove" />
+  </button>
 )
 
 export const Switch = ({

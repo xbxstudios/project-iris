@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type Camera, type Look, type Mode, type State, type Thumb } from './api'
-import { Fact, Group, Icon, NameField, Picture, Radios, Slider, Switch } from './controls'
+import { Bin, Group, Icon, NameField, Picture, Radios, Row, Slider, Sure, Switch } from './controls'
 import { Framing } from './framing'
 import { FLAT, matches, PLAIN, TONES, type Preset } from './look'
 import type { Scene } from './scenes'
@@ -195,19 +195,19 @@ export function QualityPanel({ s }: PanelProps) {
       </Group>
       <div className="kv">
         <span />
-        <span>Asked</span>
-        <span>Actual</span>
+        <span>Wanted</span>
+        <span>Now</span>
         {row('Resolution', p(w.height), t?.width ? p(short) : undefined, short > 0 && short < w.height)}
         {row('Frame rate', String(w.fps), t ? t.fps.toFixed(0) : undefined, !!t && t.fps < w.fps * 0.85)}
         {row('Bitrate', 'Auto', t ? rate(t.kbps) : undefined)}
-        {row('Packet loss', '', t ? t.lossPercent.toFixed(1) + '%' : undefined, !!t && t.lossPercent > 3)}
+        {row('Lost packets', '', t ? t.lossPercent.toFixed(1) + '%' : undefined, !!t && t.lossPercent > 3)}
         {row(
           'Network round trip',
           '',
           t?.rttMs != null ? Math.round(t.rttMs) + ' ms' : undefined,
           !!t?.rttMs && t.rttMs > 150,
         )}
-        {row('Decode and draw', '', t ? t.receiveMs.toFixed(0) + ' ms' : undefined)}
+        {row('Processing', '', t ? t.receiveMs.toFixed(0) + ' ms' : undefined)}
       </div>
     </>
   )
@@ -314,67 +314,64 @@ export function WebcamPanel({ s }: PanelProps) {
   return (
     <>
       <h2>Webcam</h2>
-      <div className="cam">
-        <Icon name="Webcam" big />
-        <div>
+      <div className="card">
+        <div className="cam">
+          <span className="badge">
+            <Icon name="Webcam" />
+          </span>
           <b>{w.status === 'missing' ? s.app : w.name}</b>
           <span className="status">
             <i className={'dot ' + dot} />
             {text}
           </span>
+          {!set && !ask && <Bin label="Remove webcam" onClick={() => setAsk(true)} />}
         </div>
+        {!set && ask && (
+          <div className="sure">
+            <span>Other apps lose this camera.</span>
+            <Sure
+              yes="Remove webcam"
+              onYes={() => {
+                setAsk(false)
+                api.send({ do: 'webcamRemove' })
+              }}
+              onNo={() => setAsk(false)}
+            />
+          </div>
+        )}
       </div>
       {w.problem && (
-        <p className="note bad" role="alert">
+        <p className="alert" role="alert">
+          <Icon name="Warning" />
           {w.problem}
         </p>
       )}
       {set ? (
         <>
-          {w.status === 'outdated' ? (
-            <Fact icon="Warning">Close apps that use the camera first.</Fact>
-          ) : (
-            <Fact icon="Webcam">Use your phone in Discord, OBS and Zoom.</Fact>
-          )}
-          <button
-            className="soft main"
-            disabled={w.status === 'working'}
-            onClick={() => api.send({ do: 'webcamSetUp' })}
-          >
-            {w.status === 'outdated' ? 'Update webcam' : 'Set up webcam'}
-          </button>
-          <Fact icon="Locked">{s.linux ? 'Asks for your password once.' : 'Windows asks for permission once.'}</Fact>
+          <p className="note">
+            {w.status === 'outdated'
+              ? 'Close apps that use the camera, then update.'
+              : 'Makes your phone a camera for Discord, Zoom, OBS and other apps.'}
+          </p>
+          <div className="group">
+            <button
+              className="soft main"
+              disabled={w.status === 'working'}
+              onClick={() => api.send({ do: 'webcamSetUp' })}
+            >
+              {w.status === 'working' ? 'Working…' : w.status === 'outdated' ? 'Update webcam' : 'Set up webcam'}
+            </button>
+            <p className="note mid">{s.linux ? 'Asks for your password once.' : 'Windows asks for permission once.'}</p>
+          </div>
         </>
       ) : (
-        <>
-          <div className="facts">
-            <Fact icon="Check">
-              Choose <b>{w.name}</b> as the camera in the other app.
-            </Fact>
-            <Fact icon="Info">One app at a time, in 1080p.</Fact>
+        <Group title="Use it in another app">
+          <div className="card">
+            <Row icon="Settings" title="Open its video settings" note="Discord, Zoom, OBS and others" />
+            <Row icon="Check" title="Choose this camera" note={w.name} full={w.name} />
           </div>
-          {ask ? (
-            <div className="btns">
-              <button
-                className="soft danger"
-                autoFocus
-                onClick={() => {
-                  setAsk(false)
-                  api.send({ do: 'webcamRemove' })
-                }}
-              >
-                Remove webcam
-              </button>
-              <button className="soft" onClick={() => setAsk(false)}>
-                Keep
-              </button>
-            </div>
-          ) : (
-            <button className="quiet" onClick={() => setAsk(true)}>
-              Remove webcam…
-            </button>
-          )}
-        </>
+          <p className="note">Works in one app at a time, in 1080p.</p>
+        </Group>
       )}
     </>
   )
@@ -403,65 +400,68 @@ export function PhonesPanel({ s }: PanelProps) {
           Add phone
         </button>
       </h2>
-      {!s.devices.length && <p className="note">No phone is allowed to connect yet.</p>}
-      <ul className="phones">
-        {s.devices.map(d => (
-          <li key={d.id}>
-            <NameField label="Phone name" name={d.name} onChange={name => api.send({ do: 'rename', id: d.id, name })} />
-            <small>{s.connected === d.id ? 'Connected' : when(d.lastSeen)}</small>
-            {ask === d.id ? (
-              <div className="btns">
-                <button className="soft mini danger" autoFocus onClick={() => api.send({ do: 'revoke', id: d.id })}>
-                  Remove phone
-                </button>
-                <button className="soft mini" onClick={() => setAsk(null)}>
-                  Keep
-                </button>
-              </div>
-            ) : (
-              <button className="soft mini" aria-label={'Remove ' + d.name} onClick={() => setAsk(d.id)}>
-                Remove
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <Group title="Ways to connect">
-        <Way
-          name="Tailscale"
-          text={
-            s.useTailscale
-              ? s.tailscale?.state === 'ready'
-                ? s.tailscale.name!
-                : 'Needs attention'
-              : 'Works away from home'
-          }
-          on={s.useTailscale}
-          via="tailscale"
-        />
-        <Way
-          name="Home network"
-          text={s.useLocal ? (s.lan ?? 'No network') : 'Works without an account'}
-          on={s.useLocal}
-          via="local"
-        />
-        {s.useLocal && (
-          <button className="soft" onClick={() => api.send({ do: 'certificateSteps', open: true })}>
-            Certificate steps
-          </button>
-        )}
+      {!s.devices.length && <p className="note">No phones yet. Add one to start.</p>}
+      {!!s.devices.length && (
+        <ul className="card phones">
+          {s.devices.map(d => (
+            <li key={d.id}>
+              <i className={'dot still' + (s.connected === d.id ? ' ok' : '')} />
+              <NameField
+                label="Phone name"
+                name={d.name}
+                onChange={name => api.send({ do: 'rename', id: d.id, name })}
+              />
+              <small>{s.connected === d.id ? 'Connected' : when(d.lastSeen)}</small>
+              {ask === d.id ? (
+                <Sure yes="Remove phone" onYes={() => api.send({ do: 'revoke', id: d.id })} onNo={() => setAsk(null)} />
+              ) : (
+                <Bin label={'Remove ' + d.name} onClick={() => setAsk(d.id)} />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Group title="Connect through">
+        <div className="card">
+          <Way
+            name="Home network"
+            text={s.useLocal ? (s.lan ?? 'No network') : 'Works without an account'}
+            on={s.useLocal}
+            via="local"
+          />
+          <Way
+            name="Tailscale"
+            text={
+              s.useTailscale
+                ? s.tailscale?.state === 'ready'
+                  ? s.tailscale.name!
+                  : 'Needs attention'
+                : 'Works away from home'
+            }
+            on={s.useTailscale}
+            via="tailscale"
+          />
+        </div>
       </Group>
+      {s.useLocal && (
+        <Group title="New phone at home?">
+          <div className="card">
+            <Row title="Trust this PC" note="Once per phone">
+              <button className="soft mini" onClick={() => api.send({ do: 'certificateSteps', open: true })}>
+                Show steps
+              </button>
+            </Row>
+          </div>
+        </Group>
+      )}
     </>
   )
 }
-const Way = ({ name, text, on, via }: { name: string; text: string; on: boolean; via: 'tailscale' | 'local' }) => (
-  <div className="way">
-    <span>
-      {name}
-      <small title={text}>{text}</small>
-    </span>
+type WayProps = { name: string; text: string; on: boolean; via: 'tailscale' | 'local' }
+const Way = ({ name, text, on, via }: WayProps) => (
+  <Row title={name} note={text} full={text}>
     <button className="soft mini" onClick={() => api.send(on ? { do: 'showCode', via } : { do: 'use', via })}>
       {on ? 'Show code' : 'Set up'}
     </button>
-  </div>
+  </Row>
 )
