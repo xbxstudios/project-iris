@@ -258,10 +258,16 @@ svg.big {
   pointer-events: none;
   z-index: 2;
 }
+.back {
+  position: absolute;
+  overflow: hidden;
+  border-radius: var(--round);
+  pointer-events: none;
+}
 .screen,
 .veil {
   position: absolute;
-  inset: 0;
+  inset: 0 -300px 0 0;
   border-radius: var(--round);
   opacity: 0;
   transition: opacity 380ms ease;
@@ -365,6 +371,7 @@ svg.big {
 /* Controls */
 .group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 h2,
@@ -799,22 +806,39 @@ kbd {
 .phones {
   list-style: none;
   margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
 }
 .phones li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #141414;
+  gap: 0 10px;
+  padding: 10px 0;
 }
-.phones li > .mini {
-  grid-area: 1/2/3/3;
-  background: var(--hov);
+.phones li .dot {
+  grid-row: 1/3;
+}
+.phones small {
+  grid-column: 2;
+}
+.phones .bin,
+.cam .bin {
+  grid-area: 1/3/3/4;
+}
+.bin {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    transform 120ms var(--out);
+}
+.bin:active {
+  transform: scale(0.94);
 }
 .rename {
   text-overflow: ellipsis;
@@ -863,18 +887,17 @@ kbd {
     transform: translateY(-4px);
   }
 }
-.way {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-  min-height: 38px;
+.way > div {
+  flex: 1;
 }
-.way small {
+.set-row.way small {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.way > svg.i {
+  color: var(--vio2);
 }
 
 .dock {
@@ -1046,24 +1069,59 @@ kbd {
   color: #e6deff;
 }
 .cam {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px;
-  border-radius: 10px;
-  background: #141414;
-}
-.cam svg.big {
-  width: 32px;
-  height: 32px;
-}
-.cam > div {
   display: grid;
-  gap: 2px;
-  min-width: 0;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 14px 0;
+}
+.cam .badge {
+  grid-row: 1/3;
+}
+.badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(124, 77, 255, 0.18);
+  color: var(--vio2);
+}
+.cam b {
+  align-self: end;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .cam .status {
-  white-space: normal;
+  align-self: start;
+  grid-column: 2;
+}
+.sure {
+  padding: 12px 0 14px;
+  display: grid;
+  gap: 10px;
+}
+.alert {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: #2a1412;
+  color: #ffb4ad;
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.panel .soft.main {
+  min-height: 38px;
+}
+.panel .set-row {
+  gap: 10px;
+}
+.note.mid {
+  text-align: center;
 }
 .note b {
   color: var(--text);
@@ -1075,28 +1133,10 @@ kbd {
 .panel .btns {
   margin: 0;
 }
+.panel .phones .btns {
+  margin: 10px 0 4px;
+}
 
-.fact {
-  margin: 0;
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-  color: #c4c4c4;
-  line-height: 18px;
-}
-.fact svg.i {
-  color: var(--vio2);
-}
-.fact b {
-  color: var(--text);
-  font-weight: 600;
-}
-.facts {
-  display: grid;
-  gap: 12px;
-  padding: 0 2px;
-}
 .quiet {
   min-height: 32px;
   padding: 0 10px;
@@ -1287,6 +1327,9 @@ kbd {
   min-height: 54px;
   padding: 8px 0;
   text-align: left;
+}
+.set-row:not(:has(small)) {
+  min-height: 46px;
 }
 .card > * + * {
   border-top: 1px solid #212121;
@@ -1491,33 +1534,33 @@ kbd {
   transform: none;
   transition: none;
 }
-.panel {
+/* Cuts the panel off at the rail, so it slides out from behind it. */
+.drawer {
   position: absolute;
-  left: 64px;
+  left: 60px;
   top: 48px;
   bottom: 12px;
-  width: 280px;
+  width: 284px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+.panel {
+  position: absolute;
+  inset: 0 0 0 4px;
   border-radius: 10px;
   background: var(--p1);
   overflow: hidden;
-  transform: translateX(-20px);
-  opacity: 0;
+  pointer-events: auto;
+  /* As far as the stage moves. app.tsx animates the way. */
+  transform: translateX(-284px);
   visibility: hidden;
-  transform-origin: 0 var(--oy);
-  transition:
-    transform 220ms var(--drawer),
-    opacity 140ms ease,
-    visibility 0s 220ms;
-  z-index: 3;
+  transition: visibility 0s 400ms;
 }
 .open .panel {
   transform: none;
-  opacity: 1;
   visibility: visible;
-  transition:
-    transform 340ms var(--drawer),
-    opacity 180ms ease,
-    visibility 0s;
+  transition: visibility 0s;
 }
 .panel-body {
   position: absolute;
@@ -2453,6 +2496,10 @@ kbd {
   .rec.paused:hover {
     background: #443416;
   }
+  .bin:hover {
+    color: var(--text);
+    background: #242424;
+  }
   .quiet:hover {
     color: var(--text);
   }
@@ -2492,6 +2539,9 @@ kbd {
   *::before,
   *::after {
     transition-property: opacity, background-color, color, visibility !important;
+  }
+  .panel {
+    transition: none !important;
   }
   .spin {
     animation-duration: 2s;

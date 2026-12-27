@@ -173,6 +173,24 @@ await b.shot(dir + '/out/phones.png')
 await b.ev("document.querySelector('.phones .danger').click()")
 await b.sleep(60)
 ok('then removes', await b.ev("window.fake.calls.some(c=>c.do==='revoke')"))
+// The panel, the background and the numbers below move as one, also when the way is cut short.
+const spots = JSON.parse(
+  await b.ev(`(async()=>{
+    const at=q=>document.querySelector(q).getBoundingClientRect().left,tab=document.querySelector('[data-t=Phones]'),all=[]
+    const see=()=>all.push([at('.panel'),at('.back > .screen'),at('.stats')])
+    see()
+    for(const ms of [90,90,450]){tab.click();see();await new Promise(r=>setTimeout(r,ms));see()}
+    return JSON.stringify(all)
+  })()`),
+)
+const apart = i => Math.max(...spots.map(x => Math.abs(x[i] - x[0] - (spots[0][i] - spots[0][0]))))
+ok('the panel and the picture move as one', apart(1) < 1 && apart(2) < 1, JSON.stringify(spots))
+ok(
+  'a click on the way does not jump',
+  [0, 2, 4].every(i => Math.abs(spots[i][0] - spots[i + 1][0]) < 12),
+  JSON.stringify(spots),
+)
+ok('the panel ends closed', spots.at(-1)[0] < spots[0][0] - 280, JSON.stringify(spots))
 ok('no script errors', !b.errors.length, b.errors.join('\n'))
 console.log(`${n - bad}/${n}`)
 b.close()
