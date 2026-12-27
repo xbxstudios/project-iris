@@ -4,9 +4,10 @@
   "type": "module",
   "packageManager": "pnpm@12.23.0",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "types": "cargo test -p iris-desktop -- --ignored write_types && prettier --write src/types.ts",
+    "dev": "pnpm phone && vite",
+    "build": "tsc --noEmit && tsc --noEmit -p ../phone && pnpm phone && vite build",
+    "phone": "vite build --config vite.phone.ts",
+    "types": "pnpm phone && cargo test -p iris-desktop -- --ignored write_types && prettier --write src/types.ts ../phone/src/protocol.ts",
     "format": "prettier --write \"../../{apps,checks,scripts}/**/*.{ts,tsx,js,mjs,css}\" --ignore-path ../../.gitignore",
     "format:check": "prettier --check \"../../{apps,checks,scripts}/**/*.{ts,tsx,js,mjs,css}\" --ignore-path ../../.gitignore",
     "app": "tauri dev",

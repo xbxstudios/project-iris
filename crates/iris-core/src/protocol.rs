@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 pub const VERSION: u32 = 1;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ClientMsg {
     /// Must be the first message.
@@ -22,10 +22,11 @@ pub enum ClientMsg {
     },
     Camera(CameraReport),
     #[serde(other)]
+    #[ts(skip)]
     Unknown,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ServerMsg {
     Welcome {
@@ -46,10 +47,11 @@ pub enum ServerMsg {
         reason: ByeReason,
     },
     #[serde(other)]
+    #[ts(skip)]
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum ErrorCode {
     UnsupportedProtocol,
@@ -57,7 +59,7 @@ pub enum ErrorCode {
     MediaFailed,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum ByeReason {
     Revoked,
@@ -65,7 +67,7 @@ pub enum ByeReason {
     Closing,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ClientInfo {
     pub kind: String,

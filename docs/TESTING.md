@@ -6,12 +6,13 @@ Automated tests use a simulated phone. State on 27 December 2026: the newest cod
 
 ## First on Windows
 
-The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated interface types and the Windows video code in its own folder were only compiled for Windows. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
+The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated types, the Windows video code in its own folder and the phone page's build step were only compiled for Windows or not tried there at all. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
 
 - [ ] `cargo test --workspace --features tauri/custom-protocol` passes. `cargo test -p iris-media` is the part that matters most: video, webcam, recording and the feed's encoder, which has never run.
-- [ ] `pnpm types` in `apps/desktop` leaves `src/types.ts` unchanged.
+- [ ] `pnpm types` in `apps/desktop` leaves `src/types.ts` and `../phone/src/protocol.ts` unchanged.
 - [ ] `node checks/e2e.mjs more.mjs`, `rec.mjs` and `feed.mjs` pass with a debug build.
 - [ ] `bash checks/all.sh` passes.
+- [ ] `pnpm app:installer` builds the phone page too, and the installed app opens it on a phone.
 - [ ] `bash checks/update.sh` installs, updates and removes a test copy.
 
 ## Onboarding
@@ -78,7 +79,12 @@ So far only tried on Ubuntu 24.04 with X11, a simulated phone and no graphics ca
 
 ## On the iPhone
 
+The page's script was split into files and is now put together by a build step. It only ran in Chromium since, never in Safari, so every point here counts again.
+
 - [ ] A new phone pairs through Tailscale, and through the home network.
+- [ ] Locking the phone, switching apps and losing Wi-Fi for a moment each bring the picture back by itself.
+- [ ] **Stop** and **Start camera**, twice in a row, work.
+- [ ] Pinching zooms smoothly, **Torch** and **Flip** work.
 - [ ] A remembered phone reconnects by itself. A removed one is refused.
 - [ ] The quick zoom buttons react at once.
 - [ ] Every lens can be chosen, and the preview matches it.
