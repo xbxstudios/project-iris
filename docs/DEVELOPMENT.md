@@ -2,7 +2,7 @@
 
 For whoever changes the code: where things are, how to check a change, and what is easy to get wrong. Start with [Contributing](../CONTRIBUTING.md).
 
-Also here: [Releasing](RELEASING.md), [Still to test](TESTING.md), why Iris has [no webcam driver of its own](webcam-driver.md), and the [spike report](spike-report.md) with measurements and the reasons behind the design.
+Also here: [Releasing](RELEASING.md) and [Still to test](TESTING.md).
 
 ## How it works
 
@@ -92,7 +92,9 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **Log:** use `log::error!`, `warn!` and `info!` in every crate, never `println!`, because the released app has no console. People attach the file to public issues: never log codes, keys, names of phones or whole addresses. `log_file.rs` cuts out what looks like one, but that is only the second guard. A problem shown on screen gets in by itself.
 - **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed (`build.rs` hashes it).
 - **Webcam name:** Windows adds "(Windows Virtual Camera)". Only an admin can set the plain name, and Windows forgets it when its camera service restarts. Hence the task "Iris webcam name".
+- **No webcam driver of its own:** decided. It would only bring a name that never changes, and people would have to trust a certificate for it. [Pull request 29](https://github.com/xbxstudios/project-iris/pull/29) tried one: it installed, but Windows never listed its camera. The [last version of the evaluation](https://github.com/xbxstudios/project-iris/blob/fed77b00af5d1c4e0f313fbe2685564ac925dc05/docs/webcam-driver.md) has the other ways and the signing rules.
 - **OBS feed:** the encoder is driven directly, because Windows' MP4 writer holds pictures back until the next full one. It runs only while somebody watches, and opens anew when the picture's size changes.
+- **What Safari delivers:** on an iPhone 14 Pro Max, asking for exactly 1080p at 60 fps succeeds but gives 30. Only 720p reached 60. So always show the measured rate. The other measurements from the start are in the [last version of the first report](https://github.com/xbxstudios/project-iris/blob/fed77b00af5d1c4e0f313fbe2685564ac925dc05/docs/spike-report.md).
 - **Zoom:** send only the zoom. Sending torch or white balance with it makes Safari rebuild the camera, which is slow.
 - **Android phones** (`lenses.ts`, `page.ts`): `apple` decides what only Safari needs, `android` only words and names. Android has no "all lenses" camera and just numbers them, so number 0 on the back counts as the main one. `resizeMode: none` stops Firefox from cutting a wide picture out of an upright one. The encoder belongs to the phone, and Chrome can take a moment to list it, hence `canSend`.
 - **Android and the certificate:** since Android 11 no page can start the installation, it has to begin in the settings. Chrome accepts what was added there, Firefox doesn't by default.
