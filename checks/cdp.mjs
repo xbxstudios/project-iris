@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';import fs from 'node:fs';import os from 'node:os';import path from 'node:path'
 export async function browser(w=1180,h=760){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'iris-ui-'));
- const p=spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless=new','--no-first-run','--remote-debugging-port=0','--user-data-dir='+dir,`--window-size=${w},${h}`,'about:blank'],{stdio:'ignore'})
+ const p=spawn(process.env.EDGE||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless=new','--no-first-run','--remote-debugging-port=0','--user-data-dir='+dir,`--window-size=${w},${h}`,'about:blank'],{stdio:'ignore'})
  let port;for(let i=0;i<350&&!port;i++){await new Promise(r=>setTimeout(r,100));try{port=fs.readFileSync(path.join(dir,'DevToolsActivePort'),'utf8').split('\n')[0]}catch{}}
  const t=(await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x=>x.type==='page');return {...await page(t.webSocketDebuggerUrl),close(){try{p.kill()}catch{}}}}
 export async function page(url){const ws=new WebSocket(url);await new Promise(r=>ws.onopen=r);let id=0;const wait=new Map,errors=[];

@@ -157,7 +157,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
       </div>
       <Messages id={s.phase + (s.steps ? '-steps' : s.firewallBlocks ? '-blocked' : '')}>{message(s, say)}</Messages>
     </section>
-    <Settings s={s} open={settings} onClose={() => setSettings(false)} go={t => { setSettings(false); if (usable(t)) change({ open: true, tab: t }) }} />
+    <Settings s={s} say={say} open={settings} onClose={() => setSettings(false)} go={t => { setSettings(false); if (usable(t)) change({ open: true, tab: t }) }} />
     <footer className="dock" style={{ left, right: RIGHT, height: BOTTOM }}><span className="stats">{live && t?.width ? [`${t.width} × ${t.height}`, `${t.fps.toFixed(0)} fps`, rate(t.kbps), t.rttMs != null && `${Math.round(t.rttMs)} ms round trip`, t.path === 'tailscale' && 'Tailscale', s.webcam.inUse && 'Webcam in use'].filter(Boolean).join('  ·  ') : ''}</span>{s.phase !== 'firstRun' && (live || held || s.capture.recording !== 'off' || !!s.capture.count) && <CaptureBar {...{ s, live, say }} />}</footer>
   </div>
 }

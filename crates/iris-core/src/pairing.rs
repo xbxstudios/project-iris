@@ -12,7 +12,7 @@ pub const APPROVAL_SECS: u64 = 120;
 pub const INSTALL_SECS: u64 = 1800;
 const NAME_MAX: usize = 40;
 
-type Hash = [u8; 32];
+pub(crate) type Hash = [u8; 32];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Stored {
@@ -49,9 +49,11 @@ fn random<const N: usize>() -> [u8; N] {
     rand::fill(&mut b).expect("the system random generator failed");
     b
 }
+/// 128 random bits as text.
+pub(crate) fn secret() -> String { hex(&random::<16>()) }
 fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect() }
-fn hash(s: &str) -> Hash { digest::digest(&digest::SHA256, s.as_bytes()).as_ref().try_into().unwrap() }
-fn same(a: &Hash, s: &str) -> bool { verify_slices_are_equal(a, &hash(s)).is_ok() }
+pub(crate) fn hash(s: &str) -> Hash { digest::digest(&digest::SHA256, s.as_bytes()).as_ref().try_into().unwrap() }
+pub(crate) fn same(a: &Hash, s: &str) -> bool { verify_slices_are_equal(a, &hash(s)).is_ok() }
 fn clean_name(s: &str) -> String {
     let s: String = s.chars().filter(|c| !c.is_control()).take(NAME_MAX).collect();
     match s.trim() { "" => "iPhone".into(), t => t.into() }

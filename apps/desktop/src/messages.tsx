@@ -6,8 +6,8 @@ const Ask = ({ icon, title, children, buttons }: { icon?: IconName; title: strin
 const Btn = ({ main, onClick, children }: { main?: boolean; onClick(): void; children: ReactNode }) => <button className={'soft' + (main ? ' main' : '')} onClick={onClick}>{children}</button>
 const Qr = ({ svg, label }: { svg: string; label: string }) => <div className="qr" role="img" aria-label={label} dangerouslySetInnerHTML={{ __html: svg }} />
 
-/** The address for a phone that can't scan. The button itself says when it worked. */
-function Address({ url, say }: { url: string; say(t: string): void }) {
+/** An address to type or copy. The button itself says when it worked. */
+export function Address({ url, say }: { url: string; say(t: string): void }) {
   const [done, setDone] = useState(false), cut = url.indexOf('://') + 3
   useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 1800); return () => clearTimeout(t) }, [done])
   const copy = () => navigator.clipboard.writeText(url).then(() => setDone(true), () => say('Copy failed. Select the address instead.'))
