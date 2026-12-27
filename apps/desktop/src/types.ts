@@ -81,6 +81,8 @@ export type Command =
   | { do: 'firewallAllow' }
   | { do: 'connection'; via: Via; on: boolean }
   | { do: 'startWithWindows'; on: boolean }
+  | { do: 'keepRunning'; on: boolean }
+  | { do: 'close'; keep?: boolean }
   | { do: 'feed'; on: boolean }
   | { do: 'open'; what: Page }
   | { do: 'updateCheck' }
@@ -182,6 +184,18 @@ export type State = {
   webcam: Webcam
   firewallBlocks: boolean
   startsWithWindows: boolean
+  /**
+   * The desktop shows the tray icon. Without it, closing the window quits.
+   */
+  tray: boolean
+  /**
+   * Closing the window leaves the app in the tray.
+   */
+  keepsRunning: boolean
+  /**
+   * The window was closed for the first time, and the user should say what that means.
+   */
+  askClose: boolean
   /**
    * The packaged version, which is also what the updater compares.
    */

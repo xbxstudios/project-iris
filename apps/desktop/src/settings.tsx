@@ -49,10 +49,19 @@ function General({ s, say, go }: { s: State; say(t: string): void; go(tab: 'Webc
     <>
       <div className="card">
         <Toggle
-          title={`Open ${s.app} when ${s.linux ? 'you sign in' : 'Windows starts'}`}
+          title={`Start ${s.app} ${s.linux ? 'when you sign in' : 'with Windows'}`}
+          note={s.tray ? 'Quietly, in the tray' : undefined}
           on={s.startsWithWindows}
           onChange={on => api.send({ do: 'startWithWindows', on })}
         />
+        {s.tray && (
+          <Toggle
+            title="Keep running when closed"
+            note="Quit from the tray icon"
+            on={s.keepsRunning}
+            onChange={on => api.send({ do: 'keepRunning', on })}
+          />
+        )}
         <Row
           title="Webcam for other apps"
           note={{ missing: 'Not set up', outdated: 'Needs an update', working: 'Working…', ready: 'Ready' }[w.status]}

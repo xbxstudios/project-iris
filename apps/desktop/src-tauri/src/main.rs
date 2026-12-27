@@ -6,6 +6,7 @@ mod store;
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
 mod system;
+mod tray;
 #[cfg(test)]
 mod types;
 mod updater;
@@ -22,6 +23,15 @@ struct Desk {
     engine: Arc<Engine>,
     latest: Arc<Mutex<UiState>>,
     store: store::Store,
+}
+/// Written into the entry that starts the app when the user signs in.
+pub const QUIET: &str = "--background";
+/// The updater starts the new version with the old one's arguments and adds this one, because the user was looking.
+pub const VISIBLE: &str = "--open";
+fn quiet(args: impl IntoIterator<Item = String>) -> bool {
+    let args: Vec<_> = args.into_iter().collect();
+    let has = |a: &str| args.iter().any(|x| x == a);
+    has(QUIET) && !has(VISIBLE)
 }
 type Res<T = ()> = Result<T, String>;
 fn text(e: anyhow::Error) -> String {
@@ -96,10 +106,9 @@ fn main() {
     let mut b = tauri::Builder::default().plugin(tauri_plugin_updater::Builder::new().build());
     // A separate data folder means a test run, which may sit beside the real app.
     if std::env::var_os("IRIS_DATA").is_none() {
-        b = b.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
+        b = b.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if let Some(d) = app.try_state::<Desk>().filter(|_| !quiet(args)) {
+                let _ = d.tx.send(control::Input::Open);
             }
         }));
     }
@@ -131,17 +140,26 @@ fn main() {
             let w = w.build()?;
             let engine = Arc::new(system::engine(&w)?);
             let latest = Arc::new(Mutex::new(UiState::default()));
-            let tx = Control::start(app.handle().clone(), store.clone(), engine.clone(), latest.clone())?;
+            let tx = Control::start(
+                app.handle().clone(),
+                store.clone(),
+                engine.clone(),
+                latest.clone(),
+                quiet(std::env::args()),
+            )?;
             app.manage(Desk { tx, engine, latest, store });
             Ok(())
         })
         // Shown once the page has drawn, so the window never flashes empty.
         .on_page_load(|w, p| {
             if p.event() == tauri::webview::PageLoadEvent::Finished {
-                let _ = w.window().show();
+                match w.try_state::<Desk>() {
+                    Some(d) => drop(d.tx.send(control::Input::Drawn)),
+                    None => drop(w.window().show()),
+                }
             }
         })
-        // A recording is finished before the app goes away.
+        // Closing hides the window or quits. A recording is finished first.
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {
                 if let Some(d) = w.try_state::<Desk>() {
@@ -153,4 +171,15 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("the app could not start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_a_start_by_the_system_is_quiet() {
+        let q = |a: &[&str]| quiet(a.iter().map(|a| a.to_string()));
+        assert!(q(&["iris", QUIET]));
+        assert!(!q(&["iris"]) && !q(&["iris", QUIET, VISIBLE]));
+    }
 }

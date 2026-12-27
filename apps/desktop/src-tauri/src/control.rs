@@ -7,6 +7,7 @@ mod settings;
 mod state;
 mod updates;
 mod webcam;
+mod window;
 
 pub use state::UiState;
 
@@ -36,6 +37,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use ts_rs::TS;
 use webcam::{no_webcam, Webcam, WebcamStatus};
+use window::Shell;
 
 /// What the interface can ask for.
 #[derive(Debug, Deserialize, TS)]
@@ -94,6 +96,14 @@ pub enum Command {
     },
     StartWithWindows {
         on: bool,
+    },
+    /// Whether closing the window leaves the app in the tray.
+    KeepRunning {
+        on: bool,
+    },
+    /// The answer to `askClose`. Without `keep` the window stays open.
+    Close {
+        keep: Option<bool>,
     },
     /// The page for a Browser Source in OBS.
     Feed {
@@ -156,8 +166,15 @@ pub enum Input {
     Rescued(Vec<PathBuf>),
     Snapshot(Result<PathBuf>),
     Folder(Result<Option<PathBuf>>),
+    /** The page is there, so the window can be shown. */
+    Drawn,
+    /** From the tray, or by starting the app again. */
+    Open,
     /** The window was asked to close. */
     Close,
+    Quit,
+    /** Whether the desktop shows the tray icon. */
+    Tray(bool),
     Tick,
 }
 
@@ -213,6 +230,7 @@ pub struct Control {
     newest: Option<PathBuf>,
     choosing: bool,
     closing: bool,
+    shell: Shell,
     /// Settings changed since they were last written. Dragging a slider changes them many times per second.
     dirty: bool,
 }
@@ -223,6 +241,7 @@ impl Control {
         store: Store,
         engine: Arc<Engine>,
         latest: Arc<Mutex<UiState>>,
+        quiet: bool,
     ) -> Result<UnboundedSender<Input>> {
         let (tx, mut rx) = unbounded_channel();
         let access = Arc::new(Access::open(Some(store.path("phones.json")))?);
@@ -289,6 +308,7 @@ impl Control {
             newest: None,
             choosing: false,
             closing: false,
+            shell: Shell::default(),
             dirty: new_key,
         };
         let (ev, tick, fed) = (tx.clone(), tx.clone(), tx.clone());
@@ -318,6 +338,11 @@ impl Control {
         // The app was closed in the middle of setting up the first phone.
         c.steps_open = c.set.needs_steps() && c.access.devices().is_empty();
         c.rescue();
+        c.start_window(quiet);
+        // Entries from before the quiet start open the window.
+        if test.is_none() && c.starts_with_windows {
+            let _ = system::start_at_sign_in(true);
+        }
         // Test runs leave the real webcam alone unless told otherwise.
         if test.is_none() || std::env::var_os("IRIS_WEBCAM").is_some() {
             c.start_webcam();
@@ -380,8 +405,13 @@ impl Control {
                 Err(e) => self.problem = Some(format!("The snapshot was not saved. {e:#}")),
             },
             Input::Folder(r) => self.folder_chosen(r),
-            Input::Close => self.close(),
+            Input::Drawn => self.drawn(),
+            Input::Open => self.open_window(),
+            Input::Close => self.close_window(),
+            Input::Quit => self.quit(),
+            Input::Tray(shown) => self.shell.tray = shown,
             Input::Tick => {
+                self.watch_window();
                 self.watch_space();
                 if self.test.is_none() && self.conn.is_none() {
                     self.firewall_blocks = system::firewall_blocks();
@@ -495,6 +525,11 @@ impl Control {
                 }
                 self.starts_with_windows = system::starts_at_sign_in();
             }
+            Command::KeepRunning { on } => {
+                self.set.keep_running = Some(on);
+                self.save();
+            }
+            Command::Close { keep } => self.close_answered(keep),
             Command::Feed { on } => {
                 self.set.feed = on;
                 self.save();
@@ -552,6 +587,7 @@ impl Control {
 
     fn publish(&mut self) {
         self.follow_phone();
+        self.tell_tray();
         let live = matches!(self.phase(), Phase::Live | Phase::Weak);
         self.engine.set_webcam(live);
         // OBS shows what is behind the feed then, never a frozen picture.
@@ -586,6 +622,9 @@ impl Control {
             webcam: self.webcam.clone(),
             firewall_blocks: self.firewall_blocks,
             starts_with_windows: self.starts_with_windows,
+            tray: self.shell.tray,
+            keeps_running: self.set.keep_running != Some(false),
+            ask_close: self.shell.asking,
             version: self.app.package_info().version.to_string(),
             update: self.update.clone(),
             updates_itself: !self.set.manual_updates,

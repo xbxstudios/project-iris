@@ -34,6 +34,13 @@ ok(
     (await b.ev("document.querySelector('.set-row.sw').getAttribute('aria-checked')==='true'")),
 )
 const sw = t => `[...document.querySelectorAll('.set-row.sw')].find(x=>x.textContent.startsWith('${t}'))`
+await b.ev(sw('Keep running') + '.click()')
+await b.sleep(60)
+ok(
+  'closing can quit',
+  (await calls()).some(c => c.do === 'keepRunning' && !c.on) &&
+    (await b.ev(sw('Keep running') + ".getAttribute('aria-checked')==='false'")),
+)
 ok(
   'feed is off at first',
   await b.ev(sw('OBS feed') + ".getAttribute('aria-checked')==='false'&&!document.querySelector('.feed')"),
@@ -146,6 +153,25 @@ for (const [w, h] of [
 await b.ev("document.querySelector('.msg .main').click()")
 await b.sleep(900)
 ok('code follows once allowed', await b.ev("!!document.querySelector('.msg:not(.out) .qr')"))
+await go('s=live&trayless')
+await b.ev("document.querySelector('[data-t=Settings]').click()")
+await b.sleep(300)
+ok('without a tray there is nothing to choose', await b.ev('!' + sw('Keep running')))
+for (const [w, h] of [
+  [1180, 760],
+  [640, 460],
+]) {
+  await go('s=live&closing', w, h)
+  ok('closing asks', await b.ev("document.activeElement.textContent==='Keep running'"))
+  await b.shot(D + `/out/${w}-closing.png`)
+}
+await b.ev("document.querySelector('.closing .btns button').click()")
+await b.sleep(60)
+ok(
+  'and takes the answer',
+  (await calls()).some(c => c.do === 'close' && c.keep === false) &&
+    (await b.ev("!document.querySelector('.closing').open")),
+)
 ok('no script errors', !b.errors.length, b.errors.join('\n'))
 console.log(`${n - bad}/${n}`)
 b.close()

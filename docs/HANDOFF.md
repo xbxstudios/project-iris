@@ -33,6 +33,7 @@ Rules from the owner that still hold:
 | Virtual webcam, its setup, its plain name | `crates/iris-camera`, `crates/iris-media/src/windows/webcam.rs` |
 | Controller: one queue, one state for the interface | `apps/desktop/src-tauri/src/control.rs`. Network, phone, recording, webcam, updates, saved settings and the state each have a file in `control/`, with their decisions as plain functions that have tests |
 | Types shared with the interface and the phone page | `apps/desktop/src/types.ts` and `apps/phone/src/protocol.ts`, written from the Rust types by `apps/desktop/src-tauri/src/types.rs` |
+| Tray icon, closing to it, quiet start | `apps/desktop/src-tauri/src/tray.rs` (icon and menu), `control/window.rs` (what closing means), `apps/desktop/src/closing.tsx` (the question) |
 | Firewall, start with Windows, folders | `apps/desktop/src-tauri/src/windows.rs` |
 | Updates, installer, release workflow | `updater.rs`, `installer.json`, `windows/hooks.nsh`, `.github/workflows` |
 | Settings | `apps/desktop/src/settings.tsx` |
@@ -89,6 +90,7 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 | `node checks/e2e.mjs more.mjs` | The real app with a simulated phone: pairing, lenses, modes, reconnecting, removing |
 | `node checks/e2e.mjs rec.mjs` | The same for recording: pausing, a crash, closing while recording |
 | `node checks/e2e.mjs feed.mjs` | The same for the OBS feed: picture, speed, phone gone, off and on again |
+| `IRIS_TRAY=1 node checks/e2e.mjs tray.mjs` | Linux only: closing, the tray icon, its menu and the quiet start, with `checks/tray.py` as the desktop's tray. Needs `python3-gi`, and `PYTHON` if that belongs to another Python. |
 | `cargo test -p iris-media -- --ignored webcam` | Linux only: sets the webcam up, watches it, removes it. Changes the system and asks for the password. |
 | `bash checks/update.sh` | Installs, updates and removes a test copy for real. Close Iris first. |
 
@@ -103,6 +105,9 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **Types for the interface:** a type gets there with `#[derive(TS)]` once `UiState`, `Command`, `Look` or `Place` uses it. `#[ts(rename = "…")]` gives it another name there.
 - **Two systems:** `crates/iris-media/src/lib.rs` and `main.rs` choose a file per system. Whoever changes one twin has to change the other. `cargo check --workspace --tests --target x86_64-pc-windows-gnu` finds most mistakes in the Windows code from Linux.
 - **Preview on Linux:** a GTK surface under the see-through page. The engine reads the picture back in the size shown, because GTK 3 can't share a texture with it.
+- **Tray icon:** test runs (`IRIS_DATA`) have none unless `IRIS_TRAY` is set, so closing their window ends them. On Linux it speaks D-Bus itself (`linux-ksni`) and needs no extra library. Iris asks the desktop every two seconds whether anything shows such icons, because a hidden app without one could not be found again.
+- **Quiet start:** the entry for signing in passes `--background`. The updater passes the old arguments on and adds `--open`, because the user was looking at the window.
+- **Without a visible window** Windows 11 slows a program down and gives it coarse timers. `iris_media::init` opts out, because the webcam goes on.
 - **When drawing is too slow**, pictures are only decoded and not drawn, so the delay stays short (`rtc.rs`).
 - **Version:** only in `Cargo.toml`. release-please raises it, see [RELEASING.md](RELEASING.md).
 - **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed (`build.rs` hashes it).

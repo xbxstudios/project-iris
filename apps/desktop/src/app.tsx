@@ -2,6 +2,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type Look, type Phase, type State, type Thumb } from './api'
 import { CaptureBar } from './capture'
+import { Closing } from './closing'
 import { calm, Icon, Radios, vars, type IconName } from './controls'
 import { BUILT_IN, PLAIN, type Preset } from './look'
 import { message, Steps } from './messages'
@@ -244,7 +245,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
   const pick = (t: Tab) => change(open && tab === t ? { open: false } : { open: true, tab: t })
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (settings || solo) return
+      if (settings || solo || s.askClose) return
       if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key) && live) {
         const x = presets[+e.key - 1]
         if (x) {
@@ -463,6 +464,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
           if (usable(t)) change({ open: true, tab: t })
         }}
       />
+      <Closing s={s} />
       <footer className="dock" hidden={solo} style={{ left, right: RIGHT, height: BOTTOM }}>
         <span className="stats" title={stats || undefined}>
           {stats}

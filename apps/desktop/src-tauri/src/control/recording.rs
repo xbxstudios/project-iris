@@ -135,7 +135,7 @@ impl Control {
         }
     }
     /// A recording is finished before the app goes away.
-    pub(super) fn close(&mut self) {
+    pub(super) fn quit(&mut self) {
         if self.capture.recording == Recording::Off {
             if self.dirty {
                 self.save();

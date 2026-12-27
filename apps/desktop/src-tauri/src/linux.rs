@@ -1,4 +1,5 @@
 //! Small conversations with the Linux desktop: the video under the interface, the firewall, starting at sign-in, folders and links.
+use crate::QUIET;
 use anyhow::{bail, Context, Result};
 use gtk::{cairo, gio, glib, prelude::*};
 use iris_core::{APP_NAME, CERT_PORT, HTTPS_PORT};
@@ -217,7 +218,7 @@ fn program() -> Result<PathBuf> {
 fn autostart() -> Option<PathBuf> {
     Some(dirs::config_dir()?.join("autostart").join("dev.iris.desktop.desktop"))
 }
-fn entry(program: &str) -> String {
+fn entry(program: &str, args: &str) -> String {
     let mut quoted = String::new();
     for c in program.chars() {
         match c {
@@ -229,10 +230,17 @@ fn entry(program: &str) -> String {
             c => quoted.push(c),
         }
     }
-    format!("[Desktop Entry]\nType=Application\nName={APP_NAME}\nExec=\"{quoted}\"\nX-GNOME-Autostart-enabled=true\n")
+    format!(
+        "[Desktop Entry]\nType=Application\nName={APP_NAME}\nExec=\"{quoted}\"{args}\nX-GNOME-Autostart-enabled=true\n"
+    )
 }
 pub fn starts_at_sign_in() -> bool {
-    (|| Some(std::fs::read_to_string(autostart()?).ok()? == entry(program().ok()?.to_str()?)))().unwrap_or(false)
+    let entry_is_ours = || {
+        let (now, program) = (std::fs::read_to_string(autostart()?).ok()?, program().ok()?);
+        // Older versions wrote the entry without the argument.
+        Some([&format!(" {QUIET}"), ""].into_iter().any(|a| now == entry(program.to_str().unwrap_or_default(), a)))
+    };
+    entry_is_ours().unwrap_or(false)
 }
 pub fn start_at_sign_in(on: bool) -> Result<()> {
     let f = autostart().context("there is no home folder")?;
@@ -243,7 +251,51 @@ pub fn start_at_sign_in(on: bool) -> Result<()> {
         };
     }
     std::fs::create_dir_all(f.parent().unwrap())?;
-    Ok(std::fs::write(f, entry(program()?.to_str().context("the program's folder has an unusual name")?))?)
+    let program = program()?;
+    let program = program.to_str().context("the program's folder has an unusual name")?;
+    Ok(std::fs::write(f, entry(program, &format!(" {QUIET}")))?)
+}
+
+/// Not every desktop has a tray, and some get one only with an extension.
+fn tray_host() -> bool {
+    let ask = || -> Option<bool> {
+        let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()?;
+        let name = "org.kde.StatusNotifierWatcher";
+        let answer = bus.call_sync(
+            Some(name),
+            "/StatusNotifierWatcher",
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            Some(&(name, "IsStatusNotifierHostRegistered").to_variant()),
+            None,
+            gio::DBusCallFlags::NO_AUTO_START,
+            1000,
+            gio::Cancellable::NONE,
+        );
+        answer.ok()?.child_value(0).as_variant()?.get()
+    };
+    ask().unwrap_or(false)
+}
+/// One miss doesn't count, because a panel that starts again is gone for a moment.
+fn tray_now(there: bool, before: Option<bool>, misses: &mut u32) -> bool {
+    *misses = if there { 0 } else { *misses + 1 };
+    there || (before == Some(true) && *misses < 3)
+}
+/// Tells at once and after every change whether the desktop shows tray icons, until `tell` returns false.
+pub fn watch_tray(tell: impl Fn(bool) -> bool + Send + 'static) {
+    std::thread::spawn(move || {
+        let (mut told, mut misses) = (None, 0);
+        loop {
+            let now = tray_now(tray_host(), told, &mut misses);
+            if told != Some(now) {
+                told = Some(now);
+                if !tell(now) {
+                    return;
+                }
+            }
+            std::thread::sleep(Duration::from_secs(2));
+        }
+    });
 }
 
 /// The user's own Videos folder, in whatever language it is named.
@@ -327,8 +379,16 @@ mod tests {
     }
     #[test]
     fn the_start_entry_survives_unusual_folders() {
-        assert!(entry("/opt/My Apps/iris").contains("\nExec=\"/opt/My Apps/iris\"\n"));
-        assert!(entry("/a$b/100%").contains("\nExec=\"/a\\\\$b/100%%\"\n"));
+        assert!(entry("/opt/My Apps/iris", " --background").contains("\nExec=\"/opt/My Apps/iris\" --background\n"));
+        assert!(entry("/a$b/100%", "").contains("\nExec=\"/a\\\\$b/100%%\"\n"));
+    }
+    #[test]
+    fn a_panel_may_start_again_but_not_stay_away() {
+        let mut misses = 0;
+        assert!(!tray_now(false, None, &mut misses));
+        assert!(tray_now(true, Some(false), &mut misses));
+        let seen = [false, false, true, false, false, false].map(|t| tray_now(t, Some(true), &mut misses));
+        assert_eq!(seen, [true, true, true, true, true, false]);
     }
     #[test]
     fn the_time_can_be_a_file_name() {
