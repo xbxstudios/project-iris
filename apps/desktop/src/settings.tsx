@@ -218,13 +218,6 @@ const Shortcuts = () => (
   </div>
 )
 
-const CREDITS: [string, string][] = [
-  ['Nucleo', 'Icons'],
-  ['Tauri', 'App window'],
-  ['str0m', 'Video connection'],
-  ['rustls, axum', 'Secure phone page'],
-  ['React', 'Interface'],
-]
 function About({ s }: { s: State }) {
   const u = s.update,
     busy = u.is === 'checking' || u.is === 'downloading' || u.is === 'installing'
@@ -254,7 +247,11 @@ function About({ s }: { s: State }) {
         <img className="logo" src={icon} alt="" />
         <div>
           <b>{s.app}</b>
-          <small>Version {s.version}</small>
+          <small>
+            Version {s.version}
+            <span aria-hidden="true">·</span>
+            <button onClick={() => api.send({ do: 'open', what: 'author' })}>by xbxstudios</button>
+          </small>
         </div>
       </div>
       <div className="card">
@@ -295,15 +292,6 @@ function About({ s }: { s: State }) {
           </button>
         </Row>
       </div>
-      <h3>Built with</h3>
-      <dl className="card credits">
-        {CREDITS.map(([n, t]) => (
-          <div key={n}>
-            <dt>{n}</dt>
-            <dd>{t}</dd>
-          </div>
-        ))}
-      </dl>
     </>
   )
 }
