@@ -1,0 +1,37 @@
+# Keeps the libraries up to date with few pull requests: once a month, at most two each for Rust and npm and one for the actions.
+# Security fixes don't wait for the month. They come as soon as GitHub knows about a problem, if they are turned on in the repository's settings.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: monthly }
+    # New versions are sometimes taken back in their first days.
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 2
+    commit-message: { prefix: build, include: scope }
+    groups:
+      rust: { patterns: ["*"], update-types: [minor, patch] }
+      rust-major: { patterns: ["*"], update-types: [major] }
+      rust-security: { applies-to: security-updates, patterns: ["*"] }
+
+  # pnpm. It has no name of its own here.
+  - package-ecosystem: npm
+    directory: /apps/desktop
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 2
+    commit-message: { prefix: build, include: scope }
+    groups:
+      npm: { patterns: ["*"], update-types: [minor, patch] }
+      npm-major: { patterns: ["*"], update-types: [major] }
+      npm-security: { applies-to: security-updates, patterns: ["*"] }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 1
+    commit-message: { prefix: ci, include: scope }
+    groups:
+      actions: { patterns: ["*"] }
+      actions-security: { applies-to: security-updates, patterns: ["*"] }
