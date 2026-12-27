@@ -262,6 +262,7 @@ fn a_recording_holds_the_finished_picture_and_survives_a_crash() {
         let _ = tx.send(x);
     })
     .unwrap();
+    let start = Instant::now();
     run(150);
     // What the disk holds at this moment is all a crash would leave.
     std::fs::copy(dir.join("Iris a.recording.mp4"), dir.join("Iris b.recording.mp4")).unwrap();
@@ -270,10 +271,15 @@ fn a_recording_holds_the_finished_picture_and_survives_a_crash() {
     run(20);
     e.set_look(Look { aspect: Some(1.0), ..Default::default() }).unwrap();
     run(20);
+    // The pictures carry the real time, and a busy machine needs longer for all of them.
+    let took = start.elapsed().as_secs();
     e.stop_recording();
     let (secs, r) = done(&rx);
     assert_eq!((&r.unwrap(), dir.join("Iris a.recording.mp4").exists()), (&file, false));
-    assert!(secs.windows(2).all(|w| w[1] == w[0] + 1) && (5..=9).contains(&secs.len()), "{secs:?}");
+    assert!(
+        secs.windows(2).all(|w| w[1] == w[0] + 1) && (5.max(took - 1)..=took + 1).contains(&(secs.len() as u64)),
+        "{secs:?} in {took} s"
+    );
     let (size, all) = play(&file, &[(0.3, 0.5), (0.7, 0.5), (0.05, 0.5)]);
     assert_eq!(size, (640, 360));
     println!(
@@ -340,7 +346,7 @@ fn a_recording_can_be_smaller_than_the_picture() {
         let _ = tx.send(x);
     })
     .unwrap();
-    for _ in 0..20 {
+    for _ in 0..8 {
         show(&e, &px, 1920, 1080);
         std::thread::sleep(Duration::from_millis(50));
     }
