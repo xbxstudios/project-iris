@@ -157,7 +157,7 @@ ok('a camera that never answers has a way on', await b.ev("!document.querySelect
 await b.send('Page.navigate', { url: url + '/?' })
 await b.sleep(400)
 await b.ev("window.off=true;document.querySelector('#go').click()")
-await b.until("document.querySelector('#title').textContent==='Can\\'t reach your PC'")
+await b.until("document.querySelector('#title').textContent==='Can’t reach your PC'")
 ok('neither does a PC that is gone', await b.ev("!document.querySelector('#go').disabled"))
 await b.ev('window.off=false')
 await b.until("document.body.dataset.view==='live'")

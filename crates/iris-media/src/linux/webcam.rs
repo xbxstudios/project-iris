@@ -210,7 +210,7 @@ fn open(dev: &Path) -> Result<File> {
         .write(true)
         .custom_flags(libc::O_NONBLOCK)
         .open(dev)
-        .with_context(|| format!("{} can't be opened", dev.display()))?;
+        .with_context(|| format!("{} can’t be opened", dev.display()))?;
     // Output, no interlacing, BT.709 colors in the range video uses. The marker says that the last fields count.
     let want = Format {
         kind: 2,

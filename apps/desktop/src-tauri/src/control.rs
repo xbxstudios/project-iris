@@ -366,6 +366,10 @@ impl Control {
                 c.open_feed();
             }
             while let Some(i) = rx.recv().await {
+                // The answer to an earlier action is over. Published on its own, so that the same problem is told again.
+                if matches!(i, Input::Ui(_)) && c.problem.take().is_some() {
+                    c.publish();
+                }
                 c.handle(i);
                 c.publish();
             }
@@ -598,7 +602,7 @@ impl Control {
     fn open_feed(&mut self) {
         let port = self.test.map_or(FEED_PORT, |p| p + 2);
         if let Err(e) = self.feed.open(port) {
-            self.problem = Some(format!("The OBS feed can't start: {e:#}. Another program may be using it."));
+            self.problem = Some(format!("The OBS feed can’t start: {e:#}. Another program may be using it."));
         }
     }
     fn window(&self) -> isize {

@@ -13,7 +13,7 @@ async function model() {
   return told && /[a-z]/.test(told) ? told : 'Android phone'
 }
 const unreachable = () =>
-  ended("Can't reach your PC", 'Check that the phone is on the same network, then try again.', 'Try again')
+  ended('Can’t reach your PC', 'Check that the phone is on the same network, then try again.', 'Try again')
 
 /** Pairing belongs to one browser. So a preview inside another app sends the user on before it asks the PC. */
 export async function arrive(token: string) {

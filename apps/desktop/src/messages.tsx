@@ -89,7 +89,7 @@ function Waiting({ s, say }: { s: State; say(t: string): void }) {
     return (
       <Ask
         icon="Home"
-        title="This PC isn't on a home network"
+        title="This PC isn’t on a home network"
         buttons={
           <>
             {swap}
@@ -97,7 +97,7 @@ function Waiting({ s, say }: { s: State; say(t: string): void }) {
           </>
         }
       >
-        <p>Connect to Wi-Fi or a cable. Guest networks don't work.</p>
+        <p>Connect to Wi-Fi or a cable. Guest networks don’t work.</p>
       </Ask>
     )
   }
@@ -288,12 +288,12 @@ export function message(s: State, say: (t: string) => void): ReactNode {
     case 'cameraFailed':
       if (s.camera?.detail === 'NoH264')
         return (
-          <Ask icon="Warning" title="The phone's browser can't send the video" buttons={code}>
+          <Ask icon="Warning" title="The phone’s browser can’t send the video" buttons={code}>
             <p>It has no H.264 encoder. Pair again with another browser on the phone, such as Chrome.</p>
           </Ask>
         )
       return (
-        <Ask icon="Warning" title="The phone's camera didn't start">
+        <Ask icon="Warning" title="The phone’s camera didn’t start">
           <p>Close other camera apps on the phone, then tap Try again there.</p>
           {s.camera?.detail && <p className="note">The phone says: {s.camera.detail}</p>}
         </Ask>
@@ -302,7 +302,7 @@ export function message(s: State, say: (t: string) => void): ReactNode {
       return (
         <Ask
           icon="Warning"
-          title={`${s.app} can't start its phone connection`}
+          title="Phones can’t connect"
           buttons={
             <>
               <Btn main onClick={() => api.send({ do: 'retry' })}>

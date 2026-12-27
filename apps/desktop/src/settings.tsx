@@ -235,7 +235,8 @@ function Recording({ s }: { s: State }) {
 }
 function About({ s }: { s: State }) {
   const u = s.update,
-    busy = u.is === 'checking' || u.is === 'downloading' || u.is === 'installing'
+    busy = u.is === 'checking' || u.is === 'downloading' || u.is === 'installing',
+    recording = s.capture.recording !== 'off'
   const text =
     u.is === 'failed'
       ? {
@@ -247,7 +248,7 @@ function About({ s }: { s: State }) {
       : u.is === 'downloading'
         ? `Downloading ${u.version}${u.percent == null ? '…' : ` · ${u.percent}%`}`
         : u.is === 'ready'
-          ? `${u.version} is ready${s.connected ? '. The camera stops for a moment.' : ''}`
+          ? `${u.version} is ready${recording ? '. Stop the recording first.' : s.connected ? '. The camera stops for a moment.' : ''}`
           : u.is === 'installing'
             ? `Installing ${u.version}…`
             : {
@@ -272,7 +273,7 @@ function About({ s }: { s: State }) {
       <div className="card">
         <Row title="Updates" note={<span role="status">{text}</span>}>
           {u.is === 'ready' ? (
-            <button className="soft main" onClick={() => api.send({ do: 'updateInstall' })}>
+            <button className="soft main" disabled={recording} onClick={() => api.send({ do: 'updateInstall' })}>
               Restart to update
             </button>
           ) : (
@@ -322,6 +323,7 @@ const PAGES = ['General', 'Recording', 'Connection', 'Shortcuts', 'About'] as co
 export function Settings({
   s,
   say,
+  toast,
   open,
   onClose,
   go,
@@ -330,6 +332,7 @@ export function Settings({
 }: {
   s: State
   say(t: string): void
+  toast: { t: string; on: boolean }
   open: boolean
   onClose(): void
   go(tab: 'Webcam'): void
@@ -391,6 +394,12 @@ export function Settings({
             )}
           </div>
         </section>
+        {/* The one over the picture is behind this dialog. */}
+        <div className="said">
+          <div className={'pill' + (toast.on ? ' on' : '')} role="status">
+            {toast.t}
+          </div>
+        </div>
       </div>
     </dialog>
   )

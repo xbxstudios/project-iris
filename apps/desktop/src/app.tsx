@@ -185,6 +185,20 @@ function usePlacement(open: boolean, solo: boolean, picture: [number, number] | 
   return { stage, left, bottom, fit }
 }
 
+/** The window can also be maximized by dragging it or with the keyboard, so its size tells. */
+function useMaximized() {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    // `pnpm dev` in a browser has no window of its own.
+    if (!('__TAURI_INTERNALS__' in window)) return
+    const look = () => void getCurrentWindow().isMaximized().then(setOn, console.error)
+    look()
+    addEventListener('resize', look)
+    return () => removeEventListener('resize', look)
+  }, [])
+  return on
+}
+
 /** A small copy of the picture, only while a panel shows it. */
 function useThumb(every: number | null) {
   const [t, setT] = useState<Thumb | null>(null)
@@ -309,12 +323,18 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
     (t: string) => {
       clearTimeout(timer.current)
       setToast({ t, on: true })
-      timer.current = window.setTimeout(() => setToast(o => ({ ...o, on: false })), 2600)
+      // Long enough to read it.
+      const ms = Math.min(9000, Math.max(2600, 1200 + t.length * 60))
+      timer.current = window.setTimeout(() => setToast(o => ({ ...o, on: false })), ms)
     },
     [setToast],
   )
+  // Once for each problem. It stays in the state, and must not come back whenever the phone reconnects.
+  const told = useRef<string | null>(null)
   useEffect(() => {
-    if (s.problem && s.phase !== 'error') say(s.problem)
+    if (s.phase === 'error') return
+    if (s.problem && s.problem !== told.current) say(s.problem)
+    told.current = s.problem
   }, [s.problem, s.phase, say])
   const weak = s.phase === 'weak',
     kept = useRef('')
@@ -437,6 +457,8 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
     () =>
       void getCurrentWindow()[k]()
 
+  const maximized = useMaximized()
+
   return (
     <div
       className={[
@@ -463,9 +485,16 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
               <path d="M0 5h10" />
             </svg>
           </button>
-          <button aria-label="Maximize" tabIndex={-1} onClick={win('toggleMaximize')}>
+          <button aria-label={maximized ? 'Restore' : 'Maximize'} tabIndex={-1} onClick={win('toggleMaximize')}>
             <svg viewBox="0 0 10 10">
-              <rect x=".5" y=".5" width="9" height="9" rx="1.5" />
+              {maximized ? (
+                <>
+                  <rect x=".5" y="2.5" width="7" height="7" rx="1.5" />
+                  <path d="M2.5 .5H8A1.5 1.5 0 0 1 9.5 2v5.5" />
+                </>
+              ) : (
+                <rect x=".5" y=".5" width="9" height="9" rx="1.5" />
+              )}
             </svg>
           </button>
           <button className="x" aria-label="Close" tabIndex={-1} onClick={win('close')}>
@@ -552,7 +581,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
             </div>
           )}
           <div className="top" data-ride="0 0">
-            <div className={'pill glass' + (toast.on || weak ? ' on' : '')} role="status">
+            <div className={'pill glass' + (toast.on || weak ? ' on' : '')} role={settings ? undefined : 'status'}>
               {notice}
             </div>
           </div>
@@ -565,6 +594,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
       <Settings
         s={s}
         say={say}
+        toast={toast}
         open={settings}
         onClose={() => setSettings(false)}
         keys={{ own: prefs.keys, setOwn: keys => change({ keys }), scenes, presets }}

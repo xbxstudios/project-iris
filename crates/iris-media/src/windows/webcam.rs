@@ -258,7 +258,7 @@ fn change(install: bool, name: &str, dir: &Path) -> Result<()> {
             let _ = std::fs::remove_dir(dir); // only when empty
             return Ok(());
         }
-        std::fs::create_dir_all(dir).context("the webcam's folder could not be made")?;
+        std::fs::create_dir_all(dir).context("the webcam’s folder could not be made")?;
         std::fs::copy(bundled()?, &dll).context("the webcam file is missing beside the program")?;
         let sub = HSTRING::from(format!("{KEY}{CLSID_TEXT}\\InprocServer32"));
         let path = wide(&dll);

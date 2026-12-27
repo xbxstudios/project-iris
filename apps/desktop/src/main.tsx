@@ -15,4 +15,9 @@ for (const t of ['pointerdown', 'pointermove']) addEventListener(t, () => delete
 addEventListener('contextmenu', e => {
   if (!(e.target as Element).closest('input,code')) e.preventDefault()
 })
+// The web view would reload, print or search the interface like a web page. Shortcuts of your own still arrive.
+if (!import.meta.env.DEV)
+  addEventListener('keydown', e => {
+    if (/^F[357]$/.test(e.key) || (e.ctrlKey && !e.altKey && /^[fghjoprsu]$/i.test(e.key))) e.preventDefault()
+  })
 createRoot(document.getElementById('root')!).render(<App />)

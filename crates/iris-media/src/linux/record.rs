@@ -242,7 +242,7 @@ pub(crate) fn repack(from: &Path, to: &Path, damaged: bool) -> Result<()> {
             Ok(true) => break,
             Ok(false) => {
                 let now = n.load(Relaxed);
-                ensure!(now > before, "the recording can't be read back");
+                ensure!(now > before, "the recording can’t be read back");
                 before = now;
             }
             // A file cut off in the middle ends at the last picture that is whole.
@@ -250,7 +250,7 @@ pub(crate) fn repack(from: &Path, to: &Path, damaged: bool) -> Result<()> {
                 for p in mux.sink_pads() {
                     p.send_event(gst::event::Eos::new());
                 }
-                ensure!(l.ended(PATIENCE)?, "the recording can't be completed");
+                ensure!(l.ended(PATIENCE)?, "the recording can’t be completed");
                 break;
             }
             Err(e) => return Err(e),

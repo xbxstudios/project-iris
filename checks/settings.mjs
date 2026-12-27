@@ -80,6 +80,16 @@ await b.ev("window.fake.set({capture:{...window.fake.state().capture,recording:'
 await b.sleep(60)
 ok('neither during a recording', await b.ev(`${row('Reset')}.disabled&&${row('Start again')}.disabled`))
 await b.ev("window.fake.set({capture:{...window.fake.state().capture,recording:'off'}})")
+await b.ev("fake.set({problem:'The OBS feed can’t start.'})")
+await b.sleep(400)
+ok(
+  'a problem can be read here',
+  await b.ev(
+    "(()=>{const p=document.querySelector('dialog .pill.on'),r=p.getBoundingClientRect();return p.textContent==='The OBS feed can’t start.'&&r.bottom<innerHeight&&getComputedStyle(p).opacity==='1'})()",
+  ),
+)
+await b.shot(D + '/out/st-Problem.png')
+await b.ev('fake.set({problem:null})')
 await page('Connection')
 await b.sleep(250)
 await b.shot(D + '/out/st-Connection.png')

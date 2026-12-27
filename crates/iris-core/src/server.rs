@@ -300,7 +300,7 @@ async fn pair_wait(State(s): State<S>, h: HeaderMap) -> Response {
     let ticket = cookie(&h, TICKET_COOKIE).unwrap_or_default();
     let end = Instant::now() + Duration::from_secs(20);
     loop {
-        match s.access.claim(ticket, unix_now()) {
+        match s.access.claim(ticket, cookie(&h, DEVICE_COOKIE), unix_now()) {
             Ok(Claim::Waiting) if Instant::now() < end => tokio::time::sleep(Duration::from_millis(200)).await,
             Ok(Claim::Waiting) => {
                 return (StatusCode::ACCEPTED, Json(serde_json::json!({"state": "waiting"}))).into_response()
