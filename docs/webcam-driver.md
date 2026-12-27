@@ -4,6 +4,8 @@ Evaluation for [issue #1](https://github.com/xbxstudios/project-iris/issues/1), 
 
 **Decision by the owner, 27 December 2026: no own driver.** Iris stays with the camera of Windows 11. A driver would only bring a name that never changes. In return, people would have to trust a certificate, and one more thing could break. The Windows camera already gets its plain name with admin rights, and the task "Iris webcam name" sets it again when it is lost.
 
+Not tested yet: whether the name survives restarting Windows, see the list at the end.
+
 **It was tried once.** A user-mode driver, signed on the PC itself, was on `main` for a short time ([pull request 29](https://github.com/xbxstudios/project-iris/pull/29)). On the owner's PC (Windows build 26300) it was signed and installed without an error, but Windows never listed its camera. The cause was not found. Whoever tries again can start from that code.
 
 ## The options
