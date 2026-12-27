@@ -54,7 +54,7 @@
 
 ### 1. Build Iris
 
-There is no download yet. You need Rust 1.99 or newer, Node 24 or newer and [pnpm](https://pnpm.io/installation), and also:
+There is no download yet. You need Rust 1.99 or newer, Node 24.11 or newer (not 25) and [pnpm](https://pnpm.io/installation), and also:
 
 - **Windows 11:** the Windows 11 SDK.
 - **Linux:** the libraries below. Names are for Ubuntu 24.04, the only system tried so far.

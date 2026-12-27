@@ -1,0 +1,15 @@
+{
+  "name": "iris",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "format": "vp fmt \"{apps,checks,scripts}/**/*.{ts,tsx,js,mjs,css}\"",
+    "format:check": "vp fmt --check \"{apps,checks,scripts}/**/*.{ts,tsx,js,mjs,css}\"",
+    "lint": "vp lint --deny-warnings apps checks scripts"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
+}

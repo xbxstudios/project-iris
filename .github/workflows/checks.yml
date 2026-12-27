@@ -27,13 +27,10 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: apps/desktop/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: apps/desktop/pnpm-lock.yaml
       # The quick checks come first, so a mistake there costs a minute. Type check included.
       - run: node scripts/version.mjs
       - run: pnpm install --frozen-lockfile && pnpm build
@@ -62,17 +59,14 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: apps/desktop/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: apps/desktop/pnpm-lock.yaml
-      # The formatting is the same on both systems, so it is checked only here.
+      # Formatting and linting find the same on both systems, so they run only here.
       - run: cargo fmt --all --check
       # The app contains the built interface, so it comes first.
-      - run: pnpm install --frozen-lockfile && pnpm format:check && pnpm build
+      - run: pnpm install --frozen-lockfile && pnpm format:check && pnpm lint && pnpm build
         working-directory: apps/desktop
       # The list from the README. The drivers draw without a graphics card.
       - name: Install libraries

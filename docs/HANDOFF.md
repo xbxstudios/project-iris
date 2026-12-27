@@ -85,6 +85,7 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 | Command | What it does |
 | --- | --- |
 | `cargo fmt --all` and `pnpm format` in `apps/desktop` | Formats Rust, and the TypeScript, JavaScript and CSS in `apps`, `checks` and `scripts`. With `--check` and `pnpm format:check` they only look. |
+| `pnpm lint` in `apps/desktop` | Looks for mistakes in the same web files. Warnings fail too. |
 | `pnpm types` in `apps/desktop` | Writes `src/types.ts` and the phone page's `protocol.ts` again. Needed after changing a Rust type that the interface or the phone uses, otherwise `cargo test` fails. |
 | `pnpm phone` in `apps/desktop` | Puts the phone page's script into one file, `apps/phone/dist/phone.js`. `pnpm build` does it too, after a type check. |
 | `cargo test --workspace --features tauri/custom-protocol` | All Rust tests, recording with the real encoder included |
@@ -103,6 +104,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 ## Good to know
 
 - **Phone page:** the app contains `apps/phone/dist/phone.js`, so Rust only compiles after `pnpm build` or `pnpm phone` in `apps/desktop`. Run one again after changing `apps/phone/src`, otherwise the app keeps the old page. All `pnpm app` commands do it by themselves. The page stays one document: whatever is served separately would also need a rule for phones that aren't paired yet.
+- **Vite+:** the interface and the phone page are built, formatted and linted with [Vite+](https://viteplus.dev). The pnpm workspace starts in the repository's folder, because Vite+ only formats and lints inside one: the lockfile, the pinned versions (`pnpm-workspace.yaml`) and the rules (`vite.config.ts`) are there. `tsc` still checks the types. Dependabot leaves Vite+ alone. To update it, run `pnpm dlx --package=vite-plus@<version> vp migrate --no-interactive --no-hooks --no-agent --no-editor` in the repository's folder, then `pnpm format`, `pnpm lint` and `pnpm build` in `apps/desktop`.
 - **Building:** don't run browser checks while Rust compiles, they run out of time. `.cargo/config.toml` uses `rust-lld`, because the Microsoft linker needed too much memory.
 - **Early experiments and design drafts:** no longer on `main`. [Commit 7d6fbd5](https://github.com/xbxstudios/project-iris/tree/7d6fbd50c59379eb304cca7c65edaaadc71fb977) is the last one with `spikes/` and `prototypes/`.
 - **`git blame`:** run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once, and it skips the commit that formatted everything. GitHub does so by itself.

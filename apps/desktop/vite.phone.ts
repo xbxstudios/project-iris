@@ -1,5 +1,5 @@
 // Puts the phone page's script, apps/phone/src, into one file. The app embeds it in the page together with the style.
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vite-plus'
 export default defineConfig({
   root: '../phone',
   clearScreen: false,
