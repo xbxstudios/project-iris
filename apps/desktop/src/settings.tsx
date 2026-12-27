@@ -220,7 +220,6 @@ const Shortcuts = () => (
 
 const CREDITS: [string, string][] = [
   ['Nucleo', 'Icons'],
-  ['Emil Kowalski', 'Design and motion guides'],
   ['Tauri', 'App window'],
   ['str0m', 'Video connection'],
   ['rustls, axum', 'Secure phone page'],
