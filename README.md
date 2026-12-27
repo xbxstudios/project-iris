@@ -123,7 +123,6 @@ The video is a native layer under a see-through interface, so it never passes th
 | [`crates/iris-core/`](crates/iris-core) | Protocol, pairing, certificates and the HTTPS server. No video code. |
 | [`crates/iris-media/`](crates/iris-media) | WebRTC receiver, decoder, GPU pass, native preview, recorder. What differs per system is in [`src/windows/`](crates/iris-media/src/windows) and [`src/linux/`](crates/iris-media/src/linux). |
 | [`crates/iris-camera/`](crates/iris-camera) | The webcam that Windows loads for other apps |
-| [`crates/iris-driver/`](crates/iris-driver) | A small driver that can show the webcam to Windows under its plain name |
 
 The display name is `productName` in [`tauri.conf.json`](apps/desktop/src-tauri/tauri.conf.json), and nowhere else.
 

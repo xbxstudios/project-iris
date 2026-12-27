@@ -32,7 +32,6 @@ Rules from the owner that still hold:
 | Scenes: saving, switching, finding the lens on another phone | `apps/desktop/src/scenes.tsx`. They are in `interface.json`, like the presets |
 | OBS feed | `crates/iris-core/src/feed.rs` (server), `apps/obs` (page), `crates/iris-media/src/windows/stream.rs` (encoder) |
 | Virtual webcam, its setup, its plain name | `crates/iris-camera`, `crates/iris-media/src/windows/webcam.rs` |
-| The own webcam driver, its signing and setup | `crates/iris-driver`, `crates/iris-media/src/windows/driver.rs`, `driver.ps1` |
 | Controller: one queue, one state for the interface | `apps/desktop/src-tauri/src/control.rs`. Network, phone, recording, webcam, updates, saved settings and the state each have a file in `control/`, with their decisions as plain functions that have tests |
 | Types shared with the interface and the phone page | `apps/desktop/src/types.ts` and `apps/phone/src/protocol.ts`, written from the Rust types by `apps/desktop/src-tauri/src/types.rs` |
 | Tray icon, closing to it, quiet start | `apps/desktop/src-tauri/src/tray.rs` (icon and menu), `control/window.rs` (what closing means), `apps/desktop/src/closing.tsx` (the question) |
@@ -78,7 +77,7 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 
 - **Public or private?** Installed apps can't read releases of a private repository. See [RELEASING.md](RELEASING.md) for this, the signing key and its backup. The key is not in the repository and not on GitHub.
 - **Nucleo's license:** the free package links to [Nucleo's license](https://nucleoapp.com/license), which allows up to 100 icons in public source files. Iris uses about 20. It also says that whoever chooses or imports icons needs a license of their own, and doesn't say whether the free package counts as one. Ask Nucleo before a public release.
-- **Issue #1**, the own webcam driver: built, see [webcam-driver.md](webcam-driver.md). It can be closed once the list in [TESTING.md](TESTING.md#iris-own-webcam-driver) passes on the PC.
+- **Issue #1**, an own camera driver for a clean name: tried once and dropped by the owner, see [webcam-driver.md](webcam-driver.md). It can be closed once the name "Iris" is still there after restarting Windows.
 
 ## Checks
 
@@ -118,7 +117,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **Library updates:** Dependabot opens a few pull requests a month ([dependabot.yml](../.github/dependabot.yml)). **Checks** doesn't start on them by itself, so run the [checks](#checks) before merging one. Tauri's Rust and npm packages need the same minor version, so merge those two together.
 - **Version:** only in `Cargo.toml`. release-please raises it, see [RELEASING.md](RELEASING.md).
 - **Log:** use `log::error!`, `warn!` and `info!` in every crate, never `println!`, because the released app has no console. People attach the file to public issues: never log codes, keys, names of phones or whole addresses. `log_file.rs` cuts out what looks like one, but that is only the second guard. A problem shown on screen gets in by itself.
-- **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed, or of `crates/iris-driver` where the driver is in use (`build.rs` hashes both).
+- **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed (`build.rs` hashes it).
 - **Webcam name:** Windows adds "(Windows Virtual Camera)". Only an admin can set the plain name, and Windows forgets it when its camera service restarts. Hence the task "Iris webcam name".
 - **OBS feed:** the encoder is driven directly, because Windows' MP4 writer holds pictures back until the next full one. It runs only while somebody watches, and opens anew when the picture's size changes.
 - **Zoom:** send only the zoom. Sending torch or white balance with it makes Safari rebuild the camera, which is slow.

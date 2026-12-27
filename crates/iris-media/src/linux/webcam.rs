@@ -44,11 +44,8 @@ pub fn installed() -> Installed {
         Installed::No
     }
 }
-/// Only Windows has a choice of two cameras.
-pub fn has_driver() -> bool {
-    false
-}
-pub fn driver_problem(_: &str) -> Option<String> {
+/// On Linux `elevate` already says why it failed.
+pub fn setup_problem(_: &str) -> Option<String> {
     None
 }
 /// Says how other apps see the camera. Linux keeps its name, so there is nothing to repair.
