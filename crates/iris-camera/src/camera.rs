@@ -104,7 +104,13 @@ impl IClassFactory_Impl for Factory_Impl {
         unsafe {
             attrs.SetUINT32(&MF_VIRTUALCAMERA_PROVIDE_ASSOCIATED_CAMERA_SOURCES, 1)?;
             attrs.SetGUID(&MFT_TRANSFORM_CLSID_Attribute, &CLSID)?;
-            IMFActivate::from(Activator { attrs, src: Mutex::new(None), _a: Alive::new() }).query(iid, out).ok()
+            let a = IMFActivate::from(Activator { attrs: attrs.clone(), src: Mutex::new(None), _a: Alive::new() });
+            // With the driver, Windows may ask for the camera itself right away.
+            if a.query(iid, out).is_ok() {
+                Ok(())
+            } else {
+                crate::source::create(&attrs)?.query(iid, out).ok()
+            }
         }
     }
     fn LockServer(&self, l: BOOL) -> Result<()> {
