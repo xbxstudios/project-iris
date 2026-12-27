@@ -1,6 +1,6 @@
 # Handoff
 
-State on 27 December 2026, for whoever continues. Work goes straight to `main`.
+State on 27 December 2026, for whoever continues. Work goes straight to `main`, with commit messages like `feat: …` or `fix: …`, because they make the version and changelog ([RELEASING.md](RELEASING.md)).
 
 ## What the owner wants
 
@@ -51,7 +51,17 @@ The owner was away from the PC, so everything below is only covered by simulated
 - **Discord, OBS, Zoom, Teams** with the current webcam. The one installed on this PC is older than the code, so the app will ask to update it.
 - **iPhone:** faster zoom, the new page, Home Screen app, recording a real stream. The list of paired phones was empty, so the phone has to pair again.
 - **Recording:** the folder window, and stopping on a full disk.
-- **Release workflow:** never run. Only **Checks** has run on GitHub, and passed before recording was added.
+
+## Workflows: must be tested first
+
+The release flow and the cheaper **Checks** were merged without a single run on GitHub, because the owner has no Actions minutes left. **Actions is turned off for the whole repository, and nothing may be released yet.** Ask the owner before turning it on: **Settings**, **Actions**, **General**, or `gh api -X PUT repos/xbxstudios/project-iris/actions/permissions -F enabled=true -f allowed_actions=all`.
+
+Only checked on a PC: the files are valid YAML, and release-please's own code raises the version in `Cargo.toml` and `Cargo.lock`. The build options were only tried on `iris-camera`. The recording tests have never run on GitHub either.
+
+1. **Lint** the workflows with [actionlint](https://github.com/rhysd/actionlint). It costs no minutes.
+2. **Run Checks with its exact `cargo test` command on the PC**, for the time and to see that all tests pass with unoptimized dependencies. If the video tests get too slow, give only the packages they need `opt-level=2`.
+3. **Run Checks twice on GitHub**, by hand. Before, a run without a cache took 22 minutes. The second run shows what the cache saves. Look whether `aws-lc-sys` is compiled again there: it was once, despite the cache, and took about 3 minutes. The cause is unknown, `CARGO_LOG=cargo::core::compiler::fingerprint=info` names it.
+4. **Try the release flow** once the list in [RELEASING.md](RELEASING.md) is done and the owner agrees: `RELEASES_ENABLED`, the release pull request (does it say 0.1.0?), the draft, the installer, `latest.json`, and an update from an installed version.
 
 ## Waiting for the owner
 
@@ -75,7 +85,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 ## Good to know
 
 - **Building:** don't run browser checks while Rust compiles, they run out of time. `.cargo/config.toml` uses `rust-lld`, because the Microsoft linker needed too much memory.
-- **Version:** only in `Cargo.toml`. Change it with `node scripts/version.mjs 0.2.0`.
+- **Version:** only in `Cargo.toml`. release-please raises it, see [RELEASING.md](RELEASING.md).
 - **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed (`build.rs` hashes it).
 - **Webcam name:** Windows adds "(Windows Virtual Camera)". Only an admin can set the plain name, and Windows forgets it when its camera service restarts. Hence the task "Iris webcam name".
 - **Zoom:** send only the zoom. Sending torch or white balance with it makes Safari rebuild the camera, which is slow.
