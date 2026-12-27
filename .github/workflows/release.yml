@@ -1,18 +1,49 @@
-# Builds the installer for the version in Cargo.toml, signs it for the updater and publishes it as a release.
-# Only by hand, from main: Actions, Release, Run workflow. See docs/RELEASING.md.
+# Builds the installer for a tag that release-please created, signs it for the updater, uploads it to the draft release
+# and publishes that. By hand, from main, it finishes or rebuilds an existing tag. See docs/RELEASING.md.
 name: Release
 on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag, like v0.2.0
+        required: true
 permissions:
   contents: read
 concurrency:
-  group: release
+  group: release-${{ inputs.tag }}
   cancel-in-progress: false
 jobs:
+  # Before anything expensive starts, and before the tag reaches a build that can read the signing key.
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      # Drafts are only visible with write access.
+      contents: write
+    steps:
+      - name: Check the tag and its release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$TAG is not a tag like v0.2.0"
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "Releases run from main, not $GITHUB_REF"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent || fail "$TAG doesn't exist"
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$TAG...main" --jq .status)
+          [ "$status" = ahead ] || [ "$status" = identical ] || fail "$TAG isn't on main ($status)"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft >/dev/null || fail "$TAG has no release"
   checks:
-    if: github.ref == 'refs/heads/main'
+    needs: verify
     uses: ./.github/workflows/checks.yml
-  release:
+    with:
+      ref: refs/tags/${{ inputs.tag }}
+  installer:
     needs: checks
     # The signing key is a secret of this environment, so other workflows and branches can't read it.
     environment: release
@@ -23,30 +54,27 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
+      - name: Check the version and the key
+        env:
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+        run: |
+          node scripts/version.mjs --tag "$TAG"
+          if [ "$HAS_KEY" != true ]; then echo "::error::The signing key or its password is missing in the environment release (docs/RELEASING.md)"; exit 1; fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: apps/desktop/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
-      - name: Check the version and the key
-        id: v
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
-        run: |
-          v=$(node scripts/version.mjs)
-          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::v$v is already released. Run node scripts/version.mjs with a newer one."; exit 1; fi
-          if [ "$HAS_KEY" != true ]; then echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing (docs/RELEASING.md)"; exit 1; fi
-          echo "v=$v" >> "$GITHUB_OUTPUT"
-      # No cache here: a release is built from its commit alone.
+          package-manager-cache: false
+      # No cache here: a release is built from its tag alone.
       - run: pnpm install --frozen-lockfile
         working-directory: apps/desktop
       - name: Build and sign the installer
@@ -56,12 +84,17 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       # A draft until everything is uploaded, so no app ever sees half a release.
-      - name: Publish
+      - name: Upload and publish
         env:
           GH_TOKEN: ${{ github.token }}
-          V: ${{ steps.v.outputs.v }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          exe=$(ls target/release/bundle/nsis/*_"$V"_x64-setup.exe)
-          node scripts/latest.mjs "$exe" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$V/$(basename "$exe")" "$V" latest.json
-          gh release create "v$V" "$exe" "$exe.sig" latest.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Iris $V" --generate-notes --draft
-          gh release edit "v$V" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          v=${TAG#v}
+          exe=$(ls target/release/bundle/nsis/*_"$v"_x64-setup.exe)
+          node scripts/latest.mjs "$exe" "https://github.com/$GH_REPO/releases/download/$TAG/$(basename "$exe")" "$v" latest.json
+          gh release upload "$TAG" "$exe" "$exe.sig" latest.json --clobber
+          # Rebuilding an older tag must not take "latest" from a newer release.
+          newest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null) || newest=$TAG
+          latest=true
+          [ "$(printf '%s\n%s\n' "$newest" "$TAG" | sort -V | tail -1)" = "$TAG" ] || latest=false
+          gh release edit "$TAG" --draft=false --latest=$latest
