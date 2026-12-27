@@ -18,7 +18,7 @@ tokio.workspace = true
 rustls.workspace = true
 iris-core.workspace = true
 iris-media.workspace = true
-tauri = { version = "2.13", features = [] }
+tauri = { version = "2.13", features = ["tray-icon", "linux-ksni"] }
 tauri-plugin-single-instance = "2.5"
 tauri-plugin-updater = "2.14"
 

@@ -70,6 +70,9 @@ const base: State = {
   },
   firewallBlocks: q.has('blocked'),
   startsWithWindows: false,
+  tray: !q.has('trayless'),
+  keepsRunning: true,
+  askClose: q.has('closing'),
   version: '0.1.0',
   update: { is: 'idle' },
   updatesItself: true,
@@ -231,6 +234,8 @@ export const fake: Api = {
     }
     if (c.do === 'firewallAllow') setTimeout(() => set({ firewallBlocks: false }), 300)
     if (c.do === 'startWithWindows') set({ startsWithWindows: c.on })
+    if (c.do === 'keepRunning') set({ keepsRunning: c.on })
+    if (c.do === 'close') set({ askClose: false, ...(c.keep != null && { keepsRunning: c.keep }) })
     if (c.do === 'feed') set({ feed: c.on ? 'http://127.0.0.1:8481/0123456789abcdef0123456789abcdef' : null })
     if (c.do === 'connection') set(c.via === 'local' ? { useLocal: c.on } : { useTailscale: c.on })
     if (c.do === 'record') {

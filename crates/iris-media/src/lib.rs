@@ -35,10 +35,27 @@ pub use stream::Output;
 pub fn init() -> anyhow::Result<()> {
     #[cfg(windows)]
     {
-        use windows::Win32::Media::{timeBeginPeriod, MediaFoundation::*};
+        use windows::Win32::{
+            Media::{timeBeginPeriod, MediaFoundation::*},
+            System::Threading::*,
+        };
         unsafe {
             MFStartup(MF_VERSION, MFSTARTUP_FULL)?;
             timeBeginPeriod(1);
+            // Windows 11 slows programs without a visible window down and gives them coarse timers. The webcam goes on
+            // while the window is closed, so this asks for neither. Older versions refuse, and don't do it either.
+            let full = PROCESS_POWER_THROTTLING_STATE {
+                Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+                ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED
+                    | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+                StateMask: 0,
+            };
+            let _ = SetProcessInformation(
+                GetCurrentProcess(),
+                ProcessPowerThrottling,
+                &full as *const _ as _,
+                size_of_val(&full) as u32,
+            );
         }
     }
     #[cfg(target_os = "linux")]

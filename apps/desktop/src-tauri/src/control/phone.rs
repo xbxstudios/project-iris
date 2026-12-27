@@ -193,7 +193,7 @@ impl Control {
             SessionEvent::Picture => {
                 (c.picture, c.had) = (true, true);
                 self.problem = None;
-                let _ = self.engine.show(true);
+                let _ = self.engine.show(self.shell.open);
             }
             SessionEvent::Stats(s) => {
                 c.picture = c.had && s.fps > 0.0;

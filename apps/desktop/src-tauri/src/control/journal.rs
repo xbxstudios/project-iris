@@ -47,6 +47,7 @@ pub(super) fn news(old: &UiState, new: &UiState) -> Vec<(Level, String)> {
     event(ways(old) != ways(new), format!("connections: {}", ways(new)));
     let (was, is) = (tailscale(&old.tailscale), tailscale(&new.tailscale));
     event(was != is, format!("Tailscale: {is}"));
+    event(old.tray != new.tray, format!("tray: {}", on(new.tray)));
     event(old.firewall_blocks != new.firewall_blocks, format!("firewall blocks: {}", new.firewall_blocks));
     event(update(&old.update) != update(&new.update), format!("update: {}", update(&new.update)));
     for (was, is) in [(&old.problem, &new.problem), (&old.webcam.problem, &new.webcam.problem)] {
