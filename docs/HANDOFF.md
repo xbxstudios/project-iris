@@ -112,6 +112,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **Quiet start:** the entry for signing in passes `--background`. The updater passes the old arguments on and adds `--open`, because the user was looking at the window.
 - **Without a visible window** Windows 11 slows a program down and gives it coarse timers. `iris_media::init` opts out, because the webcam goes on.
 - **When drawing is too slow**, pictures are only decoded and not drawn, so the delay stays short (`rtc.rs`).
+- **Library updates:** Dependabot opens a few pull requests a month ([dependabot.yml](../.github/dependabot.yml)). **Checks** doesn't start on them by itself, so run the [checks](#checks) before merging one. Tauri's Rust and npm packages need the same minor version, so merge those two together.
 - **Version:** only in `Cargo.toml`. release-please raises it, see [RELEASING.md](RELEASING.md).
 - **Log:** use `log::error!`, `warn!` and `info!` in every crate, never `println!`, because the released app has no console. People attach the file to public issues: never log codes, keys, names of phones or whole addresses. `log_file.rs` cuts out what looks like one, but that is only the second guard. A problem shown on screen gets in by itself.
 - **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed (`build.rs` hashes it).
