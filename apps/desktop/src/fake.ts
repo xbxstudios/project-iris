@@ -226,7 +226,9 @@ export const fake: Api = {
     tell = f
     f(s)
   },
-  send(c) {
+  send(command) {
+    // As the app gets it: what is undefined isn't there.
+    const c: typeof command = JSON.parse(JSON.stringify(command))
     calls.push(c)
     if (c.do === 'webcamSetUp') {
       set({ webcam: { ...s.webcam, status: 'working' } })
@@ -262,11 +264,11 @@ export const fake: Api = {
     if (c.do === 'camera' && c.lens && c.lens !== s.want.lens) {
       const m = c.lens === 'Auto' ? 0.5 : 1
       set({
-        want: { ...s.want, lens: c.lens, zoom: null },
+        want: { ...s.want, lens: c.lens, zoom: c.zoom ?? null },
         camera: s.camera && {
           ...s.camera,
           lens: c.lens,
-          zoom: 1,
+          zoom: c.zoom ?? 1,
           zoomRange: { min: m, max: 10, step: 0.1 },
           torchAvailable: c.lens !== 'Front',
         },

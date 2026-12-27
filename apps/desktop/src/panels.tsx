@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type Camera, type Look, type Mode, type State, type Thumb } from './api'
-import { Fact, Group, Icon, Picture, Radios, Slider, Switch } from './controls'
+import { Fact, Group, Icon, NameField, Picture, Radios, Slider, Switch } from './controls'
 import { Framing } from './framing'
 import { FLAT, matches, PLAIN, TONES, type Preset } from './look'
+import type { Scene } from './scenes'
 
 export type PanelProps = {
   s: State
@@ -10,6 +11,10 @@ export type PanelProps = {
   setLook(p: Partial<Look>): void
   presets: Preset[]
   setPresets(p: Preset[]): void
+  scenes: Scene[]
+  scene: string | null
+  setScenes(all: Scene[], now: string | null): void
+  useScene(x: Scene): void
   thumb: Thumb | null
   say(t: string): void
 }
@@ -396,26 +401,7 @@ export function PhonesPanel({ s }: PanelProps) {
       <ul className="phones">
         {s.devices.map(d => (
           <li key={d.id}>
-            <input
-              title={d.name}
-              defaultValue={d.name}
-              key={d.name}
-              maxLength={40}
-              aria-label="Phone name"
-              onBlur={e => {
-                const n = e.target.value.trim()
-                if (n && n !== d.name) api.send({ do: 'rename', id: d.id, name: n })
-                else e.target.value = d.name
-              }}
-              onKeyDown={e => {
-                if (e.key === 'Enter') e.currentTarget.blur()
-                if (e.key === 'Escape') {
-                  e.stopPropagation()
-                  e.currentTarget.value = d.name
-                  e.currentTarget.blur()
-                }
-              }}
-            />
+            <NameField label="Phone name" name={d.name} onChange={name => api.send({ do: 'rename', id: d.id, name })} />
             <small>{s.connected === d.id ? 'Connected' : when(d.lastSeen)}</small>
             {ask === d.id ? (
               <div className="btns">

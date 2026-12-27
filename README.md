@@ -43,6 +43,7 @@
 - **Pick a lens.** Ultra wide, main, telephoto or front, with quick zoom, torch and white balance lock. Iris shows only what the phone really offers.
 - **Choose a mode.** Call for 1080p, Studio for up to 4K, Remote for slow connections. The real resolution, frame rate, bitrate and delay are always on screen.
 - **Frame and adjust.** Crop, rotate, mirror, brightness, contrast, saturation and temperature, with presets. The preview, the webcam and recordings show the same picture.
+- **Switch scenes with one key.** Save crop, lens, zoom and color together, then go from "Desk" to "Face" by pressing `2`. See [Scenes](docs/GUIDE.md#scenes).
 - **Record and take snapshots.** MP4 video up to 4K and PNG pictures, in a folder you choose. If the phone drops out, the recording waits for it. If the app crashes, the next start saves what was recorded. There is no sound.
 - **Feed OBS directly.** A page for a Browser Source shows only the finished picture, in its full size, and is see-through while no phone is connected.
 - **Connect from anywhere.** At home over Wi-Fi, or away through your own Tailscale network.
@@ -94,6 +95,7 @@ Something in the way? See [Setup and help](docs/GUIDE.md).
 | --- | --- |
 | `R` | Record, stop |
 | `S` | Snapshot |
+| `1` to `9` | Switch to a scene |
 | `Alt` + `1` to `9` | Use a preset |
 | Mouse wheel over the video | Zoom |
 | `Shift` + arrows | Bigger slider steps |
@@ -144,7 +146,7 @@ The display name is `productName` in [`tauri.conf.json`](apps/desktop/src-tauri/
 
 | Guide | What's in it |
 | --- | --- |
-| [Setup and help](docs/GUIDE.md) | Webcam, recording, OBS, Home Screen app, firewall, updates, uninstall |
+| [Setup and help](docs/GUIDE.md) | Webcam, scenes, recording, OBS, Home Screen app, firewall, updates, uninstall |
 | [Contributing](CONTRIBUTING.md) | Setup for development, checks, commits and pull requests |
 | [Security](SECURITY.md) | How Iris protects itself, and how to report a problem |
 | [Still to test](docs/TESTING.md) | What a person still has to try on real devices |
