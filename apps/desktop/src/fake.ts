@@ -4,7 +4,7 @@ const q = new URLSearchParams(location.search)
 const qr = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h2v1H6zM5 7h2v1H5z"/></svg>'
 const lens = (id: string, kind: Lens['kind'], factor: number | null): Lens => ({ id, label: id, front: kind === 'front', kind, factor })
 const base: State = {
-  app: 'Iris', phase: 'live', problem: null, code: null, steps: null, approval: null, connected: 'a',
+  app: 'Iris', linux: q.has('linux'), phase: 'live', problem: null, code: null, steps: null, approval: null, connected: 'a',
   devices: [{ id: 'a', name: 'iPhone', added: 1766700000, lastSeen: 1766700000 }],
   camera: { status: 'live', lenses: [lens('Auto', 'auto', 1), lens('Ultra wide', 'ultraWide', .5), lens('Main', 'wide', 1), lens('Telephoto', 'telephoto', 3), lens('Front', 'front', 1)], lens: 'Auto', zoomRange: { min: .5, max: 10, step: .1 }, zoom: 1, torchAvailable: true, torch: false, whiteBalanceLock: true, whiteBalanceLocked: false, width: 1920, height: 1080, fps: 30 },
   want: { mode: 'call', width: 1920, height: 1080, fps: 30, lens: 'Auto', zoom: 1, torch: false, whiteBalanceLocked: false },

@@ -4,10 +4,10 @@ State on 27 December 2026, for whoever continues. Work goes straight to `main`, 
 
 ## What the owner wants
 
-A private Camo alternative: an iPhone as a high-quality camera for a Windows 11 PC. It may be released later.
+A private Camo alternative: an iPhone as a high-quality camera for a Windows 11 or Linux PC. It may be released later.
 
-- **Fixed:** Windows 11 only, Tauri 2, Rust, React, TypeScript. The phone uses a web page, also as a Home Screen app. There is no Mac, so no native iOS app for now, but the phone protocol must stay versioned and independent of the browser.
-- **Not in v1:** phone microphone, native mobile apps, macOS, Linux, Windows 10, cloud relay, licensing, accounts, telemetry.
+- **Fixed:** Windows 11 and Linux, Tauri 2, Rust, React, TypeScript. The phone uses a web page, also as a Home Screen app. There is no Mac, so no native iOS app for now, but the phone protocol must stay versioned and independent of the browser.
+- **Not in v1:** phone microphone, native mobile apps, macOS, Windows 10, cloud relay, licensing, accounts, telemetry.
 - **Look:** left sidebar, layout "Focus", black `#000`, violet accent, Apple-like glass, close to Camo, lightly rounded, animated. Icons are Nucleo UI Essential Outline everywhere.
 - **Text:** very little on screens. Icons and short lines, no paragraphs. Messages centered and well aligned.
 - **Honest interface:** read the phone's real capabilities. Hide or explain what is missing, never fake it. Show requested and actual values.
@@ -36,6 +36,8 @@ Rules from the owner that still hold:
 | Updates, installer, release workflow | `updater.rs`, `installer.json`, `windows/hooks.nsh`, `.github/workflows` |
 | Settings | `apps/desktop/src/settings.tsx` |
 | Phone page and Home Screen app | `apps/phone` |
+| Linux: decoding, adjustments, recording, feed, webcam | `crates/iris-media/src/linux`, each file the twin of the one above it |
+| Linux: preview window, firewall, start at sign-in, folders, package | `apps/desktop/src-tauri/src/linux.rs`, `installer.linux.json`, `linux/removed.sh` |
 
 ## Not built yet
 
@@ -53,6 +55,8 @@ The owner was away from the PC, so everything below is only covered by simulated
 - **OBS feed:** its encoder has never run. It was written away from the PC and only compiled for Windows. The server's tests ran under Wine, and the page played H.264 made by ffmpeg in Edge. First run `cargo test -p iris-media the_feed`, then `node checks/e2e.mjs feed.mjs`, then try it in OBS.
 - **Recording:** the folder window, and stopping on a full disk.
 
+**Linux** was written in a container without a graphics card. There, on Ubuntu 24.04 with X11, all tests and the real app with a simulated phone ran, everything drawn and encoded by the processor. The webcam, ufw and firewalld ran on a real kernel in a virtual machine. Never tried: a real iPhone, a graphics card with its hardware decoder and encoder, Wayland, the password window, the folder window, other distributions, and the webcam in Chrome, Discord, OBS, Zoom or Teams. After the split into two systems, the Windows code was only compiled, not run.
+
 ## Workflows: must be tested first
 
 The release flow and the cheaper **Checks** were merged without a single run on GitHub, because the owner has no Actions minutes left. **Actions is turned off for the whole repository, and nothing may be released yet.** Ask the owner before turning it on: **Settings**, **Actions**, **General**, or `gh api -X PUT repos/xbxstudios/project-iris/actions/permissions -F enabled=true -f allowed_actions=all`.
@@ -62,7 +66,8 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 1. **Lint**: done. [actionlint](https://github.com/rhysd/actionlint) 1.7.12 with shellcheck finds nothing.
 2. **Run Checks with its exact `cargo test` command on the PC**, for the time and to see that all tests pass with unoptimized dependencies. If the video tests get too slow, give only the packages they need `opt-level=2`.
 3. **Run Checks twice on GitHub**, by hand. Before, a run without a cache took 22 minutes. The second run shows what the cache saves. Look whether `aws-lc-sys` is compiled again there: it was once, despite the cache, and took about 3 minutes. The cause is unknown, `CARGO_LOG=cargo::core::compiler::fingerprint=info` names it.
-4. **Try the release flow** once the list in [RELEASING.md](RELEASING.md) is done and the owner agrees: `RELEASES_ENABLED`, the release pull request (does it say 0.1.0?), the draft, the installer, `latest.json`, and an update from an installed version.
+4. **The Linux job** in Checks has never run either. A failure there also stops a release, although only Windows gets one.
+5. **Try the release flow** once the list in [RELEASING.md](RELEASING.md) is done and the owner agrees: `RELEASES_ENABLED`, the release pull request (does it say 0.1.0?), the draft, the installer, `latest.json`, and an update from an installed version.
 
 ## Waiting for the owner
 
@@ -80,13 +85,17 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 | `node checks/e2e.mjs more.mjs` | The real app with a simulated phone: pairing, lenses, modes, reconnecting, removing |
 | `node checks/e2e.mjs rec.mjs` | The same for recording: pausing, a crash, closing while recording |
 | `node checks/e2e.mjs feed.mjs` | The same for the OBS feed: picture, speed, phone gone, off and on again |
+| `cargo test -p iris-media -- --ignored webcam` | Linux only: sets the webcam up, watches it, removes it. Changes the system and asks for the password. |
 | `bash checks/update.sh` | Installs, updates and removes a test copy for real. Close Iris first. |
 
-The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `apps/desktop`. They use their own data folder and port, and leave the real webcam alone. `python checks/sheet.py checks/out sheet.png 3 0.6 name name…` puts pictures side by side.
+The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `apps/desktop`. On Linux, `cargo build -p iris-desktop --features custom-protocol` after `pnpm build` makes one. The checks also need `webkit2gtk-driver`, `xdotool`, `imagemagick` and a Chromium named in `EDGE`; without a screen, start them with `xvfb-run -s "-screen 0 1280x800x24" dbus-run-session --`. Without a graphics card the two checks for speed fail. They use their own data folder and port, and leave the real webcam alone. `python checks/sheet.py checks/out sheet.png 3 0.6 name name…` puts pictures side by side.
 
 ## Good to know
 
 - **Building:** don't run browser checks while Rust compiles, they run out of time. `.cargo/config.toml` uses `rust-lld`, because the Microsoft linker needed too much memory.
+- **Two systems:** `crates/iris-media/src/lib.rs` and `main.rs` choose a file per system. Whoever changes one twin has to change the other. `cargo check --workspace --tests --target x86_64-pc-windows-gnu` finds most mistakes in the Windows code from Linux.
+- **Preview on Linux:** a GTK surface under the see-through page. The engine reads the picture back in the size shown, because GTK 3 can't share a texture with it.
+- **When drawing is too slow**, pictures are only decoded and not drawn, so the delay stays short (`rtc.rs`).
 - **Version:** only in `Cargo.toml`. release-please raises it, see [RELEASING.md](RELEASING.md).
 - **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed (`build.rs` hashes it).
 - **Webcam name:** Windows adds "(Windows Virtual Camera)". Only an admin can set the plain name, and Windows forgets it when its camera service restarts. Hence the task "Iris webcam name".

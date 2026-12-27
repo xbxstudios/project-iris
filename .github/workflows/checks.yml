@@ -1,4 +1,4 @@
-# All automated checks, on Windows like the app. Release runs them before it builds. By hand: Actions, Checks, Run workflow.
+# All automated checks, on Windows and Linux like the app. Release runs them before it builds. By hand: Actions, Checks, Run workflow.
 # Nothing starts them by itself: Windows minutes count double in a private repository.
 name: Checks
 on:
@@ -49,3 +49,37 @@ jobs:
         run: >-
           cargo --config 'profile.dev.package."*".opt-level=0' --config 'profile.dev.debug=false'
           test --workspace --locked --features tauri/custom-protocol
+
+  # The same on Linux. It costs half as much per minute there.
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/desktop/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      # The app contains the built interface, so it comes first.
+      - run: pnpm install --frozen-lockfile && pnpm build
+        working-directory: apps/desktop
+      # The list from the README. The drivers draw without a graphics card.
+      - name: Install libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libdbus-1-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-{base,good,bad,ugly} gstreamer1.0-libav mesa-vulkan-drivers
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
+      # Dependencies stay optimized here: without a graphics card the video tests are slow enough.
+      - run: cargo --config 'profile.dev.debug=false' test --workspace --locked --features tauri/custom-protocol

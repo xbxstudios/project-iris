@@ -1,6 +1,6 @@
 //! The finished picture as live H.264, for the OBS feed. The engine draws each frame into an NV12 texture and a thread of
 //! its own drives the encoder directly, because Windows' file writer would hold pictures back for up to a second.
-use crate::record::{bitrate, drawn, textures, video, Clock, SECOND};
+use crate::{record::{drawn, textures, video}, recording::{bitrate, Clock, SECOND}};
 use anyhow::{bail, ensure, Context, Result};
 use std::{mem::ManuallyDrop, ptr::null_mut, sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError}, Arc}, time::{Duration, Instant}};
 use windows::Win32::{Graphics::Direct3D11::{ID3D11Device, ID3D11Texture2D}, Media::MediaFoundation::*, System::{Com::{CoInitializeEx, CoTaskMemFree, COINIT_MULTITHREADED}, Variant::VARIANT}};

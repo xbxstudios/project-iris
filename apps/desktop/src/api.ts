@@ -14,7 +14,7 @@ export type Device = { id: string; name: string; added: number; lastSeen: number
 export type Update = { is: 'off' | 'idle' | 'checking' | 'latest' } | { is: 'downloading'; version: string; percent: number | null } | { is: 'ready' | 'installing'; version: string } | { is: 'failed'; problem: 'offline' | 'noRelease' | 'signature' | 'other' }
 export type Capture = { recording: 'off' | 'on' | 'paused' | 'saving'; seconds: number; folder: string; room: number | null; low: boolean; saved: string | null; count: number }
 export type State = {
-  app: string; phase: Phase; problem: string | null
+  app: string; linux: boolean; phase: Phase; problem: string | null
   code: { url: string; qr: string; via: Via; expires: number } | null
   steps: { url: string; qr: string; name: string } | null
   approval: { id: string; name: string; digits: string } | null

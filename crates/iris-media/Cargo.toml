@@ -9,9 +9,21 @@ serde.workspace = true
 serde_json.workspace = true
 iris-camera.workspace = true
 str0m = "0.26"
+
+[target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
   "Win32_Foundation", "Win32_Media", "Win32_Media_MediaFoundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc",
   "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_System_Com_StructuredStorage", "Win32_System_Variant",
 ] }
 windows-core = "0.62"
 windows-numerics = "0.3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+iris-core.workspace = true
+gstreamer = "0.25"
+gstreamer-app = { version = "0.25", features = ["v1_20"] }
+gstreamer-video = "0.25"
+libc = "0.2"
+png = "0.18"
+pollster = "0.4"
+wgpu = { version = "31", default-features = false, features = ["std", "vulkan", "gles", "wgsl"] }

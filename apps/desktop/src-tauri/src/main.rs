@@ -3,8 +3,10 @@
 mod capture;
 mod control;
 mod store;
+#[cfg_attr(windows, path = "windows.rs")]
+#[cfg_attr(target_os = "linux", path = "linux.rs")]
+mod system;
 mod updater;
-mod windows;
 
 use control::{Command, Control, UiState};
 use iris_core::APP_NAME;
@@ -39,19 +41,25 @@ fn thumb(d: State<Desk>) -> Result<Response, String> {
     }))
 }
 
-fn main() {
-    // Steps that need admin rights run as a second, short-lived copy of this program.
+/// Steps that need admin rights run as a second, short-lived copy of this program.
+#[cfg(windows)]
+fn admin_step() {
     let step = std::env::args().nth(1);
     if let Some(r) = match step.as_deref() {
         Some("--webcam-install") => Some(iris_media::webcam::setup(true, APP_NAME)), Some("--webcam-remove") => Some(iris_media::webcam::setup(false, APP_NAME)),
-        Some("--firewall-allow") => Some(windows::firewall_allow()),
+        Some("--firewall-allow") => Some(system::firewall_allow()),
         // The uninstaller asks for admin rights once, for everything the app ever used them for.
-        Some("--uninstall") => Some(windows::firewall_forget().and(iris_media::webcam::setup(false, APP_NAME))), _ => None,
+        Some("--uninstall") => Some(system::firewall_forget().and(iris_media::webcam::setup(false, APP_NAME))), _ => None,
     } {
         let code = r.map_or_else(|e| e.root_cause().downcast_ref::<std::io::Error>().and_then(|e| e.raw_os_error()).unwrap_or(1), |_| 0);
         std::process::exit(code);
     }
-    iris_media::init().expect("Windows media components are missing");
+}
+
+fn main() {
+    #[cfg(windows)]
+    admin_step();
+    iris_media::init().expect(if cfg!(windows) { "Windows media components are missing" } else { "GStreamer is missing" });
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let mut b = tauri::Builder::default().plugin(tauri_plugin_updater::Builder::new().build());
     // A separate data folder means a test run, which may sit beside the real app.
@@ -70,7 +78,7 @@ fn main() {
             if let Some(d) = &test { w = w.data_directory(std::path::Path::new(d).join("webview")); }
             if let Ok(a) = std::env::var("IRIS_WEBVIEW_ARGS") { if test.is_some() { w = w.additional_browser_args(&a); } }
             let w = w.build()?;
-            let engine = Arc::new(Engine::new(Some(w.hwnd()?.0 as isize))?);
+            let engine = Arc::new(system::engine(&w)?);
             let latest = Arc::new(Mutex::new(UiState::default()));
             let tx = Control::start(app.handle().clone(), store.clone(), engine.clone(), latest.clone())?;
             app.manage(Desk { tx, engine, latest, store });

@@ -24,7 +24,8 @@ pub enum Status {
     Ready { version: String }, Installing { version: String }, Failed { problem: Problem },
 }
 impl Status {
-    pub fn start() -> Self { if cfg!(debug_assertions) { Status::Off } else { Status::Idle } }
+    /// Releases have no Linux package yet, so there would be nothing to find.
+    pub fn start() -> Self { if cfg!(debug_assertions) || cfg!(target_os = "linux") { Status::Off } else { Status::Idle } }
     /// A finished download stays until it is installed.
     pub fn may_check(&self) -> bool { matches!(self, Status::Idle | Status::Latest | Status::Failed { .. }) }
 }

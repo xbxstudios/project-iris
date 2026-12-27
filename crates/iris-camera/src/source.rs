@@ -1,4 +1,4 @@
-use crate::{attributes, link::*, Alive};
+use crate::{camera::{attributes, Alive}, link::*, picture::placeholder};
 use std::{collections::VecDeque, ffi::c_void, ptr::*, sync::*, sync::atomic::{AtomicBool, Ordering::SeqCst}, time::*};
 use windows::{core::*, Win32::{Foundation::*, Media::{KernelStreaming::*, MediaFoundation::*}, System::Com::{StructuredStorage::PROPVARIANT, *}}};
 use windows_core::implement;
@@ -6,28 +6,6 @@ use windows_core::implement;
 fn err<T>(h: HRESULT) -> Result<T> { Err(h.into()) }
 fn down() -> Error { MF_E_SHUTDOWN.into() }
 const PIN_CAPTURE: GUID = GUID::from_u128(0xfb6c4281_0353_11d1_905f_0000c0cc16ba);
-
-/// Shown while no phone is connected: a quiet camera outline on black.
-fn placeholder() -> Vec<u8> {
-    let mut d = vec![16u8; LEN];
-    d[W * H..].fill(128);
-    // Distance to a rounded box, and to a circle. The outline is where one of them is near zero.
-    let boxed = |x: f32, y: f32, w: f32, h: f32, r: f32| { let (a, b) = ((x.abs() - w + r).max(0.0), (y.abs() - h + r).max(0.0)); (a * a + b * b).sqrt() + (x.abs() - w + r).max(y.abs() - h + r).min(0.0) - r };
-    let ink = |x: usize, y: usize| {
-        let (x, y) = (x as f32 + 0.5 - W as f32 / 2.0, y as f32 + 0.5 - H as f32 / 2.0);
-        let body = boxed(x, y - 8.0, 104.0, 74.0, 28.0).min(boxed(x, y + 66.0, 40.0, 22.0, 12.0));
-        let line = |d: f32| (4.5 - d.abs() + 0.5).clamp(0.0, 1.0);
-        line(body).max(line((x * x + (y - 8.0).powi(2)).sqrt() - 34.0))
-    };
-    // The app's light violet, dimmed so it stays in the background.
-    let (ly, lu, lv) = (92.0, 158.0, 134.0);
-    for y in H / 2 - 100..H / 2 + 100 { for x in W / 2 - 120..W / 2 + 120 {
-        let a = ink(x, y);
-        d[y * W + x] = (16.0 + (ly - 16.0) * a) as u8;
-        if x % 2 == 0 && y % 2 == 0 { let i = W * H + y / 2 * W + x; d[i] = (128.0 + (lu - 128.0) * a) as u8; d[i + 1] = (128.0 + (lv - 128.0) * a) as u8; }
-    } }
-    d
-}
 
 struct State { queue: Option<IMFMediaEventQueue>, alloc: Option<IMFVideoSampleAllocator>, state: MF_STREAM_STATE, tokens: VecDeque<Option<IUnknown>>, period: u64, epoch: u32, quit: bool, source: Option<IMFMediaSource> }
 unsafe impl Send for State {}

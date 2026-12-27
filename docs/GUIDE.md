@@ -8,6 +8,22 @@ Open **Webcam** in the sidebar and choose **Set up webcam**. Windows asks for ad
 
 **After an update** the panel offers **Update webcam** only if the camera itself changed.
 
+### Webcam on Linux
+
+Linux has no virtual cameras of its own, so Iris uses the kernel module [v4l2loopback](https://github.com/v4l2loopback/v4l2loopback).
+
+1. Install it: `sudo apt install v4l2loopback-dkms`. The Iris package brings it along by default. With Secure Boot, the installation asks you to set a password and to confirm it at the next start. Without that, Linux refuses to load the module.
+2. In Iris, choose **Webcam**, **Set up webcam** and enter your password. This writes `/etc/modprobe.d/iris-webcam.conf` and `/etc/modules-load.d/iris-webcam.conf`, so the camera is there after every start.
+
+- The camera is listed in other apps only while Iris is open. On Windows it is always listed.
+- **Set up** and **Remove** need every program that uses a virtual camera to be closed.
+
+**Sharing the module.** If OBS or another program already set up v4l2loopback, Iris leaves its settings alone and says so. To have both, name both cameras in the existing file in `/etc/modprobe.d`, then restart. Iris uses the one called `Iris`:
+
+```
+options v4l2loopback devices=2 exclusive_caps=1,1 card_label="OBS Virtual Camera,Iris"
+```
+
 ## Recording and snapshots
 
 **Record** and the snapshot button are under the video, or press `R` and `S`. **Settings**, **Recording** has the folder and how much still fits.
@@ -45,7 +61,13 @@ Dismissing the Windows network question makes Windows Firewall block Iris. The a
 
 A phone paired over the home network has to pair again if the PC's address changes, because Safari remembers sites by address. Tailscale does not have this limit.
 
+**On Linux** Iris looks for ufw and firewalld. **Allow phones** asks for your password and opens ports 8443 and 8480, with ufw only for private networks and Tailscale. With firewalld the ports are open in the default zone, and Iris itself listens only on private addresses. For any other firewall, open these ports yourself.
+
+**Tailscale on Linux** gives certificates only to root and to one chosen user. If Iris says that it got none, run `sudo tailscale set --operator=$USER` once.
+
 ## Updates
+
+On Linux, Iris does not update itself yet. Build and install a new package instead.
 
 The installed app looks for a release on GitHub shortly after it starts and then every four hours. It downloads a new version and checks its signature, and the **Settings** button then turns into **Update**. Nothing is installed until you press **Restart to update**.
 
@@ -58,5 +80,7 @@ While the GitHub repository is private, no installed app can see its releases. *
 1. Uninstall Iris in the Windows settings. If the webcam is set up, Windows asks for permission once, to remove the webcam, its task and the firewall rule.
 2. Tick **Delete the application data** in the uninstaller, or delete `%LOCALAPPDATA%\dev.iris.desktop` yourself. Recordings stay.
 3. If you used the home network, remove the profile on the iPhone under Settings, General, VPN & Device Management.
+
+**On Linux:** run `sudo apt remove iris`, which also removes the webcam and the ufw rule. Then delete `~/.local/share/dev.iris.desktop`, and `~/.config/autostart/dev.iris.desktop.desktop` if Iris started by itself. With firewalld, close the ports with `sudo firewall-cmd --permanent --remove-port=8443/tcp --remove-port=8480/tcp`.
 
 For a build without the installer: choose **Webcam**, **Remove webcam**, turn off **Open Iris when Windows starts**, remove the "Iris" entries in Windows Firewall, and delete the folder above and the program.

@@ -1,12 +1,14 @@
 //! H.264 to GPU textures through the Media Foundation decoder in low-latency mode.
+use crate::look::Color;
 use anyhow::{anyhow, Result};
 use std::{mem::ManuallyDrop, ptr::null_mut};
 use windows::Win32::{Graphics::Direct3D11::*, Media::MediaFoundation::*, System::Com::CoTaskMemFree};
 use windows_core::Interface;
 
-/// How the encoder turned colors into YUV.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Color { pub bt601: bool, pub full_range: bool }
+/// For the thread that receives and decodes.
+pub fn thread_init() { unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); } }
+/// Whether this error means the graphics device is gone.
+pub fn lost(e: &anyhow::Error) -> bool { e.downcast_ref::<windows_core::Error>().is_some_and(|e| matches!(e.code().0 as u32, 0x887A0005..=0x887A0007)) }
 
 /// A decoded picture that lives in the decoder's own texture array until the next frame.
 pub struct Frame<'a> { pub texture: &'a ID3D11Texture2D, pub index: u32, pub width: u32, pub height: u32, pub color: Color }

@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "app": "tauri dev",
     "app:build": "tauri build --no-bundle",
-    "app:installer": "tauri build --config src-tauri/installer.json"
+    "app:installer": "tauri build --config src-tauri/installer.json",
+    "app:package": "CARGO_PROFILE_RELEASE_STRIP=symbols tauri build --config src-tauri/installer.linux.json"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
