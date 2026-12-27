@@ -50,6 +50,7 @@ impl Gpu {
             ..Default::default()
         }))
         .context("no usable graphics card")?;
+        log::info!("graphics card: {}", a.get_info().name);
         let (dev, queue) = pollster::block_on(a.request_device(&DeviceDescriptor {
             required_limits: Limits::downlevel_defaults().using_resolution(a.limits()),
             ..Default::default()
