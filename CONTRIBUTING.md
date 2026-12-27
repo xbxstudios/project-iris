@@ -10,16 +10,16 @@ Thanks for helping. Iris is small and still before its first release, so small, 
 
 Install what [the install page](docs/wiki/Install.md) lists. Then, in the repository's folder:
 
-| Command | What it does |
-| --- | --- |
-| `pnpm install` | Gets the packages |
-| `pnpm dev` | The interface alone, in a browser, with a simulated phone. `http://localhost:5173/?s=approval` opens a state from [`fake.ts`](apps/desktop/src/fake.ts). |
-| `pnpm app` | The whole app, for development |
-| `pnpm app:build`, `pnpm app:start` | Builds the finished app, and opens it |
-| `pnpm build` | Type check and build of the interface and the phone page |
-| `pnpm format`, `pnpm lint` | Formats the web code and looks for mistakes in it |
-| `pnpm check` | The quick checks: version, formatting, mistakes, types and the build of the pages. Changes no code. |
-| `pnpm test` | `pnpm build`, then all Rust tests |
+| Command                            | What it does                                                                                                                                             |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install`                     | Gets the packages                                                                                                                                        |
+| `pnpm dev`                         | The interface alone, in a browser, with a simulated phone. `http://localhost:5173/?s=approval` opens a state from [`fake.ts`](apps/desktop/src/fake.ts). |
+| `pnpm app`                         | The whole app, for development                                                                                                                           |
+| `pnpm app:build`, `pnpm app:start` | Builds the finished app, and opens it                                                                                                                    |
+| `pnpm build`                       | Type check and build of the interface and the phone page                                                                                                 |
+| `pnpm format`, `pnpm lint`         | Formats the web code and looks for mistakes in it                                                                                                        |
+| `pnpm check`                       | The quick checks: version, formatting, mistakes, types and the build of the pages. Changes no code.                                                      |
+| `pnpm test`                        | `pnpm build`, then all Rust tests                                                                                                                        |
 
 The web tools come from [Vite+](https://viteplus.dev), which `pnpm install` brings along. Its `vp` command doesn't have to be installed.
 
