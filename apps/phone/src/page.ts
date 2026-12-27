@@ -35,8 +35,16 @@ export const android = /Android/.test(navigator.userAgent)
 /** What the phone is called in the texts on its own screen. */
 export const device = /iPhone|iPad/.exec(navigator.userAgent)?.[0] ?? 'phone'
 
+/** Where the page belongs, for the texts. */
+export const browser = android ? 'Chrome' : device === 'phone' ? 'your browser' : 'Safari'
+/** Some browsers inside other apps have no camera at all. */
+export const hasCamera = !!navigator.mediaDevices?.getUserMedia && 'RTCPeerConnection' in window
+
 /** Home Screen app. */
 export const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches
+/** Opened inside another app, such as a code scanner. Apple's own scanner can't be told from Safari. */
+export const inApp =
+  !standalone && (/; wv\)/.test(navigator.userAgent) || (device !== 'phone' && !/ Safari\//.test(navigator.userAgent)))
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)')
 export const dot = (color: '' | 'ok' | 'warn', text: string) => {

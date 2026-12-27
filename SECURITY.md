@@ -18,7 +18,7 @@ There is no release yet, so fixes go only into the newest code on `main`. This i
 
 **Pairing**
 
-- A pairing code works once and expires after five minutes. A phone that opened the certificate steps has half an hour for them.
+- A pairing code pairs one phone and expires after five minutes. Until you choose Allow or Reject its link can ask again, five times at most, because a scanner may open it in a preview before Safari does. Each request has its own number, and only the newest can be allowed. A phone that opened the certificate steps has half an hour for them.
 - The number on both screens has to be allowed on the PC.
 
 **Certificates**

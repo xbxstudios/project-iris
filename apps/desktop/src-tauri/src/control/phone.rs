@@ -109,8 +109,8 @@ impl Control {
                     self.steps_until = unix_now() + SETUP_SECS;
                 }
             }
-            // The code is used up, so the steps need a new one if this comes to nothing.
-            Event::PairRequested(_) => self.steps_until = 0,
+            // The number is read from `access`, and a code that is used up is replaced once it comes to nothing.
+            Event::PairRequested(_) => {}
             Event::PairDone(_) => self.show_code = false,
             Event::Connected { conn, device, out } => {
                 if let Some(old) = self.conn.take() {

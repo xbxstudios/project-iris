@@ -103,6 +103,9 @@ So far only tried on Ubuntu 24.04 with X11, a simulated phone and no graphics ca
 The page's script was split into files and is now put together by a build step. It only ran in Chromium since, never in Safari, so every point here counts again.
 
 - [ ] A new phone pairs through Tailscale, and through the home network.
+- [ ] Scanned with the **Code Scanner** in the Control Center, the page opens in a preview. Its Safari button opens the same page in Safari, both screens show a new number, and after **Allow** Safari is paired. Try it through Tailscale and at home, there also with the button before and after **Continue**.
+- [ ] The same without leaving the preview: note whether the certificate downloads, whether **Start camera** asks for the camera, and what the page says if not.
+- [ ] Scanned with the Camera app, the page opens in Safari and pairs as before.
 - [ ] Locking the phone, switching apps and losing Wi-Fi for a moment each bring the picture back by itself.
 - [ ] **Stop** and **Start camera**, twice in a row, work.
 - [ ] Pinching zooms smoothly, **Torch** and **Flip** work.
@@ -124,6 +127,7 @@ Never tried on any. The steps and texts come from documentation, and the tests o
 - [ ] Searching the settings for "CA certificate" finds **Install anyway**, and the file can be picked in Downloads and isn't greyed out. Try a Samsung phone too.
 - [ ] Back in the browser, the page goes on by itself and pairing begins, without closing the browser.
 - [ ] Firefox at home says that another browser is better. **Stay in Firefox** works with its two extra steps.
+- [ ] Scanned inside another app, such as a QR reader, the page says to open it in Chrome, and the same link pairs there.
 - [ ] The PC shows the model, for example "Pixel 9", or "Android phone".
 - [ ] ◆ Blocking the camera shows how to allow it, and the words match the browser.
 

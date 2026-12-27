@@ -203,7 +203,7 @@ async fn pairing_then_session_then_revoke() {
 }
 
 #[tokio::test]
-async fn qr_link_opens_the_page_but_works_once() {
+async fn qr_link_can_move_to_another_browser_but_pairs_once() {
     let mut t = setup("once").await;
     let (tok, _) = t.access.issue_token(unix_now());
     let p = format!("/pair/{tok}");
@@ -214,10 +214,22 @@ async fn qr_link_opens_the_page_but_works_once() {
     let auth = format!("Pair {tok}");
     let h = [("Authorization", auth.as_str()), ("Content-Type", "application/json")];
     assert_eq!(t.http("POST", "/api/v1/pair", &h, r#"{"protocol":99}"#).await.0, 400);
-    assert_eq!(t.http("POST", "/api/v1/pair", &h, r#"{"protocol":1}"#).await.0, 200);
+    // The iPhone's code scanner opens a preview, which asks. Then the user opens the same address in Safari.
+    let mut asked = vec![];
+    for _ in 0..2 {
+        assert_eq!(t.http("GET", &p, &[], "").await.0, 200);
+        let (c, r) = t.http("POST", "/api/v1/pair", &h, r#"{"protocol":1}"#).await;
+        assert_eq!(c, 200);
+        let Some(Event::PairRequested(a)) = t.ev.recv().await else { panic!() };
+        asked.push((get_cookie(&r, "__Host-iris-pair"), a.id));
+    }
+    let [(preview, old), (safari, new)] = &asked[..] else { panic!() };
+    assert!(!t.access.decide(old, true, unix_now()) && t.access.decide(new, true, unix_now()));
+    assert_eq!(t.http("GET", "/api/v1/pair", &[("Cookie", preview)], "").await.0, 403);
+    assert_eq!(t.http("GET", "/api/v1/pair", &[("Cookie", safari)], "").await.0, 200);
     assert_eq!(t.http("POST", "/api/v1/pair", &h, r#"{"protocol":1}"#).await.0, 403);
     assert_eq!(t.http("GET", &p, &[], "").await.0, 403);
-    assert!(matches!(t.ev.recv().await, Some(Event::PairRequested(_))));
+    assert_eq!(t.access.devices().len(), 1);
 }
 
 #[tokio::test]

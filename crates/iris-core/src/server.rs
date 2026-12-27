@@ -131,7 +131,7 @@ fn origin_ok(h: &HeaderMap, host: &str) -> bool {
 }
 
 fn refuse() -> Response {
-    let body = format!("<!doctype html><meta name=viewport content=\"width=device-width\"><meta name=color-scheme content=dark><title>{APP_NAME}</title><body style=\"font:17px/1.5 -apple-system,sans-serif;background:#000;color:#ededed;padding:15vh 24px;max-width:26em;margin:auto\"><h1 style=\"font-size:22px\">This phone isn't connected</h1><p style=\"color:#a0a0a0\">Scan the code shown in {APP_NAME} on your PC. Each code works once and for five minutes.</p><p style=\"color:#a0a0a0\">Did you open this from the Home Screen? Remove that icon, scan the code with the Camera app, then use the Add to Home Screen button on the page.");
+    let body = format!("<!doctype html><meta name=viewport content=\"width=device-width\"><meta name=color-scheme content=dark><title>{APP_NAME}</title><body style=\"font:17px/1.5 -apple-system,sans-serif;background:#000;color:#ededed;padding:15vh 24px;max-width:26em;margin:auto\"><h1 style=\"font-size:22px\">This phone isn't connected</h1><p style=\"color:#a0a0a0\">Scan the code shown in {APP_NAME} on your PC. Each code pairs one phone and works for five minutes.</p><p style=\"color:#a0a0a0\">Did it work a moment ago in a preview? Every browser on the phone connects on its own. Scan a new code, then open it in Safari or Chrome before you choose Allow.</p><p style=\"color:#a0a0a0\">Did you open this from the Home Screen? Remove that icon, scan the code with the Camera app, then use the Add to Home Screen button on the page.");
     (StatusCode::FORBIDDEN, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], body).into_response()
 }
 

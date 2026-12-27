@@ -432,7 +432,8 @@ impl Control {
         if self.phase() == Phase::Waiting {
             self.lost = None;
             self.renew_code()
-        } else if self.code.take().is_some() {
+        } else if self.phase() != Phase::Approval && self.code.take().is_some() {
+            // While a number is on screen the code stays: the phone may open the same link again in another browser.
             self.access.cancel_token()
         }
     }

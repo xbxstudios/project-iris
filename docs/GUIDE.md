@@ -23,6 +23,8 @@ Use Chrome or Samsung Internet there. Firefox ignores such certificates until yo
 
 **Another phone.** At home, open **Settings**, **Connection**, **Phone certificate**, **Show steps** first, because every phone has to trust the PC once.
 
+**Opened in a preview?** The iPhone's code scanner in the Control Center shows the page in a preview that keeps nothing. Tap its Safari button before you choose **Allow** on the PC. The same code still works there, and both screens show a new number. If you allowed the preview already, show a new code and scan it again.
+
 ## Webcam
 
 Open **Webcam** in the sidebar and choose **Set up webcam**. Windows asks for admin permission once, to copy the camera to `Program Files\Iris` and register it. Running Iris needs no admin rights. Then choose the camera named "Iris" in the other app. It delivers the preview picture in 1080p.

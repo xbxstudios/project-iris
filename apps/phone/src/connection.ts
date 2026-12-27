@@ -1,7 +1,7 @@
 /* The connection to the PC: messages over a WebSocket, the picture over WebRTC. */
 import { report, status, stream, track, want } from './camera'
 import { goLive } from './controls'
-import { dot, wait } from './page'
+import { card, dot, reload, wait } from './page'
 import { type ClientMsg, PROTOCOL, type ServerMsg } from './protocol'
 import { change, ended, running } from './session'
 
@@ -122,6 +122,14 @@ function connect() {
     pc?.close()
     pc = null
     dot('warn', 'Reconnecting')
+    // Before the first picture there is nothing else on screen that says so. It still goes on by itself.
+    if (tries === 1 && status === 'live' && document.body.dataset.view === 'start')
+      card(
+        "Can't reach your PC",
+        'Check that the app is open there and both use the same network.',
+        'Try again',
+        reload,
+      )
     setTimeout(
       () => {
         if (running && w === ws && document.visibilityState === 'visible') connect()

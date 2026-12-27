@@ -82,7 +82,20 @@ try {
     (await ph.ev("[...document.querySelectorAll('.digits b')].map(b=>b.textContent).join('')")) === s.approval.digits,
   )
   await ph.shot(D + '/out/ph-approve.png')
-  ok('used code left the address bar', await ph.ev("location.pathname==='/'"))
+  // Like the iPhone's code scanner: a preview asks first, then Safari opens the same address.
+  const before = s.approval.id
+  ok('the link stays in the address bar', await ph.ev("location.pathname.startsWith('/pair/')"))
+  await ph.ev('location.reload()')
+  for (let i = 0; i < 100 && s.approval?.id === before; i++) {
+    await sleep(50)
+    s = await st()
+  }
+  await ph.until("document.querySelectorAll('.digits b').length===4")
+  ok(
+    'the same link asks again, with a number of its own',
+    s.approval.id !== before &&
+      (await ph.ev("[...document.querySelectorAll('.digits b')].map(b=>b.textContent).join('')")) === s.approval.digits,
+  )
   await sleep(300)
   shot('app-approve')
   await ui.ev("document.querySelector('.msg .main').click()")
@@ -96,6 +109,7 @@ try {
       )),
   )
   await ph.until("/Start camera/.test(document.querySelector('#go').textContent)")
+  ok('used code left the address bar', await ph.ev("location.pathname==='/'"))
   await sleep(300)
   await ph.shot(D + '/out/ph-start.png')
   let t = Date.now()
