@@ -41,6 +41,9 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] Iris offers **Update webcam** once, because the camera's source files changed, and not again afterwards.
 - [ ] **Allow phones** unblocks the firewall, and a phone can pair afterwards.
 - [ ] **Update webcam** works while another app has the camera open.
+- [ ] Two scenes with different lenses, crops and colors switch with `1` and `2`, in the preview, the webcam and OBS. The switch looks clean: the new crop comes at once, the new lens a moment later.
+- [ ] Scenes keep their pictures and still find their lenses after restarting Iris, after reloading the page on the iPhone, and in the Home Screen app.
+- [ ] A scene saved with one iPhone works on another without that lens, and Iris names the replacement.
 - [ ] Removing the webcam in the settings works, and answering No to Windows' question leaves it as it was.
 - [ ] The camera is listed as "Iris", without an addition, also after restarting Windows.
 - [ ] **Settings**, **General**, **Log**, **Show** opens the folder with `iris.log` selected.

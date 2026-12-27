@@ -29,6 +29,7 @@ Rules from the owner that still hold:
 | Pairing, certificates, HTTPS server, protocol | `crates/iris-core` |
 | Receiving, decoding, adjustments, native preview | `crates/iris-media/src/{rtc,look}.rs`, `crates/iris-media/src/windows/{decode,engine}.rs` |
 | Recording and snapshots | `crates/iris-media/src/recording.rs`, `crates/iris-media/src/windows/record.rs`, `apps/desktop/src-tauri/src/capture.rs`, `apps/desktop/src/capture.tsx` |
+| Scenes: saving, switching, finding the lens on another phone | `apps/desktop/src/scenes.tsx`. They are in `interface.json`, like the presets |
 | OBS feed | `crates/iris-core/src/feed.rs` (server), `apps/obs` (page), `crates/iris-media/src/windows/stream.rs` (encoder) |
 | Virtual webcam, its setup, its plain name | `crates/iris-camera`, `crates/iris-media/src/windows/webcam.rs` |
 | Controller: one queue, one state for the interface | `apps/desktop/src-tauri/src/control.rs`. Network, phone, recording, webcam, updates, saved settings and the state each have a file in `control/`, with their decisions as plain functions that have tests |
@@ -91,6 +92,7 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 | `node checks/e2e.mjs more.mjs` | The real app with a simulated phone: pairing, lenses, modes, reconnecting, removing |
 | `node checks/e2e.mjs rec.mjs` | The same for recording: pausing, a crash, closing while recording |
 | `node checks/e2e.mjs feed.mjs` | The same for the OBS feed: picture, speed, phone gone, off and on again |
+| `node checks/e2e.mjs switch.mjs` | The same for scenes: saving two with different lenses, switching with the keys, what is stored |
 | `IRIS_TRAY=1 node checks/e2e.mjs tray.mjs` | Linux only: closing, the tray icon, its menu and the quiet start, with `checks/tray.py` as the desktop's tray. Needs `python3-gi`, and `PYTHON` if that belongs to another Python. |
 | `cargo test -p iris-media -- --ignored webcam` | Linux only: sets the webcam up, watches it, removes it. Changes the system and asks for the password. |
 | `bash checks/update.sh` | Installs, updates and removes a test copy for real. Close Iris first. |
@@ -116,6 +118,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **Webcam name:** Windows adds "(Windows Virtual Camera)". Only an admin can set the plain name, and Windows forgets it when its camera service restarts. Hence the task "Iris webcam name".
 - **OBS feed:** the encoder is driven directly, because Windows' MP4 writer holds pictures back until the next full one. It runs only while somebody watches, and opens anew when the picture's size changes.
 - **Zoom:** send only the zoom. Sending torch or white balance with it makes Safari rebuild the camera, which is slow.
+- **Scenes** send lens and zoom in one `camera` command, because a lens on its own starts at its default zoom. `target` in `scenes.tsx` decides which lens stands in for a missing one, and `limit` in `control/phone.rs` takes over the zoom that the phone really reached.
 - **Onboarding:** `onboarding.tsx`, shown until the first picture and never to someone with a paired phone. `?s=firstRun` starts it, `?s=setPhone` and the other `set…` states open one screen. `welcomed` in the saved preferences ends it.
 - **One code at home:** its address is `http://…:8480/start/<setup token>#<pairing token>`. The page (`apps/phone/setup.js`) asks the secure address until the iPhone trusts it, then goes there. Browsers never send what is behind the `#`.
 - **Tailscale's state** is asked for before the user chose anything, because that publishes nothing. The certificate, which publishes the PC's name, only after.
