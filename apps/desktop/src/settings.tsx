@@ -3,17 +3,21 @@ import { api, type State } from './api'
 import { lasts } from './capture'
 import { Icon, type IconName } from './controls'
 import icon from './icon.png'
+import { Address } from './messages'
 
 const Row = ({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) => <div className="set-row"><div>{title}{note && <small>{note}</small>}</div>{children}</div>
 const Toggle = ({ title, note, on, off, onChange }: { title: string; note?: string; on: boolean; off?: string | false; onChange(v: boolean): void }) =>
   <button className="set-row sw" role="switch" aria-checked={on} disabled={!!off} title={off || undefined} onClick={() => onChange(!on)}><div>{title}{note && <small>{note}</small>}</div><i /></button>
 
-function General({ s, go }: { s: State; go(tab: 'Webcam'): void }) {
+function General({ s, say, go }: { s: State; say(t: string): void; go(tab: 'Webcam'): void }) {
   const w = s.webcam
   return <><div className="card">
     <Toggle title={`Open ${s.app} when Windows starts`} on={s.startsWithWindows} onChange={on => api.send({ do: 'startWithWindows', on })} />
     <Row title="Webcam for other apps" note={{ missing: 'Not set up', outdated: 'Needs an update', working: 'Working…', ready: 'Ready' }[w.status]}><button className="soft" onClick={() => go('Webcam')}>Open</button></Row>
     <Row title="App data" note="Settings, phones and certificates"><button className="soft" onClick={() => api.send({ do: 'open', what: 'data' })}>Show folder</button></Row>
+  </div><div className="card">
+    <Toggle title="OBS feed" note={s.feedWatched ? 'In use' : 'For a Browser Source on this PC'} on={!!s.feed} onChange={on => api.send({ do: 'feed', on })} />
+    {s.feed && <div className="feed"><Address url={s.feed} say={say} /></div>}
   </div></>
 }
 function Connection({ s, close }: { s: State; close(): void }) {
@@ -56,7 +60,7 @@ function About({ s }: { s: State }) {
 }
 
 const PAGES = ['General', 'Recording', 'Connection', 'Shortcuts', 'About'] as const, MARK: Record<(typeof PAGES)[number], IconName> = { General: 'Settings', Recording: 'Video', Connection: 'Phones', Shortcuts: 'Keys', About: 'Info' }
-export function Settings({ s, open, onClose, go }: { s: State; open: boolean; onClose(): void; go(tab: 'Webcam'): void }) {
+export function Settings({ s, say, open, onClose, go }: { s: State; say(t: string): void; open: boolean; onClose(): void; go(tab: 'Webcam'): void }) {
   const ref = useRef<HTMLDialogElement>(null), [page, setPage] = useState<(typeof PAGES)[number]>('General')
   // A waiting update is the reason for the mark on the button, so the button leads to it.
   useEffect(() => { if (open && s.update.is === 'ready') setPage('About') }, [open])
@@ -64,6 +68,6 @@ export function Settings({ s, open, onClose, go }: { s: State; open: boolean; on
   return <dialog ref={ref} className="settings" aria-label="Settings" onClose={onClose} onPointerDown={e => { if (e.target === e.currentTarget) onClose() }}>
     <div className="frame"><nav aria-label="Settings">{PAGES.map(p => <button key={p} aria-current={p === page ? 'page' : undefined} onClick={() => setPage(p)}><Icon name={MARK[p]} /><span>{p}</span></button>)}</nav>
       <section><header><h2>{page}</h2><button className="shut" aria-label="Close settings" onClick={onClose}><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" /></svg></button></header>
-        <div className="page" key={page}>{page === 'General' ? <General s={s} go={go} /> : page === 'Recording' ? <Recording s={s} /> : page === 'Connection' ? <Connection s={s} close={onClose} /> : page === 'Shortcuts' ? <Shortcuts /> : <About s={s} />}</div></section></div>
+        <div className="page" key={page}>{page === 'General' ? <General s={s} say={say} go={go} /> : page === 'Recording' ? <Recording s={s} /> : page === 'Connection' ? <Connection s={s} close={onClose} /> : page === 'Shortcuts' ? <Shortcuts /> : <About s={s} />}</div></section></div>
   </dialog>
 }

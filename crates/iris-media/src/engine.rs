@@ -1,6 +1,6 @@
 //! The GPU side. Every frame goes through one adjustment pass into `canvas`, and every output reads `canvas`.
 //! The preview is a DirectComposition layer under the transparent interface, so video never passes through it.
-use crate::{decode::{Color, Decoder, Frame}, look::{Look, View}, record::{RecordEvent, Recording}, webcam::Feed};
+use crate::{decode::{Color, Decoder, Frame}, look::{Look, View}, record::{RecordEvent, Recording}, stream::{Output, Streaming}, webcam::Feed};
 use iris_camera::link::{H, W};
 use anyhow::{anyhow, Context, Result};
 use serde::Deserialize;
@@ -64,7 +64,7 @@ struct Inner {
     dev: ID3D11Device, ctx: ID3D11DeviceContext, vs: ID3D11VertexShader, adjust: ID3D11PixelShader, show: ID3D11PixelShader, sampler: ID3D11SamplerState, consts: ID3D11Buffer,
     source: Option<Source>, canvas: Option<Canvas>, thumb: Option<(ID3D11RenderTargetView, ID3D11Texture2D, ID3D11Texture2D, u32, u32)>,
     look: Look, turned: i32, layer: Option<Layer>, visible: bool,
-    feed: Feed, planes: Option<[Plane; 2]>, split: [ID3D11PixelShader; 2], recording: Option<Recording>,
+    feed: Feed, planes: Option<[Plane; 2]>, split: [ID3D11PixelShader; 2], recording: Option<Recording>, streaming: Streaming,
 }
 // The device is created thread-safe and everything else is behind the mutex.
 unsafe impl Send for Inner {}
@@ -170,21 +170,33 @@ impl Inner {
         }
     }
 
+    /// The same into one NV12 texture of an array, for an encoder.
+    fn split_into(&self, c: &Canvas, size: (u32, u32), t: &ID3D11Texture2D, slice: u32) -> Result<()> {
+        let view = |f| -> Result<ID3D11RenderTargetView> {
+            let d = D3D11_RENDER_TARGET_VIEW_DESC { Format: f, ViewDimension: D3D11_RTV_DIMENSION_TEXTURE2DARRAY, Anonymous: D3D11_RENDER_TARGET_VIEW_DESC_0 { Texture2DArray: D3D11_TEX2D_ARRAY_RTV { MipSlice: 0, FirstArraySlice: slice, ArraySize: 1 } } };
+            let mut v = None;
+            unsafe { self.dev.CreateRenderTargetView(t, Some(&d), Some(&mut v))?; }
+            Ok(v.unwrap())
+        };
+        self.split(c, size, [&view(DXGI_FORMAT_R8_UNORM)?, &view(DXGI_FORMAT_R8G8_UNORM)?]);
+        Ok(())
+    }
+
+    /// Hands the finished picture to the OBS feed, while somebody watches it.
+    fn stream(&mut self, time: i64) -> Result<()> {
+        let Some(c) = &self.canvas else { return Ok(()) };
+        // Taken out, so drawing can use the rest.
+        let mut s = std::mem::take(&mut self.streaming);
+        let r = s.frame(&self.dev, c.size, time, |t, slice, size| self.split_into(c, size, t, slice));
+        self.streaming = s;
+        r
+    }
+
     /// Adds the finished picture to the recording. Its size stays the one it started with.
     fn record(&mut self, time: i64) -> Result<()> {
         let Some(mut r) = self.recording.take() else { return Ok(()) };
         let (Some(c), size) = (&self.canvas, r.size) else { self.recording = Some(r); return Ok(()) };
-        let going = r.frame(time, |t, slice| {
-            let view = |f| -> Result<ID3D11RenderTargetView> {
-                let d = D3D11_RENDER_TARGET_VIEW_DESC { Format: f, ViewDimension: D3D11_RTV_DIMENSION_TEXTURE2DARRAY, Anonymous: D3D11_RENDER_TARGET_VIEW_DESC_0 { Texture2DArray: D3D11_TEX2D_ARRAY_RTV { MipSlice: 0, FirstArraySlice: slice, ArraySize: 1 } } };
-                let mut v = None;
-                unsafe { self.dev.CreateRenderTargetView(t, Some(&d), Some(&mut v))?; }
-                Ok(v.unwrap())
-            };
-            self.split(c, size, [&view(DXGI_FORMAT_R8_UNORM)?, &view(DXGI_FORMAT_R8G8_UNORM)?]);
-            Ok(())
-        })?;
-        if going { self.recording = Some(r); }
+        if r.frame(time, |t, slice| self.split_into(c, size, t, slice))? { self.recording = Some(r); }
         Ok(())
     }
 
@@ -327,7 +339,7 @@ impl Engine {
             let shader = |entry: &[u8]| -> Result<ID3D11PixelShader> { let mut s = None; dev.CreatePixelShader(bytes(&compile(entry, b"ps_5_0\0")?), None, Some(&mut s))?; Ok(s.unwrap()) };
             let split = [shader(b"webcamY\0")?, shader(b"webcamUV\0")?];
             let layer = hwnd.map(|h| Layer::new(&dev, HWND(h as _))).transpose()?;
-            Ok(Self(Mutex::new(Inner { dev, ctx, vs: vs.unwrap(), adjust: adjust.unwrap(), show: show.unwrap(), sampler: sampler.unwrap(), consts: consts.unwrap(), source: None, canvas: None, thumb: None, look: Look::default(), turned: 0, layer, visible: false, feed: Feed::default(), planes: None, split, recording: None })))
+            Ok(Self(Mutex::new(Inner { dev, ctx, vs: vs.unwrap(), adjust: adjust.unwrap(), show: show.unwrap(), sampler: sampler.unwrap(), consts: consts.unwrap(), source: None, canvas: None, thumb: None, look: Look::default(), turned: 0, layer, visible: false, feed: Feed::default(), planes: None, split, recording: None, streaming: Streaming::default() })))
         }
     }
 
@@ -351,6 +363,7 @@ impl Engine {
         i.compose()?;
         // A broken recording must not take the live picture with it. Its thread reports the end.
         if let Err(e) = i.record(time) { eprintln!("recording: {e:#}"); }
+        if let Err(e) = i.stream(time) { eprintln!("feed: {e:#}"); }
         Ok(())
     }
 
@@ -382,6 +395,11 @@ impl Engine {
     }
     /// The file is complete once `RecordEvent::Done` arrives.
     pub fn stop_recording(&self) { let r = self.0.lock().unwrap().recording.take(); drop(r) }
+
+    /// Hands every finished picture to `output` as H.264, until this is called with `None`. The encoder follows the picture's size.
+    pub fn set_stream(&self, output: Option<Output>) { let old = { let mut i = self.0.lock().unwrap(); std::mem::replace(&mut i.streaming, Streaming::to(output)) }; drop(old) }
+    /// The next picture in the stream will be a full one, for somebody who just started watching.
+    pub fn refresh_stream(&self) { self.0.lock().unwrap().streaming.refresh() }
 
     pub fn thumb(&self) -> Result<Option<Thumb>> {
         let mut i = self.0.lock().unwrap();
@@ -647,6 +665,55 @@ mod tests {
         std::fs::remove_file(file).unwrap();
         assert!(all.len() >= 36 && all[20].1[0].iter().zip(RED).all(|(x, y)| x.abs_diff(y) <= 4), "{} {:?}", all.len(), all[20]);
     }
+
+    /// Decodes the feed the way the page does, and looks at the result.
+    fn watch_the_feed() {
+        use std::{sync::{mpsc, Arc}, time::Duration};
+        crate::init().unwrap();
+        let (e, page, (tx, rx)) = (Engine::new(None).unwrap(), Engine::new(None).unwrap(), mpsc::channel());
+        let mut decoder = page.decoder().unwrap();
+        let output = |tx: mpsc::Sender<_>| -> Output { Arc::new(move |key, time, data: &[u8]| { let _ = tx.send((key, time, data.to_vec())); }) };
+        e.set_stream(Some(output(tx)));
+        let mut times = vec![];
+        // Shows `n` pictures and returns which of the ones that came out were full, and how long the slowest took.
+        let mut run = |n: usize| {
+            let (mut keys, mut slowest) = (vec![], Duration::ZERO);
+            for _ in 0..n {
+                let t = Instant::now();
+                feed_sized(&e, 640, 360, RED, GREY);
+                while let Ok((key, time, data)) = rx.recv_timeout(Duration::from_millis(33).saturating_sub(t.elapsed())) {
+                    slowest = slowest.max(t.elapsed());
+                    keys.push(key); times.push(time);
+                    decoder.feed(&data, |f| page.frame(&f, 0, time)).unwrap();
+                }
+            }
+            (keys, slowest)
+        };
+        // Opening the encoder takes a moment. Pictures until then are left out.
+        let mut first = vec![];
+        for _ in 0..30 { first = run(5).0; if !first.is_empty() { break } }
+        assert!(first[0], "starts with a full picture");
+        let (keys, slowest) = run(25);
+        println!("{} of 25 pictures, slowest took {:.1} ms, {} full", keys.len(), slowest.as_secs_f32() * 1e3, keys.iter().filter(|k| **k).count());
+        assert!(keys.len() >= 22, "every picture comes out before the next one goes in: {}", keys.len());
+        near(rgb(&page, 0.2, 0.5), [255, 0, 0]);
+        near(rgb(&page, 0.8, 0.5), [128, 128, 128]);
+        e.refresh_stream();
+        assert!(run(40).0.contains(&true), "a new viewer gets a full picture");
+        // A new shape gets an encoder of its own, so there are no bars.
+        e.set_look(Look { aspect: Some(1.0), mirror: true, ..Default::default() }).unwrap();
+        for _ in 0..12 { run(10); if page.size() == Some((360, 360)) { break } }
+        assert_eq!(page.size(), Some((360, 360)));
+        near(rgb(&page, 0.8, 0.5), [255, 0, 0]);
+        e.set_stream(None);
+        run(3);
+        assert!(run(10).0.is_empty(), "nothing is encoded when nobody watches");
+        assert!(times.windows(2).all(|w| w[1] > w[0]), "{times:?}");
+    }
+    #[test]
+    fn the_feed_delivers_the_finished_picture() { watch_the_feed() }
+    #[test]
+    fn the_feed_works_without_a_hardware_encoder() { crate::record::SOFTWARE.set(true); watch_the_feed() }
 
     #[test]
     fn recording_4k_keeps_up() {
