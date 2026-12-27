@@ -133,7 +133,7 @@ export type Look = {
 
 export type Mode = 'call' | 'studio' | 'remote'
 
-export type Page = 'source' | 'releases' | 'data' | 'log' | 'tailscaleDownload' | 'tailscaleDns'
+export type Page = 'source' | 'author' | 'releases' | 'data' | 'log' | 'tailscaleDownload' | 'tailscaleDns'
 
 export type Phase =
   | 'firstRun'
