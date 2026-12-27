@@ -1,5 +1,6 @@
 //! Everything about talking to a phone that does not touch video: protocol, pairing, certificates and the server.
 pub mod certs;
+pub mod feed;
 pub mod net;
 pub mod pairing;
 pub mod phase;
@@ -13,6 +14,8 @@ pub const APP_NAME: &str = env!("APP_DISPLAY_NAME");
 pub const HTTPS_PORT: u16 = 8443;
 /// Serves only the local CA certificate, and only with a setup token.
 pub const CERT_PORT: u16 = 8480;
+/// The OBS feed, on loopback only.
+pub const FEED_PORT: u16 = 8481;
 
 pub fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())

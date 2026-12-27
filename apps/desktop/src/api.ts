@@ -25,13 +25,14 @@ export type State = {
   useTailscale: boolean; useLocal: boolean; prefer: Via | null
   tailscale: { state: 'notInstalled' | 'signedOut' | 'stopped' | 'noHttps' | 'ready'; name?: string } | null
   lan: string | null; canCloseCode: boolean; webcam: Webcam; firewallBlocks: boolean; startsWithWindows: boolean; version: string; update: Update; updatesItself: boolean; capture: Capture
+  feed: string | null; feedWatched: boolean
 }
 export type Command =
   | { do: 'use'; via: Via } | { do: 'showCode'; via?: Via } | { do: 'hideCode' } | { do: 'certificateSteps'; open: boolean }
   | { do: 'decide'; id: string; allow: boolean } | { do: 'rename'; id: string; name: string } | { do: 'revoke'; id: string }
   | { do: 'mode'; mode: Mode } | { do: 'size'; width: number; height: number; fps: number }
   | { do: 'camera'; lens?: string; zoom?: number; torch?: boolean; whiteBalanceLocked?: boolean } | { do: 'retry' } | { do: 'webcamSetUp' } | { do: 'webcamRemove' }
-  | { do: 'firewallAllow' } | { do: 'connection'; via: Via; on: boolean } | { do: 'startWithWindows'; on: boolean } | { do: 'open'; what: 'source' | 'releases' | 'data' }
+  | { do: 'firewallAllow' } | { do: 'connection'; via: Via; on: boolean } | { do: 'startWithWindows'; on: boolean } | { do: 'feed'; on: boolean } | { do: 'open'; what: 'source' | 'releases' | 'data' }
   | { do: 'updateCheck' } | { do: 'updateInstall' } | { do: 'updateByItself'; on: boolean }
   | { do: 'record'; on: boolean } | { do: 'snapshot' } | { do: 'chooseFolder' } | { do: 'showCaptures' }
 export type Tone = { brightness: number; contrast: number; saturation: number; temperature: number }

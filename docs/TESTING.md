@@ -18,6 +18,15 @@ Automated tests use a simulated phone. These need the real devices. Tick them of
 - [ ] A nearly full disk warns, then stops and saves.
 - [ ] **Change** in the settings picks another folder.
 
+## OBS feed
+
+- [ ] A Browser source with the copied address shows the picture, in the right colors and without bars.
+- [ ] The delay is no worse than with the webcam, in Call and in Studio mode at 4K.
+- [ ] Changing the crop changes the shape in OBS within a second.
+- [ ] Locking the phone makes the source see-through, and unlocking brings it back.
+- [ ] Restarting Iris, and restarting OBS, brings the picture back by itself.
+- [ ] Recording while the feed is watched keeps both smooth.
+
 ## On the iPhone
 
 - [ ] A new phone pairs through Tailscale, and through the home network.

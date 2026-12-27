@@ -4,11 +4,13 @@ mod engine;
 mod look;
 pub mod record;
 mod rtc;
+mod stream;
 pub mod webcam;
 
 pub use engine::{Engine, Place, Thumb};
 pub use look::{Look, View};
 pub use rtc::{receive, Session, SessionEvent, Stats};
+pub use stream::Output;
 
 /// Call once per process, before anything else in this crate.
 pub fn init() -> anyhow::Result<()> {
