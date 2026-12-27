@@ -1,3 +1,8 @@
+## The main view
+
+- **The controls fade out** after three seconds without mouse or keyboard, and so does the pointer. A running recording stays visible. Any move or key brings them back.
+- **The space around the video** shows a dark, blurred copy of it. That is only in this window, not in the webcam, recordings, snapshots or the OBS feed.
+
 ## Shortcuts
 
 | Key | What it does |
