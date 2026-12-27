@@ -15,6 +15,8 @@ export async function browser(w = 1180, h = 760) {
       '--headless=new',
       ...MORE,
       '--no-first-run',
+      // Without a mouse attached, Chromium on Linux says that nothing can hover.
+      '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
       '--remote-debugging-port=0',
       '--user-data-dir=' + dir,
       `--window-size=${w},${h}`,

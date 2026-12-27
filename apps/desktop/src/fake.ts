@@ -62,7 +62,7 @@ const base: State = {
     status: (q.get('webcam') as State['webcam']['status']) ?? 'ready',
     inUse: q.has('used'),
     problem: null,
-    name: q.has('long') ? 'Iris (Windows virtuelle Kamera)' : 'Iris',
+    name: 'Iris',
   },
   firewallBlocks: q.has('blocked'),
   startsWithWindows: false,
@@ -102,10 +102,61 @@ const variants: Record<string, Partial<State>> = {
       "Iris can't open its phone connection: port 8443 on 192.168.1.20 is not available. Another program may be using it.",
   },
 }
+// ?long shows the longest values that can really happen: other languages, long names, a full disk, an error from Windows.
+const back = [
+  'Rückseitige Triple-Kamera',
+  'Rückseitige Dual-Weitwinkelkamera',
+  'Rückseitige Ultra-Weitwinkelkamera',
+  'Rückkamera',
+  'Rückseitige Telekamera',
+].map(x => lens(x, 'other', null))
+const long: Partial<State> = {
+  devices: [
+    { id: 'a', name: 'Aleksandra Wiśniewska-Kowalczyks iPhone', added: 1, lastSeen: 1766700000 },
+    { id: 'b', name: 'J', added: 1, lastSeen: 1766700000 },
+    { id: 'c', name: 'Bartholomews-Zweittelefon-Wohnzimmer-Cam', added: 1, lastSeen: 1700000000 },
+  ],
+  camera: {
+    ...base.camera!,
+    lenses: [...back, lens('Frontkamera', 'front', 1)],
+    lens: back[0].id,
+    zoomRange: { min: 1, max: 123.8, step: 0.1 },
+  },
+  want: { ...base.want, mode: 'studio', width: 3840, height: 2160, fps: 60, lens: back[0].id },
+  stats: {
+    width: 3840,
+    height: 2160,
+    fps: 60,
+    kbps: 123400,
+    receiveMs: 128,
+    rttMs: 1284,
+    lossPercent: 12.5,
+    path: 'tailscale',
+  },
+  lan: 'fd7a:115c:a1e0:ab12:4843:cd96:6258:b240',
+  tailscale: { state: 'ready', name: 'desktop-wohnzimmer-arbeitsplatz-2.tailnet-name-1234.ts.net' },
+  webcam: {
+    status: 'ready',
+    inUse: true,
+    problem:
+      'The webcam could not be registered: HRESULT_FROM_WIN32(ERROR_ACCESS_DENIED) C:\\ProgramData\\Iris\\iris_camera_0123456789abcdef.dll',
+    name: 'Iris (Windows virtuelle Kamera)',
+  },
+  capture: {
+    recording: 'paused',
+    seconds: 37325,
+    folder: '\\\\nas-wohnzimmer\\Freigaben\\Videos\\Aleksandra Wiśniewska-Kowalczyk\\Iris',
+    room: 3000,
+    low: true,
+    saved: null,
+    count: 3,
+  },
+}
 let s: State,
   tell: (s: State) => void = () => {}
 const named = (n: string): State => ({
   ...base,
+  ...(q.has('long') && long),
   ...variants[n],
   phase: (n === 'steps' || n === 'waitingTailscale' ? 'waiting' : n) as Phase,
 })

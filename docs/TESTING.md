@@ -44,6 +44,8 @@ Automated tests use a simulated phone. These need the real devices. Tick them of
 - [ ] A remembered phone reconnects by itself. A removed one is refused.
 - [ ] The quick zoom buttons react at once.
 - [ ] Every lens can be chosen, and the preview matches it.
+- [ ] The lens sheet follows the finger and closes with a swipe down. In landscape it scrolls, and its top strip still drags.
+- [ ] With another language set on the iPhone, the lens names fit.
 - [ ] **Add to Home Screen** gives an app that connects without pairing again.
 
 ## Long run

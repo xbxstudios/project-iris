@@ -31,7 +31,7 @@ export function CaptureBar({ s, live, say }: { s: State; live: boolean; say(t: s
     seen.current = c.count
   }, [c.count, c.saved, say])
   return (
-    <div className="capture">
+    <div className={'capture' + (busy ? ' busy' : '')}>
       {busy && c.low && c.room != null && (
         <span className="left" role="status">
           {lasts(c.room)} left
@@ -39,7 +39,7 @@ export function CaptureBar({ s, live, say }: { s: State; live: boolean; say(t: s
       )}
       {!!c.count && (
         <button
-          className="soft"
+          className="soft folder"
           aria-label="Show in folder"
           title="Show in folder"
           onClick={() => api.send({ do: 'showCaptures' })}

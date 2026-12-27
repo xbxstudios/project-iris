@@ -56,7 +56,9 @@ function Lenses({ c, wanted }: { c: Camera; wanted: string | null }) {
             value: l.id,
             label: (
               <>
-                <b>{l.kind === 'auto' ? 'Auto' : l.factor ? l.factor + '×' : l.label}</b>
+                <b className={l.kind !== 'auto' && !l.factor ? 'name' : undefined} title={l.label}>
+                  {l.kind === 'auto' ? 'Auto' : l.factor ? l.factor + '×' : l.label}
+                </b>
                 <small>{l.kind === 'auto' ? 'All lenses' : l.factor ? l.label : 'Fixed lens'}</small>
               </>
             ),
@@ -369,7 +371,13 @@ export function WebcamPanel({ s }: PanelProps) {
 
 const when = (t: number) => {
   const d = Math.floor((Date.now() / 1000 - t) / 86400)
-  return d < 1 ? 'Used today' : d === 1 ? 'Used yesterday' : `Used ${d} days ago`
+  return d < 1
+    ? 'Used today'
+    : d === 1
+      ? 'Used yesterday'
+      : d < 31
+        ? `Used ${d} days ago`
+        : `Used ${new Date(t * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' })}`
 }
 export function PhonesPanel({ s }: PanelProps) {
   const [ask, setAsk] = useState<string | null>(null)
@@ -389,6 +397,7 @@ export function PhonesPanel({ s }: PanelProps) {
         {s.devices.map(d => (
           <li key={d.id}>
             <input
+              title={d.name}
               defaultValue={d.name}
               key={d.name}
               maxLength={40}
