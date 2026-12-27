@@ -23,7 +23,7 @@
 
 <p align="center">
   <a href="#install">Install</a> ·
-  <a href="docs/wiki/Home.md">Guide</a> ·
+  <a href="https://github.com/xbxstudios/project-iris/wiki">Guide</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
@@ -43,7 +43,7 @@
 
 ## Install
 
-There is no download yet, so you build it. You need [Rust](https://rustup.rs) 1.99+, [Node](https://nodejs.org) 24.11+ (not 25), [pnpm](https://pnpm.io/installation) and a few [system libraries](docs/wiki/Install.md).
+There is no download yet, so you build it. You need [Rust](https://rustup.rs) 1.99+, [Node](https://nodejs.org) 24.11+ (not 25), [pnpm](https://pnpm.io/installation) and a few [system libraries](https://github.com/xbxstudios/project-iris/wiki/Install).
 
 ```sh
 git clone https://github.com/xbxstudios/project-iris
@@ -53,11 +53,11 @@ pnpm app:build
 pnpm app:start
 ```
 
-Then scan the code on the screen with your phone. [Connect your phone](docs/wiki/Connect-your-phone.md) explains both ways, for iPhone and Android.
+Then scan the code on the screen with your phone. [Connect your phone](https://github.com/xbxstudios/project-iris/wiki/Connect-your-phone) explains both ways, for iPhone and Android.
 
 ## Guide
 
-[Install](docs/wiki/Install.md) · [Connect your phone](docs/wiki/Connect-your-phone.md) · [Webcam](docs/wiki/Webcam.md) · [Scenes](docs/wiki/Scenes.md) · [Recording](docs/wiki/Recording-and-snapshots.md) · [OBS](docs/wiki/OBS.md) · [Everyday use](docs/wiki/Everyday-use.md) · [Problems](docs/wiki/Problems.md) · [Uninstall](docs/wiki/Uninstall.md)
+[Install](https://github.com/xbxstudios/project-iris/wiki/Install) · [Connect your phone](https://github.com/xbxstudios/project-iris/wiki/Connect-your-phone) · [Webcam](https://github.com/xbxstudios/project-iris/wiki/Webcam) · [Scenes](https://github.com/xbxstudios/project-iris/wiki/Scenes) · [Recording](https://github.com/xbxstudios/project-iris/wiki/Recording-and-snapshots) · [OBS](https://github.com/xbxstudios/project-iris/wiki/OBS) · [Everyday use](https://github.com/xbxstudios/project-iris/wiki/Everyday-use) · [Problems](https://github.com/xbxstudios/project-iris/wiki/Problems) · [Uninstall](https://github.com/xbxstudios/project-iris/wiki/Uninstall)
 
 ## Privacy
 
