@@ -6,7 +6,7 @@ use std::{os::windows::ffi::OsStrExt, path::{Path, PathBuf}, ptr::null_mut, sync
 use windows::Win32::{Foundation::GENERIC_WRITE, Graphics::{Direct3D11::*, Imaging::*}, Media::MediaFoundation::*, Storage::FileSystem::{GetDiskFreeSpaceExW, MoveFileExW, MOVEFILE_WRITE_THROUGH}, System::Com::*};
 use windows_core::{Interface, GUID, HSTRING, PCWSTR};
 
-const SECOND: i64 = 10_000_000;
+pub(crate) const SECOND: i64 = 10_000_000;
 /// A longer silence means the camera paused. The recording leaves it out.
 const GAP: i64 = SECOND;
 const PART: &str = ".recording.mp4";
@@ -21,9 +21,9 @@ pub fn bitrate((w, h): (u32, u32), fps: u32) -> u32 { ((w as u64 * h as u64 * fp
 /// Turns the camera's own times into recording times. They are steadier than arrival over Wi-Fi, but start anew with every
 /// connection. A long step or one backwards therefore counts as a single frame, which also leaves out pauses.
 #[derive(Default)]
-struct Clock { camera: Option<i64>, time: i64 }
+pub(crate) struct Clock { camera: Option<i64>, time: i64 }
 impl Clock {
-    fn at(&mut self, camera: i64, frame: i64) -> i64 {
+    pub fn at(&mut self, camera: i64, frame: i64) -> i64 {
         if let Some(before) = self.camera.replace(camera) { let step = camera - before; self.time += if step > 0 && step <= GAP { step } else { frame }; }
         self.time
     }
@@ -40,7 +40,7 @@ unsafe impl Send for Sink {}
 /// Held by the engine. Dropping it ends the recording, and the thread finishes the file.
 pub(crate) struct Recording { tx: SyncSender<Job>, frames: IMFVideoSampleAllocatorEx, pub size: (u32, u32), clock: Clock, frame: i64, _manager: IMFDXGIDeviceManager }
 
-fn video(subtype: &GUID, (w, h): (u32, u32), fps: u32) -> Result<IMFMediaType> {
+pub(crate) fn video(subtype: &GUID, (w, h): (u32, u32), fps: u32) -> Result<IMFMediaType> {
     unsafe {
         let t = MFCreateMediaType()?;
         t.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
@@ -54,6 +54,37 @@ fn video(subtype: &GUID, (w, h): (u32, u32), fps: u32) -> Result<IMFMediaType> {
         t.SetUINT32(&MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709.0 as u32)?;
         t.SetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235.0 as u32)?;
         Ok(t)
+    }
+}
+/// NV12 textures that the engine draws into and an encoder reads.
+pub(crate) fn textures(m: &IMFDXGIDeviceManager, raw: &IMFMediaType) -> Result<IMFVideoSampleAllocatorEx> {
+    unsafe {
+        let mut p = null_mut();
+        MFCreateVideoSampleAllocatorEx(&IMFVideoSampleAllocatorEx::IID, &mut p)?;
+        let frames = IMFVideoSampleAllocatorEx::from_raw(p);
+        frames.SetDirectXManager(m)?;
+        let mut a = None;
+        MFCreateAttributes(&mut a, 2)?;
+        let a = a.unwrap();
+        a.SetUINT32(&MF_SA_D3D11_USAGE, D3D11_USAGE_DEFAULT.0 as u32)?;
+        let set = |bind: i32| { a.SetUINT32(&MF_SA_D3D11_BINDFLAGS, bind as u32)?; frames.InitializeSampleAllocatorEx(4, 16, &a, raw) };
+        set(D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_VIDEO_ENCODER.0).or_else(|_| set(D3D11_BIND_RENDER_TARGET.0))?;
+        Ok(frames)
+    }
+}
+/// Draws one frame with `draw`. `None` while every texture is still in use.
+pub(crate) fn drawn(frames: &IMFVideoSampleAllocatorEx, size: (u32, u32), time: i64, length: i64, draw: impl FnOnce(&ID3D11Texture2D, u32) -> Result<()>) -> Result<Option<IMFSample>> {
+    unsafe {
+        let Ok(sample) = frames.AllocateSample() else { return Ok(None) };
+        let b = sample.GetBufferByIndex(0)?;
+        let dx: IMFDXGIBuffer = b.cast()?;
+        let mut p = null_mut();
+        dx.GetResource(&ID3D11Texture2D::IID, &mut p)?;
+        draw(&ID3D11Texture2D::from_raw(p), dx.GetSubresourceIndex()?)?;
+        b.SetCurrentLength(size.0 * size.1 * 3 / 2)?;
+        sample.SetSampleTime(time)?;
+        sample.SetSampleDuration(length)?;
+        Ok(Some(sample))
     }
 }
 fn writer(path: &Path, container: &GUID, more: impl FnOnce(&IMFAttributes) -> windows_core::Result<()>) -> Result<IMFSinkWriter> {
@@ -96,16 +127,7 @@ impl Recording {
             };
             // Some PCs have no usable hardware encoder. Windows' own one is slower but always there.
             let sink = if cfg!(test) && SOFTWARE.get() { open(false) } else { open(true).or_else(|_| open(false)) }.context("Windows can't encode video of this size")?;
-            let mut p = null_mut();
-            MFCreateVideoSampleAllocatorEx(&IMFVideoSampleAllocatorEx::IID, &mut p)?;
-            let frames = IMFVideoSampleAllocatorEx::from_raw(p);
-            frames.SetDirectXManager(&m)?;
-            let mut a = None;
-            MFCreateAttributes(&mut a, 2)?;
-            let a = a.unwrap();
-            a.SetUINT32(&MF_SA_D3D11_USAGE, D3D11_USAGE_DEFAULT.0 as u32)?;
-            let set = |bind: i32| { a.SetUINT32(&MF_SA_D3D11_BINDFLAGS, bind as u32)?; frames.InitializeSampleAllocatorEx(4, 16, &a, &raw) };
-            set(D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_VIDEO_ENCODER.0).or_else(|_| set(D3D11_BIND_RENDER_TARGET.0))?;
+            let frames = textures(&m, &raw)?;
             let (tx, rx) = sync_channel(8);
             let path = path.to_owned();
             std::thread::Builder::new().name("recording".into()).spawn(move || {
@@ -119,19 +141,9 @@ impl Recording {
     /// Draws one frame with `draw`. If the disk or the encoder can't keep up, it leaves the frame out instead of holding up the preview.
     /// `false` once the recording broke off.
     pub fn frame(&mut self, camera: i64, draw: impl FnOnce(&ID3D11Texture2D, u32) -> Result<()>) -> Result<bool> {
-        unsafe {
-            let time = self.clock.at(camera, self.frame);
-            let Ok(sample) = self.frames.AllocateSample() else { return Ok(true) };
-            let dx: IMFDXGIBuffer = sample.GetBufferByIndex(0)?.cast()?;
-            let mut p = null_mut();
-            dx.GetResource(&ID3D11Texture2D::IID, &mut p)?;
-            draw(&ID3D11Texture2D::from_raw(p), dx.GetSubresourceIndex()?)?;
-            let b = sample.GetBufferByIndex(0)?;
-            b.SetCurrentLength(self.size.0 * self.size.1 * 3 / 2)?;
-            sample.SetSampleTime(time)?;
-            sample.SetSampleDuration(self.frame)?;
-            Ok(!matches!(self.tx.try_send(Job { sample }), Err(std::sync::mpsc::TrySendError::Disconnected(_))))
-        }
+        let time = self.clock.at(camera, self.frame);
+        let Some(sample) = drawn(&self.frames, self.size, time, self.frame, draw)? else { return Ok(true) };
+        Ok(!matches!(self.tx.try_send(Job { sample }), Err(std::sync::mpsc::TrySendError::Disconnected(_))))
     }
 }
 
