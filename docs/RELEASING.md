@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [Release Please](../.github/workflows/release-please.yml) | On pushes to `main` | Updates the release pull request. Once it is merged, tags the version, creates a draft release and starts **Release**. |
 | [Release](../.github/workflows/release.yml) | From Release Please, or by hand with an existing tag | Checks the tag, runs **Checks** on it, builds and signs the installer, publishes the draft |
-| [Checks](../.github/workflows/checks.yml) | From Release, or by hand | Version, type check, interface build and all Rust tests, on Windows and Linux |
+| [Checks](../.github/workflows/checks.yml) | From Release, or by hand | Version, formatting, type check, interface build and all Rust tests, on Windows and Linux |
 
 If something fails, the release stays a draft and no app sees it. Run the failed jobs again, or run **Release** by hand with the tag.
 

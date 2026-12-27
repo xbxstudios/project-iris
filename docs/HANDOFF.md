@@ -80,6 +80,7 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 
 | Command | What it does |
 | --- | --- |
+| `cargo fmt --all` and `pnpm format` in `apps/desktop` | Formats Rust, and the TypeScript, JavaScript and CSS in `apps`, `checks` and `scripts`. With `--check` and `pnpm format:check` they only look. |
 | `cargo test --workspace --features tauri/custom-protocol` | All Rust tests, recording with the real encoder included |
 | `bash checks/all.sh` | Interface and phone page in headless Edge, with pictures in `checks/out`. Needs `pnpm dev` in `apps/desktop`. |
 | `node checks/e2e.mjs more.mjs` | The real app with a simulated phone: pairing, lenses, modes, reconnecting, removing |
@@ -93,6 +94,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 ## Good to know
 
 - **Building:** don't run browser checks while Rust compiles, they run out of time. `.cargo/config.toml` uses `rust-lld`, because the Microsoft linker needed too much memory.
+- **`git blame`:** run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once, and it skips the commit that formatted everything. GitHub does so by itself.
 - **Two systems:** `crates/iris-media/src/lib.rs` and `main.rs` choose a file per system. Whoever changes one twin has to change the other. `cargo check --workspace --tests --target x86_64-pc-windows-gnu` finds most mistakes in the Windows code from Linux.
 - **Preview on Linux:** a GTK surface under the see-through page. The engine reads the picture back in the size shown, because GTK 3 can't share a texture with it.
 - **When drawing is too slow**, pictures are only decoded and not drawn, so the delay stays short (`rtc.rs`).
