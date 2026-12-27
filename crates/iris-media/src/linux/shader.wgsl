@@ -39,4 +39,15 @@ fn bright(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
   let c = textureSample(picture, smooth_, i.uv).rgb;
   return vec4f((128.0 + 224.0 * vec2f((c.b - bright(c)) / 1.8556, (c.r - bright(c)) / 1.5748)) / 255.0, 0.0, 0.0);
 }
+// The backdrop of the preview: a wide blur from a small copy of the picture. Bright parts are held back the most, so text on it
+// stays easy to read.
+@fragment fn glow(i: V) -> @location(0) vec4f {
+  var c = vec3f(0); var all = 0.0;
+  for (var a = -6; a <= 6; a++) { for (var b = -6; b <= 6; b++) {
+    let k = exp(-f32(a * a + b * b) / 14.0);
+    c += k * textureSampleLevel(picture, smooth_, i.uv + vec2f(f32(a), f32(b)) * 0.045, 4.0).rgb; all += k;
+  } }
+  c /= all;
+  return vec4f(c * 0.3 / (bright(c) + 0.45), 1.0);
+}
 @fragment fn show(i: V) -> @location(0) vec4f { return vec4f(textureSample(picture, smooth_, i.uv).rgb, 1.0); }

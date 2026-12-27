@@ -5,14 +5,18 @@ use crate::{
     decode::{Decoder, Frame},
     glide::Place,
     gpu::{Gpu, Pass, Target},
-    look::{Color, Look, Params, View},
+    look::{Color, Look, Params, View, GLOW},
     record::{RecordEvent, Recording},
     stream::{Output, Streaming},
     webcam::{Feed, Watch},
 };
 use anyhow::{Context, Result};
 use iris_camera::picture::{H, LEN, W};
-use std::{path::Path, sync::Mutex};
+use std::{
+    path::Path,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 use wgpu::TextureFormat::{Bgra8Unorm, R8Unorm, Rg8Unorm};
 
 /// A small picture without adjustments, for the framing control. RGBA rows, top first.
@@ -22,10 +26,23 @@ pub struct Thumb {
     pub rgba: Vec<u8>,
 }
 
+/// The window stretches the blurred copy without the graphics card, so it gets a new one only this often.
+const GLOW_EVERY: Duration = Duration::from_millis(200);
+
 /// What the window has to change. Pictures are BGRA rows, top first.
 pub enum Preview {
     Place(Place),
-    Picture { width: u32, height: u32, bgra: Vec<u8> },
+    Picture {
+        width: u32,
+        height: u32,
+        bgra: Vec<u8>,
+    },
+    /// The dark, blurred copy behind the picture, to be stretched over the whole window.
+    Glow {
+        width: u32,
+        height: u32,
+        bgra: Vec<u8>,
+    },
     Show(bool),
 }
 /// The window's side of the preview. Called from any thread.
@@ -49,6 +66,7 @@ struct Inner {
     screen: Option<Screen>,
     place: Option<Place>,
     shown: Option<Target>,
+    glow: Option<(Target, Instant)>,
     visible: bool,
     told: bool,
     feed: Feed,
@@ -148,6 +166,12 @@ impl Inner {
             }
             let to = self.shown.as_ref().unwrap();
             self.gpu.paint(Pass::Show, c, to, [0.0, 0.0, size.0 as f32, size.1 as f32], 0.0);
+            if !self.told || self.glow.as_ref().is_none_or(|g| g.1.elapsed() >= GLOW_EVERY) {
+                let to = self.glow.take().map_or_else(|| self.gpu.target(GLOW, Bgra8Unorm, 0), |g| g.0);
+                self.gpu.paint(Pass::Glow, c, &to, [0.0, 0.0, GLOW.0 as f32, GLOW.1 as f32], 0.0);
+                screen(Preview::Glow { width: GLOW.0, height: GLOW.1, bgra: self.pixels(&to)? });
+                self.glow = Some((to, Instant::now()));
+            }
             screen(Preview::Picture { width: size.0, height: size.1, bgra: self.pixels(to)? });
         }
         if self.visible != self.told {
@@ -177,6 +201,7 @@ impl Engine {
                 screen,
                 place: None,
                 shown: None,
+                glow: None,
                 visible: false,
                 told: false,
                 feed: Feed::default(),

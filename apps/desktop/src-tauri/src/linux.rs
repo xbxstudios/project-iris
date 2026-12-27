@@ -31,6 +31,9 @@ struct Stage {
     area: gtk::DrawingArea,
     glide: Glide,
     picture: Option<cairo::ImageSurface>,
+    /// The blurred copy, and the same stretched over the window. Stretching takes a while, so it is kept.
+    glow: Option<cairo::ImageSurface>,
+    back: Option<cairo::ImageSurface>,
     visible: bool,
 }
 thread_local! { /// Belongs to the interface thread, like everything of GTK.
@@ -46,7 +49,7 @@ pub fn engine(w: &tauri::WebviewWindow) -> Result<Engine> {
     layers.add_overlay(&web);
     page.pack_start(&layers, true, true, 0);
     area.connect_draw(|a, c| {
-        STAGE.with_borrow(|s| {
+        STAGE.with_borrow_mut(|s| {
             if let Some(s) = s {
                 let _ = draw(s, c, a.scale_factor() as f64);
             }
@@ -55,7 +58,7 @@ pub fn engine(w: &tauri::WebviewWindow) -> Result<Engine> {
     });
     layers.show_all();
     web.grab_focus();
-    STAGE.set(Some(Stage { area, glide: Glide::default(), picture: None, visible: false }));
+    STAGE.set(Some(Stage { area, glide: Glide::default(), picture: None, glow: None, back: None, visible: false }));
 
     // Only the newest picture counts. If the interface is busy, older ones are dropped instead of piling up.
     let newest = Arc::new(Mutex::new(None));
@@ -96,19 +99,14 @@ fn change(p: Preview) {
             Preview::Show(on) => {
                 s.visible = on;
                 if !on {
-                    s.picture = None;
+                    (s.picture, s.glow, s.back) = (None, None, None);
                 }
                 s.area.queue_draw();
             }
+            // Drawn together with the picture that follows.
+            Preview::Glow { width, height, bgra } => (s.glow, s.back) = (surface(width, height, bgra), None),
             Preview::Picture { width, height, bgra } => {
-                s.picture = cairo::ImageSurface::create_for_data(
-                    bgra,
-                    cairo::Format::Rgb24,
-                    width as i32,
-                    height as i32,
-                    width as i32 * 4,
-                )
-                .ok();
+                s.picture = surface(width, height, bgra);
                 // All of it: WebKit leaves out a strip at the bottom when only a part of the window is drawn again, and the
                 // video would cover what lies on it there.
                 s.area.queue_draw()
@@ -116,12 +114,39 @@ fn change(p: Preview) {
         }
     });
 }
+fn surface(width: u32, height: u32, bgra: Vec<u8>) -> Option<cairo::ImageSurface> {
+    let (w, h) = (width as i32, height as i32);
+    cairo::ImageSurface::create_for_data(bgra, cairo::Format::Rgb24, w, h, w * 4).ok()
+}
+/// Stretches the blurred copy over a window of this many physical pixels.
+fn stretch(glow: &cairo::ImageSurface, w: i32, h: i32) -> Result<cairo::ImageSurface, cairo::Error> {
+    let to = cairo::ImageSurface::create(cairo::Format::Rgb24, w, h)?;
+    let c = cairo::Context::new(&to)?;
+    c.scale(w as f64 / glow.width() as f64, h as f64 / glow.height() as f64);
+    c.set_source_surface(glow, 0.0, 0.0)?;
+    let f = c.source();
+    f.set_filter(cairo::Filter::Bilinear);
+    f.set_extend(cairo::Extend::Pad);
+    c.paint()?;
+    Ok(to)
+}
 /// `k` is how many physical pixels the desktop counts as one.
-fn draw(s: &Stage, c: &cairo::Context, k: f64) -> Result<(), cairo::Error> {
+fn draw(s: &mut Stage, c: &cairo::Context, k: f64) -> Result<(), cairo::Error> {
     // The window itself is see-through, so this is its black background.
     c.set_source_rgb(0.0, 0.0, 0.0);
     c.paint()?;
     let Some(p) = s.picture.as_ref().filter(|_| s.visible) else { return Ok(()) };
+    if let Some(g) = &s.glow {
+        let size = ((s.area.allocated_width() as f64 * k) as i32, (s.area.allocated_height() as f64 * k) as i32);
+        if s.back.as_ref().map(|b| (b.width(), b.height())) != Some(size) {
+            s.back = Some(stretch(g, size.0, size.1)?);
+        }
+        c.save()?;
+        c.scale(1.0 / k, 1.0 / k);
+        c.set_source_surface(s.back.as_ref().unwrap(), 0.0, 0.0)?;
+        c.paint()?;
+        c.restore()?;
+    }
     let [x, y, right, bottom] = s.glide.now().map(|v| v as f64 / k);
     let (w, h, r) = (right - x, bottom - y, s.glide.radius as f64 / k);
     if w < 1.0 || h < 1.0 {

@@ -980,6 +980,19 @@ kbd {
 .rec span {
   font-weight: 400;
 }
+/* Nobody touches the mouse: only the video is left. A running recording always stays visible. */
+.title,
+.stats {
+  transition: opacity 160ms ease;
+}
+.still {
+  cursor: none;
+}
+.still :is(.title, .rail, .zooms, .stats, .capture > :not(.left, .on, .paused, .saving)) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 480ms ease;
+}
 /* A narrow window with an open panel: stopping has to stay in reach. The color still says that it is paused. */
 @container (max-width:340px) {
   .capture.busy :is(.folder, .rec span) {

@@ -83,6 +83,43 @@ function ride(n: Element | null | undefined, dx: number, dy = 0) {
   })
 }
 
+/** How long the mouse has to be still before the controls leave the picture alone. */
+const STILL = 3000
+/** True while nobody touches the mouse or the keyboard. Resting on a control, or having the keyboard on one, keeps them. */
+function useStill(on: boolean) {
+  const [still, setStill] = useState(false)
+  useEffect(() => {
+    if (!on) return
+    let timer = 0,
+      at = ''
+    const used = () =>
+      document.querySelector('.wbtns:hover, .rail button:hover, .dock button:hover, .zooms:hover, .win :focus-visible')
+    const wait = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(() => (used() ? wait() : setStill(true)), STILL)
+    }
+    const wake = (e: Event) => {
+      // Browsers also report a move when only the page under the mouse changed.
+      if (e instanceof PointerEvent && e.type === 'pointermove') {
+        const now = e.screenX + ' ' + e.screenY
+        if (now === at) return
+        at = now
+      }
+      setStill(false)
+      wait()
+    }
+    const events = ['pointermove', 'pointerdown', 'wheel', 'keydown', 'focusin']
+    for (const n of events) addEventListener(n, wake, { passive: true })
+    wait()
+    return () => {
+      clearTimeout(timer)
+      for (const n of events) removeEventListener(n, wake)
+      setStill(false)
+    }
+  }, [on])
+  return on && still
+}
+
 /** Tells the native video where to go. The panel, the background and everything on the video move with it as one piece. */
 function usePlacement(open: boolean, solo: boolean, picture: [number, number] | null) {
   const [win, setWin] = useState([innerWidth, innerHeight, devicePixelRatio])
@@ -322,6 +359,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
     shown.current = tab
   }, [tab, open])
 
+  const still = useStill(live && !open && !solo && !settings && !s.askClose)
   const { stage, left, bottom, fit } = usePlacement(open, solo, s.picture)
   const thumb = useThumb(live && open ? (tab === 'Camera' ? 200 : tab === 'Presets' ? 1000 : null) : null)
   const Panel = PANELS[tab],
@@ -384,6 +422,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
         solo && 'solo',
         live && 'live',
         held && s.picture && 'held',
+        still && 'still',
         !live && !(held && s.picture) && 'nofeed',
       ]
         .filter(Boolean)

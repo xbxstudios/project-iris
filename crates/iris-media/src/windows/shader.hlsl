@@ -34,4 +34,14 @@ float4 adjust(V i) : SV_Target {
 float bright(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 float webcamY(V i) : SV_Target { return (16 + 219 * bright(picture.Sample(smooth, i.uv).rgb)) / 255; }
 float2 webcamUV(V i) : SV_Target { float3 c = picture.Sample(smooth, i.uv).rgb; return (128 + 224 * float2((c.b - bright(c)) / 1.8556, (c.r - bright(c)) / 1.5748)) / 255; }
+// The backdrop of the preview: a wide blur from a small copy of the picture. Bright parts are held back the most, so text on it
+// stays easy to read.
+float4 glow(V i) : SV_Target {
+  float3 c = 0; float all = 0;
+  [loop] for (int a = -6; a <= 6; a++) [loop] for (int b = -6; b <= 6; b++) {
+    float k = exp(-(a * a + b * b) / 14.0);
+    c += k * picture.SampleLevel(smooth, i.uv + float2(a, b) * 0.045, 4).rgb; all += k;
+  }
+  c /= all; return float4(c * 0.3 / (bright(c) + 0.45), 1);
+}
 float4 show(V i) : SV_Target { return float4(picture.Sample(smooth, i.uv).rgb, 1); }
