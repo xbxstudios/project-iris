@@ -1,4 +1,4 @@
-// One picture pass for every output. Constants match `Params` in engine.rs.
+// One picture pass for every output. Constants match `Params` in ../look.rs.
 cbuffer P : register(b0) {
   float4 u, v;           // finished picture -> camera picture
   float4 toR, toG, toB;  // YUV -> RGB rows, offset in w
