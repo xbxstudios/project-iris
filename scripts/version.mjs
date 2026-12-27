@@ -1,17 +1,18 @@
-// The version lives in Cargo.toml ([workspace.package]). The app, its installer and the updater all read it from there.
-//   node scripts/version.mjs          prints it
-//   node scripts/version.mjs 0.2.0    changes it, and Cargo.lock with it
-import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
-const file = new URL('../Cargo.toml', import.meta.url), text = readFileSync(file, 'utf8')
-const part = /(\[workspace\.package\][^[]*?^version = ")([^"]+)/m, now = text.match(part)?.[2], next = process.argv[2]
+// Checks the version. It lives in Cargo.toml ([workspace.package]): the app, its installer and the updater read it from
+// there. release-please raises it there and for our crates in Cargo.lock, so both must agree.
+//   node scripts/version.mjs                 prints it
+//   node scripts/version.mjs --tag v0.2.0    also fails unless it is the tag's
+import { readFileSync } from 'node:fs'
+const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8').replaceAll('\r', '')
 const fail = m => { console.error(m); process.exit(1) }
-if (!now) fail('Cargo.toml has no [workspace.package] version')
-if (!next) { console.log(now); process.exit() }
-if (!/^\d+\.\d+\.\d+$/.test(next)) fail(`${next} is not a version like 0.2.0`)
-const [a, b] = [now, next].map(v => v.split('.').map(Number)), i = a.findIndex((v, i) => v !== b[i])
-// An app never updates to an older version, so such a release would reach nobody.
-if (i < 0 || b[i] < a[i]) fail(`${next} is not newer than ${now}`)
-writeFileSync(file, text.replace(part, `$1${next}`))
-execFileSync('cargo', ['update', '--workspace', '--offline', '--quiet'], { cwd: new URL('..', import.meta.url), stdio: 'inherit' })
-console.log(`${now} -> ${next}`)
+const version = read('Cargo.toml').match(/\[workspace\.package\][^[]*?^version = "([^"]+)/m)?.[1]
+if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) fail(`Cargo.toml has no version like 0.2.0 in [workspace.package]: ${version}`)
+const crates = [...read('Cargo.lock').matchAll(/^name = "(iris-[^"]+)"\nversion = "([^"]+)"/gm)]
+if (!crates.length) fail('Cargo.lock has none of our crates')
+for (const [, name, v] of crates) if (v !== version) fail(`${name} is ${v} in Cargo.lock, but Cargo.toml says ${version}. Run cargo update --workspace.`)
+// A new crate has to be added there too, or its version stays behind at the next release.
+const config = read('release-please-config.json')
+for (const [, name] of crates) if (!config.includes(`'${name}'`)) fail(`${name} is missing in release-please-config.json`)
+const at = process.argv.indexOf('--tag')
+if (at > 0 && process.argv[at + 1] !== 'v' + version) fail(`the tag is ${process.argv[at + 1]}, but Cargo.toml says ${version}`)
+console.log(version)
