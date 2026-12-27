@@ -171,6 +171,67 @@ ok(
   Math.abs((await b.ev('track.getSettings().zoom')) - 3) < 0.05,
   await b.ev('track.getSettings().zoom'),
 )
+// swiping the sheet away
+const shut = () => b.ev("document.querySelector('#sheet').inert"),
+  swipe = async (y, steps, rest = 0) => {
+    await b.ev("document.querySelector('#lens').click()")
+    await b.sleep(500)
+    await touch('touchStart', [[215, y]])
+    for (const s of steps) {
+      await touch('touchMove', [[215, y + s]])
+      await b.sleep(16)
+    }
+    await b.sleep(rest)
+  }
+const lens0 = await b.ev('lensNow().id')
+await swipe(620, [10, 25, 40], 120)
+ok(
+  'the sheet follows the finger',
+  await b.ev("Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('#sheet')).transform).m42-30)<1"),
+)
+await touch('touchEnd', [])
+await b.sleep(500)
+ok(
+  'a short, slow swipe goes back',
+  !(await shut()) && (await b.ev("document.querySelector('#sheet').getBoundingClientRect().bottom<=innerHeight+1")),
+)
+await b.ev('sheet(false)')
+await b.sleep(350)
+await swipe(620, [60, 140, 220, 280], 120)
+await touch('touchEnd', [])
+await b.sleep(80)
+ok('a long swipe closes', await shut())
+await b.sleep(400)
+await swipe(620, [15, 40, 80])
+await touch('touchEnd', [])
+await b.sleep(80)
+ok('a flick closes', await shut())
+ok('swiping over a lens does not choose it', (await b.ev('lensNow().id')) === lens0)
+await b.sleep(400)
+// buttons stay the same while the zoom changes under the finger
+ok(
+  'zoom keeps its buttons',
+  await b.ev(
+    "(()=>{const x=document.querySelector('#zooms button');sock.onmessage({data:JSON.stringify({...want,t:'want',zoom:2.5})});draw();return x===document.querySelector('#zooms button')})()",
+  ),
+)
+// names in the phone's language
+await b.ev(
+  "lenses=lenses.map((l,i)=>l.front?l:{...l,kind:'other',factor:null,label:['Rückseitige Triple-Kamera','Rückseitige Ultra-Weitwinkelkamera','Rückkamera','Rückseitige Telekamera'][i%4]});draw();sheet(true)",
+)
+for (const w of [430, 375, 320]) {
+  await b.size(w, 700, 2)
+  await b.sleep(450)
+  ok(
+    `long lens names fit ${w}`,
+    await b.ev(
+      "[...document.querySelectorAll('.tiles button')].every(x=>x.getBoundingClientRect().right<=innerWidth-19&&x.scrollWidth<=x.clientWidth)",
+    ),
+  )
+}
+await b.shot(D + '/out/m-long.png')
+await b.ev('sheet(false)')
+await b.sleep(350)
 // sizes: nothing may leave the screen
 for (const [w, h, i] of [
   [375, 667, 'small'],
@@ -223,6 +284,15 @@ ok(
   ),
 )
 await b.shot(D + '/out/m-guidesmall.png')
+await b.size(667, 375, 2)
+await b.sleep(200)
+ok(
+  'guide can be reached sideways',
+  await b.ev(
+    "(()=>{const c=document.querySelector('#card'),t=document.querySelector('#title');c.scrollTop=0;const top=t.getBoundingClientRect().top>=0;c.scrollTop=9999;const end=document.querySelector('#more').getBoundingClientRect().bottom<=innerHeight;return top&&end})()",
+  ),
+)
+await b.shot(D + '/out/m-guidewide.png')
 await b.size(430, 932, 2)
 cookie = false
 await b.send('Page.navigate', { url: url + '/home/abc123?' })
