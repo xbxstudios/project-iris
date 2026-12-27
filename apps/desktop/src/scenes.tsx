@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type Camera, type Lens, type Look, type State, type Thumb } from './api'
-import { Fact, Icon, NameField, Radios } from './controls'
+import { Icon, NameField, Radios, Row } from './controls'
 import { PLAIN, region, toned } from './look'
 
 /** Everything about the picture under one name. Presets hold only the color. */
@@ -129,11 +129,11 @@ export function ScenesPanel({ s, look, scenes, scene, setScenes, useScene, say }
         </button>
       </h2>
       {!scenes.length && (
-        <div className="facts">
-          <Fact icon="Scenes">Keeps crop, lens, zoom and color together.</Fact>
-          <Fact icon="Keys">
-            Switch with <kbd>1</kbd> to <kbd>9</kbd>.
-          </Fact>
+        <div className="card">
+          <Row icon="Scenes" title="Save the whole picture" note="Crop, lens, zoom and color" />
+          <Row icon="Keys" title="Switch with one key">
+            <kbd>1 – 9</kbd>
+          </Row>
         </div>
       )}
       {!!scenes.length && (

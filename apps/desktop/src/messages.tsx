@@ -177,7 +177,7 @@ export const Steps = ({ s }: { s: State }) => (
 )
 
 export function message(s: State, say: (t: string) => void): ReactNode {
-  const code = <Btn onClick={() => api.send({ do: 'showCode' })}>Pair again</Btn>
+  const code = <Btn onClick={() => api.send({ do: 'showCode' })}>Show the code</Btn>
   switch (s.phase) {
     case 'waiting':
       if (s.firewallBlocks)
@@ -191,11 +191,8 @@ export function message(s: State, say: (t: string) => void): ReactNode {
               </Btn>
             }
           >
-            {!s.linux && <p>This happens when the network question is dismissed.</p>}
-            <p className="note">
-              Opens {s.app} to your own network and Tailscale only.{' '}
-              {s.linux ? 'Asks for your password' : 'Windows asks for permission'} once.
-            </p>
+            <p>Let phones on your own network and Tailscale reach {s.app}.</p>
+            <p className="note">{s.linux ? 'Asks for your password once.' : 'Windows asks for permission once.'}</p>
           </Ask>
         )
       return s.steps ? <OneCode s={s} /> : <Waiting s={s} say={say} />
@@ -238,8 +235,8 @@ export function message(s: State, say: (t: string) => void): ReactNode {
       )
     case 'reconnecting':
       return (
-        <Ask title="Connection lost. Reconnecting…" buttons={code}>
-          <p>The picture returns by itself.</p>
+        <Ask title="Reconnecting…" buttons={code}>
+          <p>The connection was lost. The picture comes back by itself.</p>
         </Ask>
       )
     case 'background':

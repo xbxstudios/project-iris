@@ -15,13 +15,14 @@ pub struct Place {
     pub glide: bool,
 }
 
-/// The interface moves its panel with the same curve (`--smooth` in the stylesheet), sampled at equal steps.
+/// The interface moves its panel with the same curve (`--smooth` in the stylesheet), sampled at equal steps, and for as
+/// long (`GLIDE` in `app.tsx`).
 pub(crate) const CURVE: [f32; 37] = [
     0.0, 0.029, 0.097, 0.186, 0.282, 0.376, 0.466, 0.547, 0.619, 0.682, 0.736, 0.782, 0.821, 0.854, 0.881, 0.903,
     0.921, 0.936, 0.949, 0.959, 0.967, 0.973, 0.979, 0.983, 0.986, 0.989, 0.991, 0.993, 0.995, 0.996, 0.997, 0.997,
     0.998, 0.998, 0.999, 0.999, 1.0,
 ];
-pub(crate) const GLIDE: f32 = 0.52;
+pub(crate) const GLIDE: f32 = 0.4;
 pub(crate) const STEP: f32 = GLIDE / (CURVE.len() - 1) as f32;
 
 pub(crate) type Rect = [f32; 4]; // left, top, right, bottom
