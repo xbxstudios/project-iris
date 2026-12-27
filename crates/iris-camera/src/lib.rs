@@ -12,6 +12,9 @@ use windows_core::implement;
 pub const CLSID: GUID = GUID::from_u128(0x56B8C869_FD05_4BF6_8B4B_277DFB26E42B);
 pub const CLSID_TEXT: &str = "{56B8C869-FD05-4BF6-8B4B-277DFB26E42B}";
 
+/// Which version of the camera this is, see build.rs.
+pub const BUILD: &str = env!("CAMERA_BUILD");
+
 /// Windows may unload the DLL once nothing from it is alive.
 static OBJECTS: AtomicI32 = AtomicI32::new(0);
 struct Alive;
