@@ -66,6 +66,7 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] The log names the right Windows build and graphics card, and ends with "closed" after quitting Iris.
 - [ ] After a day of use the log has no pairing code, feed key, phone name or user name in it.
 - [ ] The webcam works in Discord, OBS, Zoom and Teams, and in two of them at once.
+- [ ] The webcam's picture appears in Discord within about two seconds, also after switching it off and on. If not, the lines with `webcam:` in the log say where the time went.
 - [ ] The webcam keeps its plain name "Iris" (`cargo run -p iris-media --example webcam -- list` shows it):
   - after restarting Windows, before Iris is opened,
   - with Iris closed, 15 minutes after another app used the camera,

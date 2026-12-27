@@ -707,6 +707,7 @@ impl Engine {
     pub fn webcam_beat(&self) -> bool {
         let mut i = self.0.lock().unwrap();
         i.feed.hold();
+        i.feed.log();
         i.feed.wanted().is_some()
     }
     /// Forgets the last picture, so a new phone never starts on somebody else's.
