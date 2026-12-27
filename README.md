@@ -10,7 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/license-MIT-71717a.svg?variant=secondary&amp;mode=dark&amp;font=inter&amp;size=sm" /><img alt="License: MIT" src="https://shieldcn.dev/badge/license-MIT-71717a.svg?variant=secondary&amp;mode=light&amp;font=inter&amp;size=sm" /></picture></a>
+  <a href="https://github.com/xbxstudios/project-iris/stargazers"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/xbxstudios/project-iris/stars.svg?variant=secondary&amp;mode=dark&amp;font=inter&amp;size=sm" /><img alt="Stars" src="https://shieldcn.dev/github/xbxstudios/project-iris/stars.svg?variant=secondary&amp;mode=light&amp;font=inter&amp;size=sm" /></picture></a>
+  <a href="https://github.com/xbxstudios/project-iris/commits/main"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/xbxstudios/project-iris/last-commit.svg?variant=secondary&amp;mode=dark&amp;font=inter&amp;size=sm" /><img alt="Last commit" src="https://shieldcn.dev/github/xbxstudios/project-iris/last-commit.svg?variant=secondary&amp;mode=light&amp;font=inter&amp;size=sm" /></picture></a>
+  <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/xbxstudios/project-iris/license.svg?variant=secondary&amp;mode=dark&amp;font=inter&amp;size=sm" /><img alt="License: MIT" src="https://shieldcn.dev/github/xbxstudios/project-iris/license.svg?variant=secondary&amp;mode=light&amp;font=inter&amp;size=sm" /></picture></a>
+  <a href="https://github.com/xbxstudios/project-iris/issues"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/xbxstudios/project-iris/open-issues.svg?variant=secondary&amp;mode=dark&amp;font=inter&amp;size=sm" /><img alt="Open issues" src="https://shieldcn.dev/github/xbxstudios/project-iris/open-issues.svg?variant=secondary&amp;mode=light&amp;font=inter&amp;size=sm" /></picture></a>
 </p>
 
 <p align="center">
@@ -68,4 +71,4 @@ Trying Iris on real devices helps most right now. [CONTRIBUTING.md](CONTRIBUTING
 
 [MIT](LICENSE). The icons are by [Nucleo](https://nucleoapp.com) and keep [their own license](https://nucleoapp.com/license).
 
-<p align="center"><sub>Badge by <a href="https://shieldcn.dev/">shieldcn</a>.</sub></p>
+<p align="center"><sub>Badges by <a href="https://shieldcn.dev/">shieldcn</a>.</sub></p>
