@@ -31,7 +31,10 @@ pub fn init() -> anyhow::Result<()> {
     #[cfg(windows)]
     {
         use windows::Win32::Media::{timeBeginPeriod, MediaFoundation::*};
-        unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL)?; timeBeginPeriod(1); }
+        unsafe {
+            MFStartup(MF_VERSION, MFSTARTUP_FULL)?;
+            timeBeginPeriod(1);
+        }
     }
     #[cfg(target_os = "linux")]
     gstreamer::init()?;

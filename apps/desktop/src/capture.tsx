@@ -3,22 +3,82 @@ import { api, type State } from './api'
 import { Icon } from './controls'
 
 const two = (n: number) => String(n).padStart(2, '0')
-export const clock = (s: number) => (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + two(Math.floor(s / 60) % 60) + ':' + two(s % 60)
+export const clock = (s: number) =>
+  (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + two(Math.floor(s / 60) % 60) + ':' + two(s % 60)
 /** Rounded down, so it never promises too much. */
-export const lasts = (s: number) => s < 60 ? 'Less than a minute' : s < 3600 ? `${Math.floor(s / 60)} min` : s < 360000 ? `${Math.floor(s / 3600)} h` : 'Over 100 h'
+export const lasts = (s: number) =>
+  s < 60
+    ? 'Less than a minute'
+    : s < 3600
+      ? `${Math.floor(s / 60)} min`
+      : s < 360000
+        ? `${Math.floor(s / 3600)} h`
+        : 'Over 100 h'
 
 /** Lies under the video, where it covers nothing. Works while another part of the app is open. */
 export function CaptureBar({ s, live, say }: { s: State; live: boolean; say(t: string): void }) {
-  const c = s.capture, busy = c.recording === 'on' || c.recording === 'paused', seen = useRef(c.count), [flash, setFlash] = useState(0)
+  const c = s.capture,
+    busy = c.recording === 'on' || c.recording === 'paused',
+    seen = useRef(c.count),
+    [flash, setFlash] = useState(0)
   useEffect(() => {
-    if (c.count > seen.current) { if (c.saved?.endsWith('.png')) { say('Snapshot saved'); setFlash(f => f + 1) } else say('Recording saved') }
+    if (c.count > seen.current) {
+      if (c.saved?.endsWith('.png')) {
+        say('Snapshot saved')
+        setFlash(f => f + 1)
+      } else say('Recording saved')
+    }
     seen.current = c.count
   }, [c.count, c.saved, say])
-  return <div className="capture">
-    {busy && c.low && c.room != null && <span className="left" role="status">{lasts(c.room)} left</span>}
-    {!!c.count && <button className="soft" aria-label="Show in folder" title="Show in folder" onClick={() => api.send({ do: 'showCaptures' })}><Icon name="Folder" /></button>}
-    <button className="soft" aria-label="Snapshot" title="Snapshot (S)" aria-keyshortcuts="S" disabled={!live} onClick={() => api.send({ do: 'snapshot' })}><span key={flash} className={flash ? 'snap' : ''}><Icon name="Snapshot" /></span></button>
-    <button className={'soft rec ' + c.recording} title={busy ? 'Stop recording (R)' : 'Record (R)'} aria-keyshortcuts="R" aria-label={busy ? 'Stop recording' : c.recording === 'saving' ? 'Saving recording' : 'Record'} disabled={busy ? false : !live || c.recording === 'saving'} onClick={() => api.send({ do: 'record', on: !busy })}>
-      <i />{busy ? <><time>{clock(c.seconds)}</time>{c.recording === 'paused' && <span>Paused</span>}</> : c.recording === 'saving' ? 'Saving…' : 'Record'}</button>
-  </div>
+  return (
+    <div className="capture">
+      {busy && c.low && c.room != null && (
+        <span className="left" role="status">
+          {lasts(c.room)} left
+        </span>
+      )}
+      {!!c.count && (
+        <button
+          className="soft"
+          aria-label="Show in folder"
+          title="Show in folder"
+          onClick={() => api.send({ do: 'showCaptures' })}
+        >
+          <Icon name="Folder" />
+        </button>
+      )}
+      <button
+        className="soft"
+        aria-label="Snapshot"
+        title="Snapshot (S)"
+        aria-keyshortcuts="S"
+        disabled={!live}
+        onClick={() => api.send({ do: 'snapshot' })}
+      >
+        <span key={flash} className={flash ? 'snap' : ''}>
+          <Icon name="Snapshot" />
+        </span>
+      </button>
+      <button
+        className={'soft rec ' + c.recording}
+        title={busy ? 'Stop recording (R)' : 'Record (R)'}
+        aria-keyshortcuts="R"
+        aria-label={busy ? 'Stop recording' : c.recording === 'saving' ? 'Saving recording' : 'Record'}
+        disabled={busy ? false : !live || c.recording === 'saving'}
+        onClick={() => api.send({ do: 'record', on: !busy })}
+      >
+        <i />
+        {busy ? (
+          <>
+            <time>{clock(c.seconds)}</time>
+            {c.recording === 'paused' && <span>Paused</span>}
+          </>
+        ) : c.recording === 'saving' ? (
+          'Saving…'
+        ) : (
+          'Record'
+        )}
+      </button>
+    </div>
+  )
 }
