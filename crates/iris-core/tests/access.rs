@@ -109,10 +109,12 @@ async fn pairing_then_session_then_revoke() {
     assert!(matches!(t.ev.recv().await, Some(Event::Message { msg: ClientMsg::Camera(_), .. })));
     out.send(ServerMsg::Want(CameraRequest::for_mode(Mode::Studio))).unwrap();
     assert!(matches!(next(&mut w).await, Some(ServerMsg::Want(x)) if x.height == 2160));
+    // Whatever the phone is saying meanwhile, it still hears why it was cut off.
+    for _ in 0..200 { w.send(Message::text(r#"{"t":"camera","status":"live"}"#)).await.unwrap(); }
     t.access.revoke(&device.id).unwrap();
     assert_eq!(next(&mut w).await, Some(ServerMsg::Bye { reason: ByeReason::Revoked }));
     assert_eq!(next(&mut w).await, None, "closed");
-    assert!(matches!(t.ev.recv().await, Some(Event::Gone { conn: x }) if x == conn));
+    loop { match t.ev.recv().await { Some(Event::Message { .. }) => {} Some(Event::Gone { conn: x }) if x == conn => break, _ => panic!() } }
     assert_eq!(t.http("GET", "/", &[("Cookie", &c)], "").await.0, 403);
     assert_eq!(t.ws(&[("cookie", &c)]).await.err(), Some(403));
 }

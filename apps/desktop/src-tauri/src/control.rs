@@ -1,11 +1,11 @@
 //! Owns everything that changes over time. All inputs arrive in one queue, so there is no shared state to lock,
 //! and the interface gets one complete description of what to show.
-use crate::{store::Store, updater, windows};
-use anyhow::Result;
+use crate::{capture::{self, Capture, Recording}, store::Store, updater, windows};
+use anyhow::{Context, Result};
 use iris_core::{certs::*, net, pairing::*, phase::*, protocol::*, qr_svg, server::*, tailscale, unix_now, APP_NAME, CERT_PORT, HTTPS_PORT};
-use iris_media::{receive, webcam, Engine, Session, SessionEvent, Stats};
+use iris_media::{receive, record::{self, RecordEvent}, webcam, Engine, Session, SessionEvent, Stats};
 use serde::{Deserialize, Serialize};
-use std::{net::{Ipv4Addr, SocketAddr}, sync::{atomic::{AtomicBool, Ordering::SeqCst}, Arc, Mutex}, time::{Duration, Instant}};
+use std::{net::{Ipv4Addr, SocketAddr}, path::PathBuf, sync::{atomic::{AtomicBool, Ordering::SeqCst}, Arc, Mutex}, time::{Duration, Instant}};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
@@ -43,6 +43,13 @@ pub enum Command {
     /// Restarts the app into the downloaded version.
     UpdateInstall,
     UpdateByItself { on: bool },
+    /// Starts or stops.
+    Record { on: bool },
+    Snapshot,
+    /// Opens Windows' folder window.
+    ChooseFolder,
+    /// Opens the folder, at the newest file if there is one.
+    ShowCaptures,
     Retry,
 }
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -50,11 +57,11 @@ pub enum Command {
 pub enum Place { Source, Releases, Data }
 const SOURCE: &str = "https://github.com/xbxstudios/project-iris";
 
-pub enum Input { Ui(Command), Server(Event), Media { run: u64, event: SessionEvent }, Tailscale(tailscale::Status), Certificate(String, Result<rustls::sign::CertifiedKey>), Webcam(Result<Option<WebcamStatus>>), WebcamUse(bool), WebcamName(String), Firewall(Result<bool>), /** The picture may have a new shape. */ Look, Update(updater::Status), UpdateReady(Box<updater::Ready>), UpdateRefused(Box<updater::Ready>), Tick }
+pub enum Input { Ui(Command), Server(Event), Media { run: u64, event: SessionEvent }, Tailscale(tailscale::Status), Certificate(String, Result<rustls::sign::CertifiedKey>), Webcam(Result<Option<WebcamStatus>>), WebcamUse(bool), WebcamName(String), Firewall(Result<bool>), /** The picture may have a new shape. */ Look, Update(updater::Status), UpdateReady(Box<updater::Ready>), UpdateRefused(Box<updater::Ready>), /** The encoder is open, or could not be. */ Started(Result<()>), Record(RecordEvent), Rescued(Vec<PathBuf>), Snapshot(Result<PathBuf>), Folder(Result<Option<PathBuf>>), /** The window was asked to close. */ Close, Tick }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-struct Settings { tailscale: bool, local: bool, certificate_done: bool, prefer: Option<Via>, want: CameraRequest, /** Look for updates only when asked. */ manual_updates: bool }
+struct Settings { tailscale: bool, local: bool, certificate_done: bool, prefer: Option<Via>, want: CameraRequest, /** Look for updates only when asked. */ manual_updates: bool, folder: Option<PathBuf> }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -98,11 +105,12 @@ pub struct UiState {
     version: String,
     update: updater::Status,
     updates_itself: bool,
+    capture: Capture,
 }
 fn no_webcam() -> Webcam { Webcam { status: WebcamStatus::Missing, in_use: false, problem: None, name: APP_NAME.into() } }
 impl Default for UiState {
     fn default() -> Self {
-        Self { app: APP_NAME.into(), phase: Phase::Connecting, problem: None, code: None, steps: None, approval: None, devices: vec![], connected: None, camera: None, want: Default::default(), stats: None, picture: None, use_tailscale: false, use_local: false, prefer: None, tailscale: None, lan: None, can_close_code: false, webcam: no_webcam(), firewall_blocks: false, starts_with_windows: false, version: String::new(), update: updater::Status::start(), updates_itself: true }
+        Self { app: APP_NAME.into(), phase: Phase::Connecting, problem: None, code: None, steps: None, approval: None, devices: vec![], connected: None, camera: None, want: Default::default(), stats: None, picture: None, use_tailscale: false, use_local: false, prefer: None, tailscale: None, lan: None, can_close_code: false, webcam: no_webcam(), firewall_blocks: false, starts_with_windows: false, version: String::new(), update: updater::Status::start(), updates_itself: true, capture: Capture::default() }
     }
 }
 
@@ -122,6 +130,7 @@ pub struct Control {
     bound: Vec<SocketAddr>, lan: Option<Ipv4Addr>, issued_for: Option<Ipv4Addr>, issued: Option<Instant>, test: Option<u16>,
     webcam: Webcam, webcam_checked: Instant, keeping: Arc<AtomicBool>, firewall_blocks: bool, allowing: bool, starts_with_windows: bool,
     update: updater::Status, ready: Option<Box<updater::Ready>>, update_due: Instant,
+    capture: Capture, starting: bool, newest: Option<PathBuf>, choosing: bool, closing: bool,
     /// Settings changed since they were last written. Dragging a slider changes them many times per second.
     dirty: bool,
 }
@@ -139,7 +148,7 @@ impl Control {
         let test = std::env::var("IRIS_LOOPBACK_PORT").ok().and_then(|p| p.parse().ok());
         let mut c = Self {
             app, tx: tx.clone(), store, engine, latest, access, certs, ca, server, set, conn: None, lost: None, runs: 0, last_device: None, code: None, show_code: false,
-            steps: None, steps_open: false, problem: None, blocked: None, expecting: None, tailscale: None, asked_tailscale: None, certificate: None, fetching: false, bound: vec![], lan: None, issued_for: None, issued: None, test, webcam: no_webcam(), webcam_checked: Instant::now(), keeping: Default::default(), firewall_blocks: false, allowing: false, starts_with_windows: windows::starts_with_windows(), update: updater::Status::start(), ready: None, update_due: Instant::now() + updater::FIRST, dirty: false,
+            steps: None, steps_open: false, problem: None, blocked: None, expecting: None, tailscale: None, asked_tailscale: None, certificate: None, fetching: false, bound: vec![], lan: None, issued_for: None, issued: None, test, webcam: no_webcam(), webcam_checked: Instant::now(), keeping: Default::default(), firewall_blocks: false, allowing: false, starts_with_windows: windows::starts_with_windows(), update: updater::Status::start(), ready: None, update_due: Instant::now() + updater::FIRST, capture: Capture::default(), starting: false, newest: None, choosing: false, closing: false, dirty: false,
         };
         let (ev, tick) = (tx.clone(), tx.clone());
         tauri::async_runtime::spawn(async move { while let Some(e) = erx.recv().await { if ev.send(Input::Server(e)).is_err() { break } } });
@@ -147,6 +156,10 @@ impl Control {
             let mut t = tokio::time::interval(Duration::from_secs(1));
             loop { t.tick().await; if tick.send(Input::Tick).is_err() { break } }
         });
+        {
+            let (tx, folder) = (c.tx.clone(), c.folder());
+            std::thread::spawn(move || { let v = record::rescue(&folder, &format!("{APP_NAME} ")); if !v.is_empty() { let _ = tx.send(Input::Rescued(v)); } });
+        }
         // Test runs leave the real webcam alone unless told otherwise.
         if test.is_none() || std::env::var_os("IRIS_WEBCAM").is_some() {
             c.webcam.status = WebcamStatus::Working;
@@ -210,7 +223,37 @@ impl Control {
             Input::UpdateRefused(r) => { self.problem = Some("Windows did not start the update.".into()); self.update = updater::Status::Ready { version: r.version() }; self.ready = Some(r); }
             Input::WebcamName(n) => self.webcam.name = n,
             Input::Firewall(r) => { self.allowing = false; if let Err(e) = r { self.problem = Some(format!("{e:#}")); } self.firewall_blocks = windows::firewall_blocks(); }
+            Input::Started(r) => {
+                self.starting = false;
+                match r {
+                    // Stopped again before it had begun.
+                    Ok(()) => if self.capture.recording == Recording::Saving { self.engine.stop_recording(); },
+                    Err(e) => {
+                        self.capture.recording = Recording::Off;
+                        self.problem = Some(format!("The recording could not start. {e:#}"));
+                        if self.closing { return self.app.exit(0) }
+                    }
+                }
+            }
+            Input::Record(RecordEvent::Seconds(s)) => self.capture.seconds = s,
+            Input::Record(RecordEvent::Done(r)) => {
+                (self.capture.recording, self.capture.seconds) = (Recording::Off, 0);
+                match r { Ok(p) => self.captured(p), Err(e) => self.problem = Some(format!("The recording was not saved. {e:#}")) }
+                if self.closing { return self.app.exit(0) }
+            }
+            Input::Rescued(v) => for p in v { self.captured(p) },
+            Input::Snapshot(r) => match r { Ok(p) => self.captured(p), Err(e) => self.problem = Some(format!("The snapshot was not saved. {e:#}")) },
+            Input::Folder(r) => {
+                self.choosing = false;
+                match r { Ok(Some(p)) => { self.set.folder = Some(p); self.newest = None; self.save(); } Ok(None) => {} Err(e) => self.problem = Some(format!("The folder can't be used. {e:#}")) }
+            }
+            Input::Close => {
+                if self.capture.recording == Recording::Off { if self.dirty { self.save(); } return self.app.exit(0) }
+                self.closing = true;
+                self.stop_recording();
+            }
             Input::Tick => {
+                self.watch_space();
                 if self.test.is_none() && self.conn.is_none() { self.firewall_blocks = windows::firewall_blocks(); }
                 self.keep_webcam();
                 if !self.set.manual_updates && Instant::now() > self.update_due { self.check_updates(); }
@@ -301,6 +344,7 @@ impl Control {
                 Place::Data => windows::open(&self.store.path("").to_string_lossy()),
             },
             Command::UpdateCheck => self.check_updates(),
+            Command::UpdateInstall if self.capture.recording != Recording::Off => self.problem = Some("Stop the recording first.".into()),
             Command::UpdateInstall => if let Some(r) = self.ready.take() {
                 // Installing ends this program at once.
                 if std::mem::take(&mut self.dirty) { self.save(); }
@@ -308,8 +352,74 @@ impl Control {
                 updater::install(r, self.tx.clone());
             },
             Command::UpdateByItself { on } => { self.set.manual_updates = !on; self.save(); }
+            Command::Record { on: true } => self.start_recording(),
+            Command::Record { on: false } => self.stop_recording(),
+            Command::Snapshot => {
+                self.problem = None;
+                let (engine, folder, tx) = (self.engine.clone(), self.folder(), self.tx.clone());
+                std::thread::spawn(move || {
+                    let _ = tx.send(Input::Snapshot((|| {
+                        let (w, h, px) = engine.snapshot()?.context("There is no picture.")?;
+                        std::fs::create_dir_all(&folder)?;
+                        let p = capture::free_name(&folder, &windows::stamp(), "png");
+                        record::save_png(&p, w, h, &px)?;
+                        Ok(p)
+                    })()));
+                });
+            }
+            Command::ChooseFolder => if !self.choosing {
+                self.choosing = true;
+                let (w, now, tx) = (self.window(), self.folder(), self.tx.clone());
+                std::thread::spawn(move || { let _ = tx.send(Input::Folder(windows::pick_folder(w, &now))); });
+            },
+            Command::ShowCaptures => match &self.newest {
+                Some(p) if p.exists() => windows::show_file(p),
+                _ => { let d = self.folder(); let _ = std::fs::create_dir_all(&d); windows::open(&d.to_string_lossy()); }
+            },
             Command::Retry => { (self.problem, self.blocked) = (None, None); self.bound.clear(); self.asked_tailscale = None; let _ = self.server.listen(&[], &[]); self.network(); }
         }
+    }
+    fn folder(&self) -> PathBuf { capture::folder(&self.set.folder, &self.store.path("")) }
+    fn captured(&mut self, p: PathBuf) {
+        self.capture.saved = p.file_name().map(|n| n.to_string_lossy().into_owned());
+        self.capture.count += 1;
+        self.newest = Some(p);
+    }
+    fn fps(&self) -> u32 { if self.conn.as_ref().and_then(|c| c.stats.as_ref()).is_some_and(|s| s.fps > 45.0) { 60 } else { 30 } }
+    fn start_recording(&mut self) {
+        if self.capture.recording != Recording::Off || self.closing || !matches!(self.phase(), Phase::Live | Phase::Weak) { return }
+        self.problem = None;
+        let (folder, fps, tx, engine) = (self.folder(), self.fps(), self.tx.clone(), self.engine.clone());
+        (self.capture.recording, self.capture.seconds, self.starting) = (Recording::On, 0, true);
+        std::thread::spawn(move || { let done = tx.clone(); let _ = done.send(Input::Started((|| {
+            std::fs::create_dir_all(&folder)?;
+            if record::free(&folder).is_some_and(|f| f < 2 * capture::FULL) { anyhow::bail!("The disk is full.") }
+            engine.start_recording(&capture::free_name(&folder, &windows::stamp(), "mp4"), fps, move |e| { let _ = tx.send(Input::Record(e)); })
+        })())); });
+    }
+    fn stop_recording(&mut self) {
+        if !matches!(self.capture.recording, Recording::On | Recording::Paused) { return }
+        self.capture.recording = Recording::Saving;
+        if !self.starting { self.engine.stop_recording(); }
+    }
+    fn watch_space(&mut self) {
+        let folder = self.folder();
+        self.capture.room = self.engine.size().and_then(|p| capture::room(&folder, p, self.fps()));
+        self.capture.low = capture::low(self.capture.room);
+        self.capture.folder = folder.to_string_lossy().into_owned();
+        if matches!(self.capture.recording, Recording::On | Recording::Paused) && record::free(&folder).is_some_and(|f| f < capture::FULL) {
+            self.stop_recording();
+            self.problem = Some("The disk is full. The recording was stopped and saved.".into());
+        }
+    }
+    /// A lost or paused phone pauses the recording. One that stays away ends it.
+    fn follow_phone(&mut self) {
+        if !matches!(self.capture.recording, Recording::On | Recording::Paused) { return }
+        self.capture.recording = match &self.conn {
+            Some(c) if c.picture => Recording::On,
+            None if self.lost.is_none() => return self.stop_recording(),
+            _ => Recording::Paused,
+        };
     }
     fn check_updates(&mut self) {
         self.update_due = Instant::now() + updater::EVERY;
@@ -336,7 +446,7 @@ impl Control {
             Event::Connected { conn, device, out } => {
                 if let Some(old) = self.conn.take() { let _ = old.out.send(ServerMsg::Bye { reason: ByeReason::Replaced }); }
                 let back = self.last_device.as_ref() == Some(&device.id);
-                if !back { self.engine.clear(); }
+                if !back { self.stop_recording(); self.engine.clear(); }
                 (self.last_device, self.show_code, self.steps_open, self.expecting) = (Some(device.id.clone()), false, false, None);
                 let had = back && self.lost.is_some();
                 self.lost = None;
@@ -476,6 +586,7 @@ impl Control {
     }
 
     fn publish(&mut self) {
+        self.follow_phone();
         self.engine.set_webcam(matches!(self.phase(), Phase::Live | Phase::Weak));
         let device = self.conn.as_ref().map(|c| &c.device).or(self.lost.as_ref().map(|l| &l.device));
         let s = UiState {
@@ -483,7 +594,7 @@ impl Control {
             devices: self.access.devices(), connected: device.map(|d| d.id.clone()), camera: self.conn.as_ref().map(|c| c.report.clone()), want: self.set.want.clone(),
             stats: self.conn.as_ref().and_then(|c| c.stats.clone()), picture: self.engine.size(), use_tailscale: self.set.tailscale, use_local: self.set.local, prefer: self.set.prefer,
             tailscale: self.tailscale.clone(), lan: self.lan, can_close_code: self.conn.is_some() || self.lost.is_some(), webcam: self.webcam.clone(),
-            firewall_blocks: self.firewall_blocks, starts_with_windows: self.starts_with_windows, version: self.app.package_info().version.to_string(), update: self.update.clone(), updates_itself: !self.set.manual_updates,
+            firewall_blocks: self.firewall_blocks, starts_with_windows: self.starts_with_windows, version: self.app.package_info().version.to_string(), update: self.update.clone(), updates_itself: !self.set.manual_updates, capture: self.capture.clone(),
         };
         let mut old = self.latest.lock().unwrap();
         if *old != s { *old = s.clone(); drop(old); let _ = self.app.emit("state", s); }

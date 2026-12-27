@@ -1,10 +1,10 @@
 //! The GPU side. Every frame goes through one adjustment pass into `canvas`, and every output reads `canvas`.
 //! The preview is a DirectComposition layer under the transparent interface, so video never passes through it.
-use crate::{decode::{Color, Decoder, Frame}, look::{Look, View}, webcam::Feed};
+use crate::{decode::{Color, Decoder, Frame}, look::{Look, View}, record::{RecordEvent, Recording}, webcam::Feed};
 use iris_camera::link::{H, W};
 use anyhow::{anyhow, Context, Result};
 use serde::Deserialize;
-use std::{sync::Mutex, time::Instant};
+use std::{path::Path, sync::Mutex, time::Instant};
 use windows::Win32::{
     Foundation::{HMODULE, HWND, POINT},
     Graphics::{Direct3D::{Fxc::*, *}, Direct3D11::*, DirectComposition::*, Dxgi::{Common::*, IDXGIDevice}},
@@ -50,7 +50,9 @@ struct Source { tex: ID3D11Texture2D, coded: (u32, u32), size: (u32, u32), views
 struct Canvas { target: ID3D11RenderTargetView, view: ID3D11ShaderResourceView, tex: ID3D11Texture2D, size: (u32, u32) }
 
 /// One plane of the webcam frame: drawn on the graphics card, then copied to normal memory.
-struct Plane { target: ID3D11RenderTargetView, tex: ID3D11Texture2D, stage: ID3D11Texture2D, shader: ID3D11PixelShader, w: u32, empty: [f32; 4] }
+struct Plane { target: ID3D11RenderTargetView, tex: ID3D11Texture2D, stage: ID3D11Texture2D }
+/// What a plane holds where there is no picture.
+const EMPTY: [[f32; 4]; 2] = [[16.0 / 255.0; 4], [128.0 / 255.0; 4]];
 
 struct Layer {
     dc: IDCompositionDevice, _target: IDCompositionTarget, root: IDCompositionVisual, black: IDCompositionVisual, clipped: IDCompositionVisual, video: IDCompositionVisual,
@@ -62,7 +64,7 @@ struct Inner {
     dev: ID3D11Device, ctx: ID3D11DeviceContext, vs: ID3D11VertexShader, adjust: ID3D11PixelShader, show: ID3D11PixelShader, sampler: ID3D11SamplerState, consts: ID3D11Buffer,
     source: Option<Source>, canvas: Option<Canvas>, thumb: Option<(ID3D11RenderTargetView, ID3D11Texture2D, ID3D11Texture2D, u32, u32)>,
     look: Look, turned: i32, layer: Option<Layer>, visible: bool,
-    feed: Feed, planes: Option<[Plane; 2]>,
+    feed: Feed, planes: Option<[Plane; 2]>, split: [ID3D11PixelShader; 2], recording: Option<Recording>,
 }
 // The device is created thread-safe and everything else is behind the mutex.
 unsafe impl Send for Inner {}
@@ -153,30 +155,52 @@ impl Inner {
         shown
     }
 
+    /// Draws the picture as separate brightness and color planes, centered on black when the shapes differ.
+    fn split(&self, c: &Canvas, (tw, th): (u32, u32), targets: [&ID3D11RenderTargetView; 2]) {
+        let (tw, th) = (tw as f32, th as f32);
+        let k = (tw / c.size.0 as f32).min(th / c.size.1 as f32);
+        // Even sizes and positions, so both planes line up.
+        let even = |v: f32| (v / 2.0).round() * 2.0;
+        let (w, h) = (even(c.size.0 as f32 * k), even(c.size.1 as f32 * k));
+        let (x, y) = (even((tw - w) / 2.0), even((th - h) / 2.0));
+        for (i, t) in targets.into_iter().enumerate() {
+            let s = [1.0, 0.5][i];
+            unsafe { self.ctx.ClearRenderTargetView(t, &EMPTY[i]); }
+            self.draw(t, [x * s, y * s, w * s, h * s], &self.split[i], &[Some(c.view.clone())]);
+        }
+    }
+
+    /// Adds the finished picture to the recording. Its size stays the one it started with.
+    fn record(&mut self, time: i64) -> Result<()> {
+        let Some(mut r) = self.recording.take() else { return Ok(()) };
+        let (Some(c), size) = (&self.canvas, r.size) else { self.recording = Some(r); return Ok(()) };
+        let going = r.frame(time, |t, slice| {
+            let view = |f| -> Result<ID3D11RenderTargetView> {
+                let d = D3D11_RENDER_TARGET_VIEW_DESC { Format: f, ViewDimension: D3D11_RTV_DIMENSION_TEXTURE2DARRAY, Anonymous: D3D11_RENDER_TARGET_VIEW_DESC_0 { Texture2DArray: D3D11_TEX2D_ARRAY_RTV { MipSlice: 0, FirstArraySlice: slice, ArraySize: 1 } } };
+                let mut v = None;
+                unsafe { self.dev.CreateRenderTargetView(t, Some(&d), Some(&mut v))?; }
+                Ok(v.unwrap())
+            };
+            self.split(c, size, [&view(DXGI_FORMAT_R8_UNORM)?, &view(DXGI_FORMAT_R8G8_UNORM)?]);
+            Ok(())
+        })?;
+        if going { self.recording = Some(r); }
+        Ok(())
+    }
+
     /// Hands the picture to the virtual webcam, centered on black when its shape differs from 16:9.
     fn webcam(&mut self) -> Result<()> {
         if !self.feed.live || self.feed.wanted().is_none() { return Ok(()) }
         if self.planes.is_none() {
-            let make = |f, w, h, entry: &[u8], empty| -> Result<Plane> {
+            let make = |f, w, h| -> Result<Plane> {
                 let tex = self.texture(w, h, f, D3D11_BIND_RENDER_TARGET.0, false, false)?;
-                let mut shader = None;
-                unsafe { self.dev.CreatePixelShader(bytes(&compile(entry, b"ps_5_0\0")?), None, Some(&mut shader))?; }
-                Ok(Plane { target: self.target(&tex)?, tex, stage: self.texture(w, h, f, 0, true, false)?, shader: shader.unwrap(), w, empty })
+                Ok(Plane { target: self.target(&tex)?, tex, stage: self.texture(w, h, f, 0, true, false)? })
             };
-            self.planes = Some([make(DXGI_FORMAT_R8_UNORM, W as u32, H as u32, b"webcamY\0", [16.0 / 255.0; 4])?, make(DXGI_FORMAT_R8G8_UNORM, W as u32 / 2, H as u32 / 2, b"webcamUV\0", [128.0 / 255.0; 4])?]);
+            self.planes = Some([make(DXGI_FORMAT_R8_UNORM, W as u32, H as u32)?, make(DXGI_FORMAT_R8G8_UNORM, W as u32 / 2, H as u32 / 2)?]);
         }
         let (Some(c), Some(planes)) = (&self.canvas, &self.planes) else { return Ok(()) };
-        let k = (W as f32 / c.size.0 as f32).min(H as f32 / c.size.1 as f32);
-        // Even sizes and positions, so both planes line up.
-        let even = |v: f32| (v / 2.0).round() * 2.0;
-        let (w, h) = (even(c.size.0 as f32 * k), even(c.size.1 as f32 * k));
-        let (x, y) = (even((W as f32 - w) / 2.0), even((H as f32 - h) / 2.0));
-        for p in planes {
-            let s = p.w as f32 / W as f32;
-            unsafe { self.ctx.ClearRenderTargetView(&p.target, &p.empty); }
-            self.draw(&p.target, [x * s, y * s, w * s, h * s], &p.shader, &[Some(c.view.clone())]);
-            unsafe { self.ctx.CopyResource(&p.stage, &p.tex); }
-        }
+        self.split(c, (W as u32, H as u32), [&planes[0].target, &planes[1].target]);
+        for p in planes { unsafe { self.ctx.CopyResource(&p.stage, &p.tex); } }
         let Some(link) = self.feed.wanted() else { return Ok(()) };
         link.write(|out| -> Result<()> {
             let (y, uv) = out.split_at_mut(W * H);
@@ -300,15 +324,17 @@ impl Engine {
             dev.CreatePixelShader(bytes(&compile(b"show\0", b"ps_5_0\0")?), None, Some(&mut show))?;
             dev.CreateSamplerState(&D3D11_SAMPLER_DESC { Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR, AddressU: D3D11_TEXTURE_ADDRESS_CLAMP, AddressV: D3D11_TEXTURE_ADDRESS_CLAMP, AddressW: D3D11_TEXTURE_ADDRESS_CLAMP, MaxLOD: f32::MAX, ..Default::default() }, Some(&mut sampler))?;
             dev.CreateBuffer(&D3D11_BUFFER_DESC { ByteWidth: size_of::<Params>() as u32, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32, ..Default::default() }, None, Some(&mut consts))?;
+            let shader = |entry: &[u8]| -> Result<ID3D11PixelShader> { let mut s = None; dev.CreatePixelShader(bytes(&compile(entry, b"ps_5_0\0")?), None, Some(&mut s))?; Ok(s.unwrap()) };
+            let split = [shader(b"webcamY\0")?, shader(b"webcamUV\0")?];
             let layer = hwnd.map(|h| Layer::new(&dev, HWND(h as _))).transpose()?;
-            Ok(Self(Mutex::new(Inner { dev, ctx, vs: vs.unwrap(), adjust: adjust.unwrap(), show: show.unwrap(), sampler: sampler.unwrap(), consts: consts.unwrap(), source: None, canvas: None, thumb: None, look: Look::default(), turned: 0, layer, visible: false, feed: Feed::default(), planes: None })))
+            Ok(Self(Mutex::new(Inner { dev, ctx, vs: vs.unwrap(), adjust: adjust.unwrap(), show: show.unwrap(), sampler: sampler.unwrap(), consts: consts.unwrap(), source: None, canvas: None, thumb: None, look: Look::default(), turned: 0, layer, visible: false, feed: Feed::default(), planes: None, split, recording: None })))
         }
     }
 
     pub(crate) fn decoder(&self) -> Result<Decoder> { let d = self.0.lock().unwrap().dev.clone(); Decoder::new(&d) }
 
-    /// Takes a decoded picture. Copies it first, because the decoder reuses its textures.
-    pub(crate) fn frame(&self, f: &Frame, turned: i32) -> Result<()> {
+    /// Takes a decoded picture. Copies it first, because the decoder reuses its textures. `time` is the camera's, in 100 ns.
+    pub(crate) fn frame(&self, f: &Frame, turned: i32, time: i64) -> Result<()> {
         let mut i = self.0.lock().unwrap();
         let mut d = D3D11_TEXTURE2D_DESC::default();
         unsafe { f.texture.GetDesc(&mut d); }
@@ -322,7 +348,10 @@ impl Engine {
         (s.size, s.color) = ((f.width.min(d.Width).max(1), f.height.min(d.Height).max(1)), f.color);
         unsafe { ctx.CopySubresourceRegion(&s.tex, 0, 0, 0, 0, f.texture, f.index, None); }
         i.turned = turned;
-        i.compose()
+        i.compose()?;
+        // A broken recording must not take the live picture with it. Its thread reports the end.
+        if let Err(e) = i.record(time) { eprintln!("recording: {e:#}"); }
+        Ok(())
     }
 
     /// Changes the picture settings and shows them at once, even while no new frames arrive.
@@ -342,6 +371,17 @@ impl Engine {
     pub fn clear(&self) { let mut i = self.0.lock().unwrap(); i.source = None; i.visible = false; let _ = i.present(); i.canvas = None; }
     /// Size of the finished picture.
     pub fn size(&self) -> Option<(u32, u32)> { self.0.lock().unwrap().canvas.as_ref().map(|c| c.size) }
+
+    /// Records the finished picture from the next frame on. `notify` runs on the recording's own thread.
+    pub fn start_recording(&self, path: &Path, fps: u32, notify: impl Fn(RecordEvent) + Send + 'static) -> Result<()> {
+        let (dev, size) = { let i = self.0.lock().unwrap(); (i.dev.clone(), i.canvas.as_ref().map(|c| c.size).context("There is no picture to record.")?) };
+        // Opening the encoder takes a while. The live picture goes on meanwhile.
+        let r = Recording::start(&dev, path, size, fps, Box::new(notify))?;
+        self.0.lock().unwrap().recording = Some(r);
+        Ok(())
+    }
+    /// The file is complete once `RecordEvent::Done` arrives.
+    pub fn stop_recording(&self) { let r = self.0.lock().unwrap().recording.take(); drop(r) }
 
     pub fn thumb(&self) -> Result<Option<Thumb>> {
         let mut i = self.0.lock().unwrap();
@@ -388,19 +428,21 @@ mod tests {
     use super::*;
 
     /// Paints a camera frame: left half `a`, right half `b`, each as (Y, U, V).
-    fn feed(e: &Engine, a: [u8; 3], b: [u8; 3]) {
-        let (w, h) = (64usize, 32usize);
+    fn feed(e: &Engine, a: [u8; 3], b: [u8; 3]) { feed_sized(e, 64, 32, a, b) }
+    fn feed_sized(e: &Engine, w: usize, h: usize, a: [u8; 3], b: [u8; 3]) { show(e, &paint(e, w, h, a, b), w, h) }
+    fn show(e: &Engine, t: &ID3D11Texture2D, w: usize, h: usize) { e.frame(&Frame { texture: t, index: 0, width: w as u32, height: h as u32, color: Color { bt601: false, full_range: false } }, 0, START.get_or_init(Instant::now).elapsed().as_nanos() as i64 / 100).unwrap() }
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    fn paint(e: &Engine, w: usize, h: usize, a: [u8; 3], b: [u8; 3]) -> ID3D11Texture2D {
         let mut px = vec![0u8; w * h * 3 / 2];
         for y in 0..h { for x in 0..w { px[y * w + x] = if x < w / 2 { a[0] } else { b[0] }; } }
         for y in 0..h / 2 { for x in 0..w / 2 { let c = if x < w / 4 { a } else { b }; let i = w * h + y * w + x * 2; px[i] = c[1]; px[i + 1] = c[2]; } }
-        let t = {
+        {
             let i = e.0.lock().unwrap();
             let d = D3D11_TEXTURE2D_DESC { Width: w as u32, Height: h as u32, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_NV12, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32, ..Default::default() };
             let mut t = None;
             unsafe { i.dev.CreateTexture2D(&d, Some(&D3D11_SUBRESOURCE_DATA { pSysMem: px.as_ptr() as _, SysMemPitch: w as u32, SysMemSlicePitch: 0 }), Some(&mut t)).unwrap(); }
             t.unwrap()
-        };
-        e.frame(&Frame { texture: &t, index: 0, width: w as u32, height: h as u32, color: Color { bt601: false, full_range: false } }, 0).unwrap();
+        }
     }
     fn rgb(e: &Engine, fx: f32, fy: f32) -> [i32; 3] {
         let (w, h, p) = e.snapshot().unwrap().unwrap();
@@ -507,6 +549,129 @@ mod tests {
         close(read(&[(0.8, 0.5)])[0], BLACK);
         assert!(read(&[(0.5, 0.5 - 30.0 / 1080.0 + 8.0 / 1080.0)])[0][0] < 100);
         unsafe { src.Shutdown().unwrap(); }
+    }
+
+    /// Every picture in a finished file: its time in milliseconds and (Y, U, V) at the given points.
+    fn play(path: &std::path::Path, at: &[(f32, f32)]) -> ((usize, usize), Vec<(i64, Vec<[u8; 3]>)>) {
+        use windows::Win32::Media::MediaFoundation::*;
+        unsafe {
+            let r = MFCreateSourceReaderFromURL(&windows_core::HSTRING::from(path), None).unwrap();
+            let v = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+            let t = MFCreateMediaType().unwrap();
+            t.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).unwrap();
+            t.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12).unwrap();
+            r.SetCurrentMediaType(v, None, &t).unwrap();
+            let size = r.GetNativeMediaType(v, 0).unwrap().GetUINT64(&MF_MT_FRAME_SIZE).unwrap();
+            let (w, h) = ((size >> 32) as usize, size as u32 as usize);
+            let mut all = vec![];
+            loop {
+                let (mut flags, mut time, mut s) = (0, 0, None);
+                r.ReadSample(v, 0, None, Some(&mut flags), Some(&mut time), Some(&mut s)).unwrap();
+                if let Some(s) = s {
+                    let stride = (r.GetCurrentMediaType(v).unwrap().GetUINT64(&MF_MT_FRAME_SIZE).unwrap() >> 32) as usize;
+                    let b = s.ConvertToContiguousBuffer().unwrap();
+                    let (mut p, mut n) = (std::ptr::null_mut(), 0);
+                    b.Lock(&mut p, None, Some(&mut n)).unwrap();
+                    let d = std::slice::from_raw_parts(p, n as usize);
+                    let rows = d.len() * 2 / 3 / stride;
+                    all.push((time / 10_000, at.iter().map(|(x, y)| { let (x, y) = ((x * w as f32) as usize, (y * h as f32) as usize); let c = stride * rows + y / 2 * stride + x / 2 * 2; [d[y * stride + x], d[c], d[c + 1]] }).collect()));
+                    b.Unlock().unwrap();
+                }
+                if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 { break ((w, h), all) }
+            }
+        }
+    }
+
+    #[test]
+    fn a_recording_holds_the_finished_picture_and_survives_a_crash() {
+        use crate::record::{rescue, RecordEvent};
+        use std::{sync::mpsc, time::Duration};
+        crate::init().unwrap();
+        let dir = std::env::temp_dir().join(format!("iris-rec-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (e, file, (tx, rx)) = (Engine::new(None).unwrap(), dir.join("Iris a.mp4"), mpsc::channel());
+        assert!(e.start_recording(&file, 30, |_| {}).is_err(), "nothing to record yet");
+        let run = |n: usize| for _ in 0..n { feed_sized(&e, 640, 360, RED, GREY); std::thread::sleep(Duration::from_millis(33)); };
+        run(1);
+        e.start_recording(&file, 30, move |x| { let _ = tx.send(x); }).unwrap();
+        run(150);
+        // What the disk holds at this moment is all a crash would leave.
+        std::fs::copy(dir.join("Iris a.recording.mp4"), dir.join("Iris b.recording.mp4")).unwrap();
+        // Adjustments made while recording are in the file, and a new shape keeps the file's size.
+        e.set_look(Look { mirror: true, ..Default::default() }).unwrap();
+        run(20);
+        e.set_look(Look { aspect: Some(1.0), ..Default::default() }).unwrap();
+        run(20);
+        e.stop_recording();
+        let mut secs = vec![];
+        let done = loop { match rx.recv_timeout(Duration::from_secs(10)).unwrap() { RecordEvent::Seconds(s) => secs.push(s), RecordEvent::Done(r) => break r.unwrap() } };
+        assert_eq!((&done, dir.join("Iris a.recording.mp4").exists()), (&file, false));
+        assert!(secs.windows(2).all(|w| w[1] == w[0] + 1) && secs.len() >= 5, "{secs:?}");
+        let near = |a: [u8; 3], b: [u8; 3]| assert!(a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 4), "{a:?} is not {b:?}");
+        let (size, all) = play(&file, &[(0.3, 0.5), (0.7, 0.5), (0.05, 0.5)]);
+        assert_eq!(size, (640, 360));
+        println!("{} pictures, last at {} ms, {} bytes", all.len(), all.last().unwrap().0, std::fs::metadata(&file).unwrap().len());
+        assert!(all.len() >= 180 && all.windows(2).all(|w| w[1].0 > w[0].0), "{} pictures", all.len());
+        near(all[60].1[0], RED); near(all[60].1[1], GREY);
+        near(all[162].1[0], GREY); near(all[162].1[1], RED);
+        near(all.last().unwrap().1[2], [16, 128, 128]);
+        // The crashed copy is completed at the next start, and foreign files are left alone.
+        std::fs::write(dir.join("other.recording.mp4"), b"mine").unwrap();
+        std::fs::write(dir.join("Iris c.recording.mp4"), b"not a video").unwrap();
+        assert_eq!(rescue(&dir, "Iris "), [dir.join("Iris b.mp4")]);
+        assert!(dir.join("other.recording.mp4").exists() && dir.join("Iris c.recording.mp4").exists());
+        let (_, saved) = play(&dir.join("Iris b.mp4"), &[(0.3, 0.5)]);
+        println!("rescued {} pictures", saved.len());
+        assert!(saved.len() >= 60, "{} pictures rescued", saved.len());
+        near(saved[30].1[0], RED);
+        // Snapshots are plain PNG files.
+        let (w, h, px) = e.snapshot().unwrap().unwrap();
+        crate::record::save_png(&dir.join("s.png"), w, h, &px).unwrap();
+        assert!(std::fs::read(dir.join("s.png")).unwrap().starts_with(b"\x89PNG"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn records_without_a_hardware_encoder() {
+        use crate::record::{RecordEvent, SOFTWARE};
+        use std::{sync::mpsc, time::Duration};
+        crate::init().unwrap();
+        let (e, file, (tx, rx)) = (Engine::new(None).unwrap(), std::env::temp_dir().join(format!("iris-soft-{}.mp4", std::process::id())), mpsc::channel());
+        feed_sized(&e, 640, 360, RED, GREY);
+        SOFTWARE.set(true);
+        e.start_recording(&file, 30, move |x| { let _ = tx.send(x); }).unwrap();
+        for _ in 0..40 { feed_sized(&e, 640, 360, RED, GREY); std::thread::sleep(Duration::from_millis(33)); }
+        e.stop_recording();
+        while !matches!(rx.recv_timeout(Duration::from_secs(20)).unwrap(), RecordEvent::Done(r) if r.is_ok()) {}
+        let (_, all) = play(&file, &[(0.3, 0.5)]);
+        std::fs::remove_file(file).unwrap();
+        assert!(all.len() >= 36 && all[20].1[0].iter().zip(RED).all(|(x, y)| x.abs_diff(y) <= 4), "{} {:?}", all.len(), all[20]);
+    }
+
+    #[test]
+    fn recording_4k_keeps_up() {
+        use crate::record::RecordEvent;
+        use std::{sync::mpsc, time::Duration};
+        crate::init().unwrap();
+        let (e, file, (tx, rx)) = (Engine::new(None).unwrap(), std::env::temp_dir().join(format!("iris-4k-{}.mp4", std::process::id())), mpsc::channel());
+        let t4 = [paint(&e, 3840, 2160, RED, GREY), paint(&e, 3840, 2160, GREY, RED)];
+        show(&e, &t4[0], 3840, 2160);
+        e.start_recording(&file, 30, move |x| { let _ = tx.send(x); }).unwrap();
+        let t = Instant::now();
+        let mut worst = Duration::ZERO;
+        for i in 1..=90 {
+            let one = Instant::now();
+            show(&e, &t4[i % 2], 3840, 2160);
+            if i > 5 { worst = worst.max(one.elapsed()); }
+            std::thread::sleep(Duration::from_millis(33 * i as u64).saturating_sub(t.elapsed()));
+        }
+        println!("90 pictures in {} ms, slowest took {:.1} ms", t.elapsed().as_millis(), worst.as_secs_f32() * 1e3);
+        e.stop_recording();
+        while !matches!(rx.recv_timeout(Duration::from_secs(20)).unwrap(), RecordEvent::Done(r) if r.is_ok()) {}
+        let (size, all) = play(&file, &[]);
+        std::fs::remove_file(file).unwrap();
+        println!("{} in the file", all.len());
+        assert!(size == (3840, 2160) && all.len() >= 80, "{} of 90", all.len());
     }
 
     #[test]

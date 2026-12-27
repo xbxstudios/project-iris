@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type State } from './api'
+import { lasts } from './capture'
 import { Icon, type IconName } from './controls'
 import icon from './icon.png'
 
@@ -25,7 +26,16 @@ function Connection({ s, close }: { s: State; close(): void }) {
     <Row title="Windows Firewall" note={<><i className={'dot ' + (s.firewallBlocks ? 'bad' : 'ok still')} />{s.firewallBlocks ? 'Blocks your phone' : 'Not blocking'}</>}>{s.firewallBlocks && <button className="soft main" onClick={() => api.send({ do: 'firewallAllow' })}>Allow phones</button>}</Row>
   </div></>
 }
-const KEYS: [string, string[]][] = [['Use preset 1 to 9', ['Alt', '1 – 9']], ['Close a panel', ['Esc']], ['Zoom', ['Mouse wheel']], ['Bigger slider steps', ['Shift', 'Arrows']], ['Reset a slider', ['Backspace']]]
+function Recording({ s }: { s: State }) {
+  const c = s.capture
+  return <div className="card">
+    <Row title="Save to" note={<span className="path" title={c.folder}>{c.folder}</span>}><button className="soft" disabled={c.recording !== 'off'} title={c.recording !== 'off' ? 'Stop the recording first' : undefined} onClick={() => api.send({ do: 'chooseFolder' })}>Change</button></Row>
+    <Row title="Recordings and snapshots"><button className="soft" onClick={() => api.send({ do: 'showCaptures' })}>Show</button></Row>
+    {c.room != null && <Row title="Space for recording" note={c.low ? <><i className="dot warn" />Almost full</> : undefined}><span className="dim">{lasts(c.room)}</span></Row>}
+    <Row title="Sound" note="Not recorded. Use OBS if you need it." />
+  </div>
+}
+const KEYS: [string, string[]][] = [['Record, stop', ['R']], ['Snapshot', ['S']], ['Use preset 1 to 9', ['Alt', '1 – 9']], ['Close a panel', ['Esc']], ['Zoom', ['Mouse wheel']], ['Bigger slider steps', ['Shift', 'Arrows']], ['Reset a slider', ['Backspace']]]
 const Shortcuts = () => <div className="card">{KEYS.map(([t, k]) => <Row key={t} title={t}><span className="keys">{k.map(x => <kbd key={x}>{x}</kbd>)}</span></Row>)}</div>
 
 const CREDITS: [string, string][] = [['Nucleo', 'Icons'], ['Emil Kowalski', 'Design and motion guides'], ['Tauri', 'App window'], ['str0m', 'Video connection'], ['rustls, axum', 'Secure phone page'], ['React', 'Interface']]
@@ -45,7 +55,7 @@ function About({ s }: { s: State }) {
     <h3>Built with</h3><dl className="card credits">{CREDITS.map(([n, t]) => <div key={n}><dt>{n}</dt><dd>{t}</dd></div>)}</dl></>
 }
 
-const PAGES = ['General', 'Connection', 'Shortcuts', 'About'] as const, MARK: Record<(typeof PAGES)[number], IconName> = { General: 'Settings', Connection: 'Phones', Shortcuts: 'Keys', About: 'Info' }
+const PAGES = ['General', 'Recording', 'Connection', 'Shortcuts', 'About'] as const, MARK: Record<(typeof PAGES)[number], IconName> = { General: 'Settings', Recording: 'Video', Connection: 'Phones', Shortcuts: 'Keys', About: 'Info' }
 export function Settings({ s, open, onClose, go }: { s: State; open: boolean; onClose(): void; go(tab: 'Webcam'): void }) {
   const ref = useRef<HTMLDialogElement>(null), [page, setPage] = useState<(typeof PAGES)[number]>('General')
   // A waiting update is the reason for the mark on the button, so the button leads to it.
@@ -54,6 +64,6 @@ export function Settings({ s, open, onClose, go }: { s: State; open: boolean; on
   return <dialog ref={ref} className="settings" aria-label="Settings" onClose={onClose} onPointerDown={e => { if (e.target === e.currentTarget) onClose() }}>
     <div className="frame"><nav aria-label="Settings">{PAGES.map(p => <button key={p} aria-current={p === page ? 'page' : undefined} onClick={() => setPage(p)}><Icon name={MARK[p]} /><span>{p}</span></button>)}</nav>
       <section><header><h2>{page}</h2><button className="shut" aria-label="Close settings" onClick={onClose}><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" /></svg></button></header>
-        <div className="page" key={page}>{page === 'General' ? <General s={s} go={go} /> : page === 'Connection' ? <Connection s={s} close={onClose} /> : page === 'Shortcuts' ? <Shortcuts /> : <About s={s} />}</div></section></div>
+        <div className="page" key={page}>{page === 'General' ? <General s={s} go={go} /> : page === 'Recording' ? <Recording s={s} /> : page === 'Connection' ? <Connection s={s} close={onClose} /> : page === 'Shortcuts' ? <Shortcuts /> : <About s={s} />}</div></section></div>
   </dialog>
 }
