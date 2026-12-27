@@ -96,6 +96,10 @@ impl Feed {
             open: None,
         }
     }
+    /// Closes the feed and gives it another address.
+    pub fn renew(&mut self, key: String) {
+        *self = Self::new(key, self.shared.page, self.shared.events.clone());
+    }
     pub fn input(&self) -> FeedInput {
         FeedInput(self.shared.clone())
     }

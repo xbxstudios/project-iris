@@ -37,7 +37,7 @@ pub(super) fn news(old: &UiState, new: &UiState) -> Vec<(Level, String)> {
         event(true, format!("picture: {w}x{h}"));
     }
     event(old.capture.recording != new.capture.recording, format!("recording: {:?}", new.capture.recording));
-    event(old.capture.count != new.capture.count, "a recording or snapshot was saved".into());
+    event(old.capture.count < new.capture.count, "a recording or snapshot was saved".into());
     let on = |b: bool| if b { "on" } else { "off" };
     event(old.feed.is_some() != new.feed.is_some(), format!("OBS feed: {}", on(new.feed.is_some())));
     event(old.feed_watched != new.feed_watched, format!("OBS feed watched: {}", new.feed_watched));

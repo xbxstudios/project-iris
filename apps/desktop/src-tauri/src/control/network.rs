@@ -66,8 +66,9 @@ impl Control {
         }
         self.lan = net::lan_ip();
         // The first question already says whether Tailscale is here. Asking for its state publishes nothing.
-        if self.set.tailscale || !self.set.set_up() {
-            let ready = settled(self.tailscale.as_ref(), self.access.devices().is_empty());
+        if self.set.tailscale || !self.set.set_up() || self.again.is_some() {
+            let first = self.access.devices().is_empty() || self.again.is_some();
+            let ready = settled(self.tailscale.as_ref(), first);
             if older(self.asked_tailscale, if ready { 60 } else { 5 }) {
                 self.asked_tailscale = Some(Instant::now());
                 let tx = self.tx.clone();

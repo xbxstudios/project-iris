@@ -283,13 +283,24 @@ export const Row = ({
   </div>
 )
 /** Asks before something is removed. Closing it again is the easy way out. */
-export const Sure = ({ yes, onYes, onNo }: { yes: string; onYes(): void; onNo(): void }) => (
+export const Sure = ({
+  yes,
+  no,
+  onYes,
+  onNo,
+}: {
+  yes: string
+  /** For what can't be undone. It has the focus then, so pressing Enter twice does nothing. */
+  no?: string
+  onYes(): void
+  onNo(): void
+}) => (
   <div className="btns">
-    <button className="soft mini danger" autoFocus onClick={onYes}>
+    <button className="soft mini danger" autoFocus={!no} onClick={onYes}>
       {yes}
     </button>
-    <button className="soft mini" onClick={onNo}>
-      Keep
+    <button className="soft mini" autoFocus={!!no} onClick={onNo}>
+      {no ?? 'Keep'}
     </button>
   </div>
 )

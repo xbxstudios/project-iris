@@ -40,6 +40,8 @@ pub struct UiState {
     pub(super) linux: bool,
     pub(super) phase: Phase,
     pub(super) problem: Option<String>,
+    /// The setup was started again from the settings, and the user can still go back.
+    pub(super) again: bool,
     pub(super) code: Option<Code>,
     pub(super) steps: Option<Steps>,
     pub(super) approval: Option<Approval>,
@@ -80,6 +82,7 @@ impl Default for UiState {
             linux: cfg!(target_os = "linux"),
             phase: Phase::Connecting,
             problem: None,
+            again: false,
             code: None,
             steps: None,
             approval: None,

@@ -287,10 +287,13 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
   const opened = useRef(false)
   useLayoutEffect(() => {
     if (s.phase === 'firstRun') change({ welcomed: false })
-    else if (s.devices.length && (!opened.current || s.phase === 'waiting')) change({ welcomed: true })
+    else if (s.devices.length && !s.again && (!opened.current || s.phase === 'waiting')) change({ welcomed: true })
     opened.current = true
-  }, [s.phase, s.devices.length, change])
-  const welcome = useOnboarding(s, solo, s.steps && <Steps s={s} />)
+  }, [s.phase, s.devices.length, s.again, change])
+  const welcome = useOnboarding(s, solo, s.steps && <Steps s={s} />, () => {
+    change({ welcomed: true })
+    api.send({ do: 'hideCode' })
+  })
 
   useEffect(() => {
     document.title = s.app
@@ -565,6 +568,17 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
         open={settings}
         onClose={() => setSettings(false)}
         keys={{ own: prefs.keys, setOwn: keys => change({ keys }), scenes, presets }}
+        restart={{
+          setUp: () => {
+            setSettings(false)
+            api.send({ do: 'setUpAgain' })
+          },
+          reset: () => {
+            setSettings(false)
+            api.send({ do: 'reset' })
+            setPrefs(() => ({ ...FIRST, open: innerWidth >= 900 }))
+          },
+        }}
         go={t => {
           setSettings(false)
           if (usable(t)) change({ open: true, tab: t })

@@ -37,7 +37,16 @@ pub(super) struct Settings {
     pub(super) feed_key: Option<String>,
 }
 
+/// Tailscale, the home network, and which of them the code is for.
+pub(super) type Ways = (bool, bool, Option<Via>);
+
 impl Settings {
+    pub(super) fn ways(&self) -> Ways {
+        (self.tailscale, self.local, self.prefer)
+    }
+    pub(super) fn set_ways(&mut self, w: Ways) {
+        (self.tailscale, self.local, self.prefer) = w;
+    }
     pub(super) fn set_up(&self) -> bool {
         self.tailscale || self.local
     }
@@ -51,7 +60,7 @@ impl Settings {
     }
     /// Back to the first question. What the phone already trusts stays true.
     pub(super) fn start_over(&mut self) {
-        (self.tailscale, self.local, self.prefer) = (false, false, None);
+        self.set_ways((false, false, None));
     }
     /// The phone can't open the home network's secure page before it trusts this PC.
     pub(super) fn needs_steps(&self) -> bool {

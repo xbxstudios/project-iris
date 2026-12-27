@@ -157,7 +157,61 @@ await b.ev(
 await b.sleep(400)
 ok('no guide when all is there', /Keep Tailscale on/.test(await text()), await text())
 
-// 3. every screen fits
+// 3. again, from the settings, with a phone that is already paired
+const setting = t =>
+    b.ev(`[...document.querySelectorAll('.settings .card button')].find(x=>x.textContent==='${t}').click()`),
+  settings = () => b.ev("document.querySelector('[data-t=Settings]').click()"),
+  prefs = () => b.ev("JSON.parse(localStorage.getItem('prefs'))")
+await b.ev(
+  "localStorage.setItem('prefs',JSON.stringify({...JSON.parse(localStorage.getItem('prefs')),welcomed:true,keys:{record:'G'}}))",
+)
+await b.send('Page.navigate', { url: 'about:blank' })
+await go('live')
+await settings()
+await b.sleep(200)
+await setting('Start again')
+await b.sleep(600)
+ok(
+  'starts again',
+  (await solo()) && /Anywhere/.test(await text()) && !(await b.ev("document.querySelector('dialog').open")),
+)
+await shot('w-again')
+await press('Cancel')
+await b.sleep(400)
+ok('and back', !(await solo()) && (await b.ev("window.fake.state().phase==='live'&&!document.querySelector('.offer')")))
+await settings()
+await b.sleep(200)
+await setting('Start again')
+await b.sleep(300)
+await press('At home')
+await b.sleep(400)
+ok('the code comes although a phone is paired', (await solo()) && /Scan with/.test(await text()))
+await press('Change')
+await b.sleep(300)
+ok('and leads back to the doors', /Cancel/.test(await text()))
+await press('At home')
+await b.sleep(200)
+await b.ev("window.fake.go('live')")
+await b.sleep(900)
+ok('the picture ends it', (await solo()) && (await b.ev("!!document.querySelector('.offer')")))
+await press('Done')
+await b.sleep(500)
+ok('everything saved is still there', !(await solo()) && (await prefs()).keys.record === 'G')
+await settings()
+await b.sleep(200)
+await setting('Reset')
+await b.sleep(100)
+await setting('Reset Iris')
+await b.sleep(700)
+const p = await prefs()
+ok(
+  'reset forgets it',
+  (await solo()) && /Anywhere/.test(await text()) && !p.keys.record && !p.welcomed,
+  JSON.stringify(p),
+)
+ok('and there is no way back', !/Cancel/.test(await text()))
+
+// 4. every screen fits
 for (const [w, h] of [
   [1180, 760],
   [640, 460],
@@ -184,7 +238,7 @@ for (const [w, h] of [
     if (w === 640) await shot('w-640-' + s)
   }
 
-// 4. less movement
+// 5. less movement
 await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
 await go('firstRun')
 await b.sleep(300)

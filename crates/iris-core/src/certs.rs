@@ -98,6 +98,14 @@ impl LocalCa {
         Ok(Self { name: Self::common_name(&der)?, der, issuer })
     }
 
+    /// Replaces this install's authority. Phones that trusted the old one have to trust the new one.
+    pub fn renew(dir: &Path) -> Result<Self> {
+        if dir.exists() {
+            std::fs::remove_dir_all(dir)?;
+        }
+        Self::open(dir)
+    }
+
     fn create() -> Result<(KeyPair, Vec<u8>)> {
         let key = KeyPair::generate()?;
         let mut id = [0u8; 3];
@@ -211,6 +219,8 @@ mod tests {
             std::fs::set_permissions(a.join(sealed::FILE), std::fs::Permissions::from_mode(0o644)).unwrap();
             assert!(LocalCa::open(&a).is_err(), "a key others can read is not used");
         }
+        let new = LocalCa::renew(&b).unwrap();
+        assert!(new.der != other.der && new.der == LocalCa::open(&b).unwrap().der, "replaced for good");
         for d in [a, b] {
             std::fs::remove_dir_all(d).unwrap();
         }

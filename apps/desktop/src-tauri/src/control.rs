@@ -4,6 +4,7 @@ mod journal;
 mod network;
 mod phone;
 mod recording;
+mod restart;
 mod settings;
 mod state;
 mod updates;
@@ -25,6 +26,7 @@ use iris_core::{
 };
 use iris_media::{record::RecordEvent, Engine, SessionEvent};
 use phone::{Conn, Lost};
+use restart::Again;
 use serde::Deserialize;
 use settings::{Settings, Via};
 use state::{Code, Steps};
@@ -54,8 +56,12 @@ pub enum Command {
         via: Option<Via>,
     },
     HideCode,
-    /// Back to the first question. Only before the first phone is paired.
+    /// Back to the first question. Only before the first phone is paired, or after `SetUpAgain`.
     StartOver,
+    /// Shows the setup again. Everything saved stays, and until a phone connects `HideCode` goes back.
+    SetUpAgain,
+    /// Forgets everything except recordings and snapshots, like a first start.
+    Reset,
     /// The phone trusts the local certificate now, or the user wants to see the steps again.
     CertificateSteps {
         open: bool,
@@ -200,6 +206,7 @@ pub struct Control {
     last_device: Option<String>,
     code: Option<Code>,
     show_code: bool,
+    again: Option<Again>,
     steps: Option<Steps>,
     steps_open: bool,
     /// When the code of the steps stops working.
@@ -281,6 +288,7 @@ impl Control {
             last_device: None,
             code: None,
             show_code: false,
+            again: None,
             steps: None,
             steps_open: false,
             steps_until: 0,
@@ -444,6 +452,11 @@ impl Control {
                 self.set.choose(via);
                 (self.code, self.show_code) = (None, true);
                 self.steps_open = self.set.needs_steps();
+                if let Some(a) = &mut self.again {
+                    a.chosen = true;
+                    // The phone in the user's hand may be a new one. One that trusts this PC already goes straight on.
+                    self.steps_open = via == Via::Local;
+                }
                 self.save();
                 self.asked_tailscale = None;
                 self.network();
@@ -457,19 +470,26 @@ impl Control {
                 self.offer_steps();
             }
             Command::HideCode => {
+                self.set_up_left();
                 (self.show_code, self.steps_open, self.expecting) = (false, false, None);
                 self.offer_steps();
             }
             Command::StartOver => {
-                if !self.access.devices().is_empty() {
-                    return;
+                match &mut self.again {
+                    Some(a) => {
+                        a.chosen = false;
+                        self.set.set_ways(a.before);
+                    }
+                    None if self.access.devices().is_empty() => self.set.start_over(),
+                    None => return,
                 }
-                self.set.start_over();
                 (self.show_code, self.steps_open, self.expecting) = (false, false, None);
                 (self.problem, self.blocked) = (None, None);
                 self.save();
                 self.network();
             }
+            Command::SetUpAgain => self.set_up_again(),
+            Command::Reset => self.reset(),
             Command::CertificateSteps { open } => {
                 self.steps_open = open;
                 if !open {
@@ -482,6 +502,9 @@ impl Control {
                 let done = self.access.decide(&id, allow, unix_now());
                 self.expecting = (done && allow).then(Instant::now);
                 self.show_code = !allow;
+                if done && allow {
+                    self.set_up_done();
+                }
                 // It got here over the home network's secure page, so it trusts the certificate.
                 if done && allow && self.steps_open {
                     (self.steps_open, self.set.certificate_done) = (false, true);
@@ -589,7 +612,7 @@ impl Control {
 
     fn phase(&self) -> Phase {
         phase(&Facts {
-            set_up: self.set.set_up(),
+            set_up: self.set.set_up() && self.again.as_ref().is_none_or(|a| a.chosen),
             server_failed: self.blocked.is_some() && self.bound.is_empty(),
             approval: self.access.pending(unix_now()).is_some(),
             show_code: self.show_code || self.steps_open,
@@ -616,6 +639,7 @@ impl Control {
             linux: cfg!(target_os = "linux"),
             phase: self.phase(),
             problem: self.blocked.clone().or(self.problem.clone()),
+            again: self.again.is_some(),
             code: self.code.clone(),
             steps: self.steps.clone(),
             approval: self.access.pending(unix_now()),

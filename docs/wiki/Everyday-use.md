@@ -38,6 +38,13 @@ Once a phone is paired, Iris can go on without its window, so the webcam, a runn
 
 **On Linux** not every desktop has a tray. GNOME needs an extension such as AppIndicator, which Ubuntu brings along. Without a tray, closing the window quits Iris, and starting at sign-in opens the window. If the tray disappears while Iris is hidden, the window comes back after a few seconds.
 
+## Starting over
+
+Both are at the bottom of **Settings**, **General**, and neither works while a recording runs.
+
+- **Start again** shows the setup from the first start. Your phones, scenes, presets and settings stay, and **Cancel** on its first screen goes back. The webcam shows no picture meanwhile.
+- **Reset** asks first, then deletes phones, scenes, presets, shortcuts, settings and the certificate, and can't be undone. Recordings and snapshots stay, and so do the webcam, the firewall rule and the log. Each phone has to pair again, and at home also trust the new certificate. The old one can be [removed from the phone](Uninstall.md). The OBS feed is off and gets a new address.
+
 ## Updates
 
 **There is no release yet**, so [build the newest version yourself](Install.md#getting-a-newer-version). On Linux it stays that way for now.

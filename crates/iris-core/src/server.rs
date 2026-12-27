@@ -82,7 +82,7 @@ pub struct Server {
     tls: RustlsConfig,
     open: Mutex<HashMap<SocketAddr, Handle<SocketAddr>>>,
     cert_page: Mutex<Option<(SocketAddr, tokio::task::JoinHandle<()>)>>,
-    ca: Vec<u8>,
+    ca: Mutex<Vec<u8>>,
 }
 
 /// What a request has to prove. Every path is listed here or refused.
@@ -434,13 +434,18 @@ impl Server {
             tls: RustlsConfig::from_config(Arc::new(tls)),
             open: Default::default(),
             cert_page: Default::default(),
-            ca,
+            ca: ca.into(),
         })
     }
 
     /// The settings a phone is asked for when it connects.
     pub fn set_want(&self, w: CameraRequest) {
         *self.shared.want.lock().unwrap() = w
+    }
+
+    /// The authority's public certificate, for the phones that open the next certificate page.
+    pub fn set_ca(&self, der: Vec<u8>) {
+        *self.ca.lock().unwrap() = der
     }
 
     /// Listens on exactly these addresses and stops listening everywhere else. Call inside a tokio runtime.
@@ -506,7 +511,7 @@ impl Server {
         let l = TcpListener::bind(a).with_context(|| format!("port {} is not available", a.port()))?;
         l.set_nonblocking(true)?;
         let at = l.local_addr()?;
-        let (s, ca, name) = (self.shared.clone(), self.ca.clone(), name.to_string());
+        let (s, ca, name) = (self.shared.clone(), self.ca.lock().unwrap().clone(), name.to_string());
         let https = https.map(|a| a.to_string()).unwrap_or_default();
         let app = Router::new().fallback(move |m: Method, u: Uri| {
             let ok = |start: &str| {

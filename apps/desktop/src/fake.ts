@@ -15,6 +15,7 @@ const base: State = {
   linux: q.has('linux'),
   phase: 'live',
   problem: null,
+  again: false,
   code: null,
   steps: null,
   approval: null,
@@ -297,10 +298,25 @@ export const fake: Api = {
     if (c.do === 'size') set({ want: { ...s.want, width: c.width, height: c.height, fps: c.fps } })
     if (c.do === 'showCode') set({ phase: 'waiting', code: { ...code!, via: c.via ?? 'local' }, canCloseCode: true })
     // The person clicks on this PC. What the phone does comes from the checks, or from fake.go in the console.
-    const go = (n: string) => ((s = { ...named(n), webcam: s.webcam }), tell(s))
+    const go = (n: string) => {
+      const { webcam, again, devices } = s
+      s = { ...named(n), webcam, ...(again && { again, devices }) }
+      tell(s)
+    }
+    if (c.do === 'setUpAgain') {
+      s = { ...s, again: true }
+      go('firstRun')
+    }
+    if (c.do === 'reset') {
+      s = { ...s, again: false }
+      go('firstRun')
+    }
     if (c.do === 'use' && s.phase === 'firstRun') go(c.via === 'local' ? 'setScan' : 'setTailscale')
     if (c.do === 'startOver') go('firstRun')
-    if (c.do === 'decide' && !s.devices.length) go(c.allow ? 'setCamera' : 'setScan')
+    if (c.do === 'decide' && (s.again || !s.devices.length)) {
+      go(c.allow ? 'setCamera' : 'setScan')
+      if (c.allow) set({ again: false })
+    }
     if (c.do === 'certificateSteps' && !c.open) set({ steps: null, code })
     if (c.do === 'hideCode') ((s = named('live')), tell(s))
     if (c.do === 'revoke') set({ devices: s.devices.filter(d => d.id !== c.id) })
