@@ -160,4 +160,8 @@ Bug reports, ideas and pull requests are welcome. Trying Iris on real hardware h
 
 Built on [Tauri](https://tauri.app), [str0m](https://github.com/algesten/str0m), [rustls](https://github.com/rustls/rustls), [axum](https://github.com/tokio-rs/axum), [wgpu](https://github.com/gfx-rs/wgpu), [GStreamer](https://gstreamer.freedesktop.org) and [React](https://react.dev). Icons by [Nucleo](https://nucleoapp.com), under [their own license](https://nucleoapp.com/license).
 
+## License
+
+[MIT](LICENSE). The Nucleo icons are not part of it and keep their own license.
+
 <p align="center"><sub>Badges by <a href="https://shieldcn.dev/">shieldcn</a>.</sub></p>

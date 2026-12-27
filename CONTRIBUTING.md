@@ -45,3 +45,5 @@ Checks don't start by themselves on GitHub yet, so what you ran on your PC count
 - Keep one topic per pull request.
 - Keep texts in the app short and plain.
 - Don't commit keys, certificates, recordings or pictures of real people.
+
+What you contribute is published under the [MIT license](LICENSE), like the rest of Iris.
