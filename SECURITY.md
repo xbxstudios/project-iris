@@ -6,7 +6,7 @@ Please don't describe a security problem in a public issue. [Report it privately
 
 Helpful to include: what an attacker could do, the steps, your system and the commit you built. Leave out pairing links, keys and the files from Iris' data folder, except [the log](https://github.com/xbxstudios/project-iris/wiki/Problems#when-something-goes-wrong).
 
-There is no release yet, so fixes go only into the newest code on `main`. This is a small project without a bounty or a promised response time.
+Fixes go into the newest release only, so update before you report something. This is a small project without a bounty or a promised response time.
 
 ## How Iris protects itself
 

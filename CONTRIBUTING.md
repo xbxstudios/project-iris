@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. Iris is small and still before its first release, so small, focused changes work best.
+Thanks for helping. Iris is small and new, so small, focused changes work best.
 
 - **Found a bug or have an idea?** [Open an issue](https://github.com/xbxstudios/project-iris/issues/new/choose). For security problems, see [SECURITY.md](SECURITY.md).
 - **Have a Windows PC, an iPhone, an Android phone or a Linux PC with a graphics card?** Pick a [test that needs help](https://github.com/xbxstudios/project-iris/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) and tell us there how it went. [Still to test](docs/TESTING.md) has the whole list. That helps most right now.
