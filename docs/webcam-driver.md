@@ -1,12 +1,10 @@
 # The own camera driver
 
-Evaluation for [issue #1](https://github.com/xbxstudios/project-iris/issues/1), 27 December 2026. It comes from Microsoft's documentation and this code. Nothing here was tried on a PC.
+Evaluation for [issue #1](https://github.com/xbxstudios/project-iris/issues/1), 27 December 2026. The facts about Windows come from Microsoft's documentation.
 
-**Decision by the owner, 27 December 2026: Iris gets its own driver, and people choose.** The Windows 11 camera stays the default, because it installs nothing extra. The driver is for a name that never changes. Only one of the two is active at a time.
+**Decision by the owner, 27 December 2026: no own driver.** Iris stays with the camera of Windows 11. A driver would only bring a name that never changes. In return, people would have to trust a certificate, and one more thing could break. The Windows camera already gets its plain name with admin rights, and the task "Iris webcam name" sets it again when it is lost.
 
-**Status:** built, but never run on Windows. The list to tick off is in [TESTING.md](TESTING.md#iris-own-webcam-driver).
-
-It is a user-mode driver, not a kernel driver. It is needed for the name only: renaming the Windows camera with admin rights worked on the PC, and the task "Iris webcam name" does it again when the name is lost, but that task still has to be tried.
+**It was tried once.** A user-mode driver, signed on the PC itself, was on `main` for a short time ([pull request 29](https://github.com/xbxstudios/project-iris/pull/29)). On the owner's PC (Windows build 26300) it was signed and installed without an error, but Windows never listed its camera. The cause was not found. Whoever tries again can start from that code.
 
 ## The options
 
@@ -20,28 +18,16 @@ It is a user-mode driver, not a kernel driver. It is needed for the name only: r
 
 ## Which driver
 
-**Type: user mode.** Windows has a documented way for cameras without a kernel driver, the [Custom Media Source](https://learn.microsoft.com/en-us/windows-hardware/drivers/stream/frame-server-custom-media-source). A nearly empty UMDF driver registers the camera, and its INF file names two things: `FriendlyName`, and in `CustomCaptureSourceClsid` the DLL that delivers the picture. That DLL runs in the same Windows camera service as `iris_camera.dll` does now.
-
-What `crates/iris-camera` already has: the interfaces the page asks for, including `IMFMediaSourceEx`, `IKsControl` and `IMFGetService`, and shared memory that the camera service can open. Still to find out:
-
-- Whether Windows accepts the DLL's `IMFActivate` object here. The page calls it optional since Windows 10 1809.
-- Whether old DirectShow apps need YUY2. The page recommends it, Iris only offers NV12.
-
-**How it is built:**
-
-- `crates/iris-driver` is the driver. It is Rust without the Windows Driver Kit: the few framework calls it needs are written by hand. Checked under Wine against a small C driver linked with Microsoft's own `WdfDriverStubUm.lib` 2.15: both make the same calls with the same values.
-- `driver.inf` describes the device. Microsoft's `infverif` 10.0.26100 accepts it, also with the rules for a Microsoft signature (`/h`).
-- `crates/iris-media/src/windows/driver.rs` installs and removes it, `driver.ps1` signs it with what Windows brings along.
-- The picture still comes from `iris_camera.dll`, so both cameras look the same.
+**Type: user mode.** Windows has a documented way for cameras without a kernel driver, the [Custom Media Source](https://learn.microsoft.com/en-us/windows-hardware/drivers/stream/frame-server-custom-media-source). A nearly empty UMDF driver registers the camera, and its INF file names two things: `FriendlyName`, and in `CustomCaptureSourceClsid` the DLL that delivers the picture. That DLL would run in the same Windows camera service as `iris_camera.dll` does now.
 
 ## Signing
 
-**Is a self-signed certificate enough for a user-mode driver?** Probably, if every PC makes its own. One shared certificate for everybody would be dangerous: whoever got its key could sign anything for all those PCs.
+**Is a self-signed certificate enough for a user-mode driver?** Yes for installing it, as the try showed, if every PC makes its own. One shared certificate for everybody would be dangerous: whoever got its key could sign anything for all those PCs.
 
 - The rules that need `TESTSIGNING` are about [loading kernel drivers](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-). For installing, Windows [checks the signature of the driver package](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/pnp-device-installation-signing-requirements--windows-vista-and-later-).
 - [One open-source UMDF display driver](https://github.com/Duoslow/open-drong-display) installs this way without test mode. It puts its own certificate into the PC's trusted root and trusted publisher stores. Its page doesn't mention Secure Boot, so that has to be tested.
-- **What Iris does instead of shipping one certificate:** each PC makes its own while the driver is installed, signs the driver with it, and destroys the key before the installation ends. So no key exists that could sign something else, and nothing secret is in the repository or the download. The PC does keep one more trusted certificate, which goes away with the driver.
-- **It should ask nothing else of a PC:** no test mode and no change to Secure Boot. Not known: Smart App Control and the rules of company PCs may refuse such a driver. No anti-cheat was tried; those that object to test mode have no reason to here.
+- **What the try did instead of shipping one certificate:** each PC makes its own, signs the driver with it, and destroys the key before the installation ends. So no key exists that could sign something else. The PC does keep one more trusted certificate until the driver is removed.
+- **Not known:** whether Smart App Control, the rules of company PCs or anti-cheat software would refuse such a driver.
 
 **A signature from Microsoft**, for a driver that installs without any of this:
 
