@@ -101,7 +101,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 
 - **Phone page:** the app contains `apps/phone/dist/phone.js`, so Rust only compiles after `pnpm build` or `pnpm phone` in `apps/desktop`. Run one again after changing `apps/phone/src`, otherwise the app keeps the old page. All `pnpm app` commands do it by themselves. The page stays one document: whatever is served separately would also need a rule for phones that aren't paired yet.
 - **Building:** don't run browser checks while Rust compiles, they run out of time. `.cargo/config.toml` uses `rust-lld`, because the Microsoft linker needed too much memory.
-- **Early experiments and design drafts:** no longer on `main`. [Commit 044e469](https://github.com/xbxstudios/project-iris/tree/044e4695d31eb78d28a8bb1a20aaafd2ccdaf252) is the last one with `spikes/` and `prototypes/`.
+- **Early experiments and design drafts:** no longer on `main`. [Commit d45fdd8](https://github.com/xbxstudios/project-iris/tree/d45fdd8fc83e7ac2ef287f1abd785342269e3370) is the last one with `spikes/` and `prototypes/`.
 - **`git blame`:** run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once, and it skips the commit that formatted everything. GitHub does so by itself.
 - **Types for the interface:** a type gets there with `#[derive(TS)]` once `UiState`, `Command`, `Look` or `Place` uses it. `#[ts(rename = "…")]` gives it another name there.
 - **Two systems:** `crates/iris-media/src/lib.rs` and `main.rs` choose a file per system. Whoever changes one twin has to change the other. `cargo check --workspace --tests --target x86_64-pc-windows-gnu` finds most mistakes in the Windows code from Linux.
