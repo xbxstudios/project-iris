@@ -174,6 +174,11 @@ for (const [name, picture] of [
           Math.abs(z.l + z.w / 2 - mid) < 1.5,
         JSON.stringify([v, s, z]),
       )
+      ok(
+        'the backdrop ends with the preview section',
+        [s.l, s.t, s.l + s.w, s.t + s.h].every((x, i) => Math.abs(v.stage[i] / d - x) < 1),
+        JSON.stringify([v.stage, s]),
+      )
       if (picture[0] < picture[1])
         ok(
           'the size reads upright',

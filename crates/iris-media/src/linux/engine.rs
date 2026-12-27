@@ -37,7 +37,7 @@ pub enum Preview {
         height: u32,
         bgra: Vec<u8>,
     },
-    /// The dark, blurred copy behind the picture, to be stretched over the whole window.
+    /// The dark, blurred copy behind the picture, to be stretched over the preview section.
     Glow {
         width: u32,
         height: u32,

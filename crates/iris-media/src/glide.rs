@@ -11,6 +11,8 @@ pub struct Place {
     pub w: f32,
     pub h: f32,
     pub radius: f32,
+    /// Left, top, right and bottom of the preview section around it. The blurred copy fills that and nothing else.
+    pub stage: [f32; 4],
     #[serde(default)]
     pub glide: bool,
 }
@@ -53,6 +55,9 @@ impl Glide {
     pub fn now(&self) -> [f32; 4] {
         self.start.map_or(self.to, |s| mix(self.from, self.to, eased(s.elapsed().as_secs_f32())))
     }
+    pub fn to(&self) -> [f32; 4] {
+        self.to
+    }
     pub fn moving(&self) -> bool {
         self.start.is_some_and(|s| s.elapsed().as_secs_f32() < GLIDE)
     }
@@ -61,8 +66,16 @@ impl Glide {
         let (from, to) = (self.now(), [p.x, p.y, p.x + p.w, p.y + p.h]);
         let shape = |r: Rect| (r[2] - r[0]) / (r[3] - r[1]).max(1.0);
         // A new shape would stretch on the way, so that case jumps.
-        let glide = p.glide && from[2] > from[0] && (shape(from) / shape(to) - 1.0).abs() < 0.02;
-        *self = Self { from, to, start: glide.then(Instant::now), radius: p.radius };
+        self.head(to, p.radius, p.glide && (shape(from) / shape(to) - 1.0).abs() < 0.02)
+    }
+    /// The same for the preview section. It changes its shape, because only its left edge moves.
+    pub fn stage(&mut self, p: Place) -> ([f32; 4], [f32; 4], bool) {
+        self.head(p.stage, p.radius, p.glide)
+    }
+    fn head(&mut self, to: Rect, radius: f32, glide: bool) -> (Rect, Rect, bool) {
+        let from = self.now();
+        let glide = glide && from[2] > from[0];
+        *self = Self { from, to, start: glide.then(Instant::now), radius };
         (from, to, glide)
     }
 }

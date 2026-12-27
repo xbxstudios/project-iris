@@ -152,7 +152,18 @@ export type Phase =
 /**
  * Where the picture belongs in the window, in physical pixels.
  */
-export type Place = { x: number; y: number; w: number; h: number; radius: number; glide: boolean }
+export type Place = {
+  x: number
+  y: number
+  w: number
+  h: number
+  radius: number
+  /**
+   * Left, top, right and bottom of the preview section around it. The blurred copy fills that and nothing else.
+   */
+  stage: [number, number, number, number]
+  glide: boolean
+}
 
 export type Range = { min: number; max: number; step: number }
 

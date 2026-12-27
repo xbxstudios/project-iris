@@ -100,7 +100,7 @@ fn the_window_gets_the_picture_in_the_size_it_shows() {
         let _ = tx.send(p);
     })))
     .unwrap();
-    let place = |w, h| Place { x: 5.0, y: 6.0, w, h, radius: 4.0, glide: false };
+    let place = |w, h| Place { x: 5.0, y: 6.0, w, h, radius: 4.0, stage: [0.0, 0.0, w + 9.0, h + 9.0], glide: false };
     e.place(place(32.0, 16.0)).unwrap();
     show(&e, &paint(64, 32, RED, GREY), 64, 32);
     assert!(
