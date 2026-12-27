@@ -23,11 +23,15 @@ fn older(t: Option<Instant>, secs: u64) -> bool {
 fn addresses(lan: Option<Ipv4Addr>, tailscale: Option<&tailscale::Status>) -> (Vec<SocketAddr>, Vec<String>) {
     let mut addrs: Vec<SocketAddr> = lan.map(|ip| (ip, HTTPS_PORT).into()).into_iter().collect();
     let mut names = vec![];
-    if let Some(tailscale::Status::Ready { name, ip }) = tailscale {
+    if let Some(tailscale::Status::Ready { name, ip, .. }) = tailscale {
         addrs.push((*ip, HTTPS_PORT).into());
         names.push(name.clone());
     }
     (addrs, names)
+}
+/// Nothing new to expect from Tailscale soon. While the first phone is set up, its arrival still counts.
+fn settled(tailscale: Option<&tailscale::Status>, first: bool) -> bool {
+    matches!(tailscale, Some(tailscale::Status::Ready { phone, .. }) if *phone || !first)
 }
 /// The host and port in the QR code. Without a choice Tailscale comes first.
 fn code_host(
@@ -61,8 +65,9 @@ impl Control {
             return self.offer_steps();
         }
         self.lan = net::lan_ip();
-        if self.set.tailscale {
-            let ready = matches!(self.tailscale, Some(tailscale::Status::Ready { .. }));
+        // The first question already says whether Tailscale is here. Asking for its state publishes nothing.
+        if self.set.tailscale || !self.set.set_up() {
+            let ready = settled(self.tailscale.as_ref(), self.access.devices().is_empty());
             if older(self.asked_tailscale, if ready { 60 } else { 5 }) {
                 self.asked_tailscale = Some(Instant::now());
                 let tx = self.tx.clone();
@@ -70,6 +75,8 @@ impl Control {
                     let _ = tx.send(Input::Tailscale(tailscale::status()));
                 });
             }
+        }
+        if self.set.tailscale {
             if let Some(tailscale::Status::Ready { name, .. }) = &self.tailscale {
                 // Tailscale renews by itself; asking twice a day picks the new certificate up.
                 if !self.fetching && self.blocked.is_none() && older(self.certificate, 12 * 3600) {
@@ -123,22 +130,40 @@ impl Control {
             }
         }
     }
-    /// The certificate download only exists while its steps are on screen.
-    fn offer_steps(&mut self) {
+    /// The certificate and its page only exist while the steps are on screen.
+    pub(super) fn offer_steps(&mut self) {
+        let now = unix_now();
         let port = if self.test.is_some() { 0 } else { CERT_PORT };
-        let Some(ip) = self.lan.filter(|_| self.steps_open) else {
+        // The steps end on the secure page, so that has to be there.
+        let at = self.lan.filter(|_| self.steps_open).and_then(|ip| self.bound.iter().find(|a| a.ip() == ip).copied());
+        let Some(https) = at else {
             if self.steps.take().is_some() {
-                let _ = self.server.offer_certificate(None);
+                let _ = self.server.offer_certificate(None, "", None);
+                self.access.cancel_token();
             }
             return;
         };
-        if self.steps.as_ref().is_some_and(|s| s.url.contains(&format!("//{ip}:"))) {
+        // A new code would end the request that is waiting for an answer.
+        if self.access.pending(now).is_some() {
             return;
         }
-        match self.server.offer_certificate(Some((ip, port).into())) {
+        let ip = https.ip();
+        if now + 5 < self.steps_until && self.steps.as_ref().is_some_and(|s| s.url.contains(&format!("//{ip}:"))) {
+            return;
+        }
+        match self.server.offer_certificate(Some((ip, port).into()), &self.ca.name, Some(https)) {
             Ok(Some(at)) => {
-                let url = format!("http://{at}/ca/{}", self.access.issue_setup_token(unix_now()));
-                self.steps = Some(Steps { qr: qr_svg(&url), url, name: self.ca.name.clone() });
+                let setup = self.access.issue_setup_token(now);
+                let (token, expires) = self.access.issue_token(now);
+                let url = format!("http://{at}/start/{setup}#{token}");
+                self.steps = Some(Steps {
+                    qr: qr_svg(&url),
+                    url,
+                    by_hand: qr_svg(&format!("http://{at}/ca/{setup}")),
+                    name: self.ca.name.clone(),
+                    opened: false,
+                });
+                (self.steps_until, self.code) = (expires, None);
             }
             Ok(None) => {}
             Err(e) => {
@@ -208,7 +233,7 @@ mod tests {
     const LAN: Ipv4Addr = Ipv4Addr::new(192, 168, 1, 20);
     const TS: Ipv4Addr = Ipv4Addr::new(100, 100, 1, 2);
     fn ready() -> tailscale::Status {
-        tailscale::Status::Ready { name: "pc.tail.ts.net".into(), ip: TS }
+        tailscale::Status::Ready { name: "pc.tail.ts.net".into(), ip: TS, phone: false }
     }
     #[test]
     fn listens_only_on_the_ways_that_are_ready() {
@@ -241,6 +266,13 @@ mod tests {
         assert_eq!(code_host(&bound, Some(LAN), None, Some(Via::Tailscale)), None);
         // The PC moved to another network and does not listen there yet.
         assert_eq!(code_host(&bound, Some(Ipv4Addr::new(10, 0, 0, 5)), None, None), None);
+    }
+    #[test]
+    fn asks_often_only_while_something_is_missing() {
+        let phone = tailscale::Status::Ready { name: "pc".into(), ip: TS, phone: true };
+        assert!(settled(Some(&ready()), false) && settled(Some(&phone), true));
+        assert!(!settled(Some(&ready()), true) && !settled(None, false));
+        assert!(!settled(Some(&tailscale::Status::NoHttps { name: "pc".into(), phone: true }), false));
     }
     #[test]
     fn what_never_happened_is_due() {

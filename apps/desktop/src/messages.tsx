@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, type State, type Via } from './api'
-import { Icon, type IconName } from './controls'
+import { Btn, Icon, Qr, type IconName } from './controls'
+import { Guide } from './onboarding'
 
 const Ask = ({
   icon,
@@ -19,14 +20,6 @@ const Ask = ({
     {children}
     {buttons && <div className="btns">{buttons}</div>}
   </div>
-)
-const Btn = ({ main, onClick, children }: { main?: boolean; onClick(): void; children: ReactNode }) => (
-  <button className={'soft' + (main ? ' main' : '')} onClick={onClick}>
-    {children}
-  </button>
-)
-const Qr = ({ svg, label }: { svg: string; label: string }) => (
-  <div className="qr" role="img" aria-label={label} dangerouslySetInnerHTML={{ __html: svg }} />
 )
 
 /** An address to type or copy. The button itself says when it worked. */
@@ -68,19 +61,6 @@ export function Address({ url, say }: { url: string; say(t: string): void }) {
 }
 const use = (via: Via) => () => api.send({ do: 'use', via })
 
-const TAILSCALE: Record<string, [string, string]> = {
-  notInstalled: [
-    'Install Tailscale on this PC',
-    'Get it from tailscale.com, on the iPhone too. Use one account for both.',
-  ],
-  signedOut: ['Sign in to Tailscale', 'Use the same account on this PC and your iPhone.'],
-  stopped: ['Turn Tailscale on', 'Open Tailscale on this PC and connect.'],
-  noHttps: [
-    'Turn on HTTPS in Tailscale',
-    'In the Tailscale admin console under DNS, turn on MagicDNS and HTTPS Certificates. This makes the PC’s name public in certificate logs.',
-  ],
-}
-
 function Waiting({ s, say }: { s: State; say(t: string): void }) {
   const other: Via = s.prefer === 'tailscale' ? 'local' : 'tailscale',
     ready = other === 'tailscale' ? s.useTailscale : s.useLocal
@@ -89,32 +69,23 @@ function Waiting({ s, say }: { s: State; say(t: string): void }) {
       {other === 'tailscale' ? 'Use Tailscale' : 'Use home network'}
     </Btn>
   )
+  const [skipped, setSkipped] = useState(false)
   const back = s.canCloseCode && <Btn onClick={() => api.send({ do: 'hideCode' })}>Back to video</Btn>
   if (!s.code) {
-    if (s.prefer === 'tailscale') {
-      const t = TAILSCALE[s.tailscale?.state ?? '']
-      return t ? (
-        <Ask
-          icon="Tailscale"
-          title={t[0]}
-          buttons={
-            <>
+    if (s.prefer === 'tailscale')
+      return (
+        <Guide
+          s={s}
+          skipped={skipped}
+          skip={() => setSkipped(true)}
+          foot={
+            <div className="btns">
               {swap}
               {back}
-            </>
+            </div>
           }
-        >
-          <p>{t[1]}</p>
-          <p className="note">Continues by itself.</p>
-        </Ask>
-      ) : (
-        <div>
-          <div className="spin" />
-          <h2>Getting the certificate</h2>
-          <p>The first time can take a minute.</p>
-        </div>
+        />
       )
-    }
     return (
       <Ask
         icon="Home"
@@ -151,9 +122,28 @@ function Waiting({ s, say }: { s: State; say(t: string): void }) {
   )
 }
 
-const Steps = ({ s }: { s: State }) => (
+/** One code for everything. The iPhone's page explains the certificate and then pairs. */
+function OneCode({ s }: { s: State }) {
+  const [byHand, setByHand] = useState(false)
+  if (byHand) return <Steps s={s} />
+  return (
+    <div className="pair">
+      <Qr svg={s.steps!.qr} label="Pairing QR code" />
+      <div>
+        <h2>{s.steps!.opened ? 'Continue on your iPhone' : 'Scan with your iPhone'}</h2>
+        <p>It shows you how to trust this PC, then connects.</p>
+        <div className="btns">
+          <Btn onClick={() => setByHand(true)}>Do it by hand</Btn>
+          {!!s.devices.length && <Btn onClick={() => api.send({ do: 'hideCode' })}>Close</Btn>}
+        </div>
+      </div>
+    </div>
+  )
+}
+/** The same in two codes: this one, and after Done the one for pairing. */
+export const Steps = ({ s }: { s: State }) => (
   <div className="pair">
-    <Qr svg={s.steps!.qr} label="Certificate QR code" />
+    <Qr svg={s.steps!.byHand} label="Certificate QR code" />
     <div>
       <h2>Trust this PC once</h2>
       <ol className="steps">
@@ -189,26 +179,6 @@ const Steps = ({ s }: { s: State }) => (
 export function message(s: State, say: (t: string) => void): ReactNode {
   const code = <Btn onClick={() => api.send({ do: 'showCode' })}>Pair again</Btn>
   switch (s.phase) {
-    case 'firstRun':
-      return (
-        <Ask icon="Phones" title="How will your iPhone connect?">
-          <p>Both are secure. You can change it later.</p>
-          <div className="picks">
-            <button className="soft pick" onClick={use('tailscale')}>
-              <Icon name="Tailscale" />
-              <span>
-                Tailscale<small>Home and away. Makes this PC’s name public in certificate logs.</small>
-              </span>
-            </button>
-            <button className="soft pick" onClick={use('local')}>
-              <Icon name="Home" />
-              <span>
-                Home network only<small>No account. You install a certificate on the iPhone once.</small>
-              </span>
-            </button>
-          </div>
-        </Ask>
-      )
     case 'waiting':
       if (s.firewallBlocks)
         return (
@@ -228,7 +198,7 @@ export function message(s: State, say: (t: string) => void): ReactNode {
             </p>
           </Ask>
         )
-      return s.steps ? <Steps s={s} /> : <Waiting s={s} say={say} />
+      return s.steps ? <OneCode s={s} /> : <Waiting s={s} say={say} />
     case 'approval': {
       const a = s.approval
       return (
@@ -305,9 +275,12 @@ export function message(s: State, say: (t: string) => void): ReactNode {
           icon="Warning"
           title={`${s.app} can't start its phone connection`}
           buttons={
-            <Btn main onClick={() => api.send({ do: 'retry' })}>
-              Try again
-            </Btn>
+            <>
+              <Btn main onClick={() => api.send({ do: 'retry' })}>
+                Try again
+              </Btn>
+              {!s.devices.length && <Btn onClick={() => api.send({ do: 'startOver' })}>Connect another way</Btn>}
+            </>
           }
         >
           <p>{s.problem}</p>

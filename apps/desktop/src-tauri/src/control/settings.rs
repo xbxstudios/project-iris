@@ -47,6 +47,14 @@ impl Settings {
         }
         self.prefer = Some(via);
     }
+    /// Back to the first question. What the iPhone already trusts stays true.
+    pub(super) fn start_over(&mut self) {
+        (self.tailscale, self.local, self.prefer) = (false, false, None);
+    }
+    /// The iPhone can't open the home network's secure page before it trusts this PC.
+    pub(super) fn needs_steps(&self) -> bool {
+        self.local && self.prefer == Some(Via::Local) && !self.certificate_done
+    }
     /// Turns a way to connect on or off. Refuses to turn the last one off, and tells whether it did what was asked.
     pub(super) fn connect(&mut self, via: Via, on: bool) -> bool {
         let (tailscale, local) = match via {
@@ -92,6 +100,21 @@ mod tests {
         let mut s = both();
         s.connect(Via::Local, false);
         assert_eq!(s.prefer, None);
+    }
+    #[test]
+    fn the_certificate_steps_come_once_and_only_at_home() {
+        let mut s = Settings::default();
+        assert!(!s.needs_steps());
+        s.choose(Via::Tailscale);
+        assert!(!s.needs_steps());
+        s.start_over();
+        assert!(!s.set_up() && s.prefer.is_none());
+        s.choose(Via::Local);
+        assert!(s.needs_steps());
+        s.certificate_done = true;
+        s.start_over();
+        s.choose(Via::Local);
+        assert!(!s.needs_steps());
     }
     /// The names are in the files of installed copies, and an older file has fewer of them.
     #[test]

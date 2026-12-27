@@ -1612,6 +1612,559 @@ kbd {
 .msg .btns:empty {
   display: none;
 }
+/* Onboarding: every screen grows out of the tile before it, so tiles don't fade in with the rest. */
+.msg > .wide {
+  max-width: 620px;
+}
+.doors {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 10px;
+}
+.doors button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  padding: 26px 22px 22px;
+  border-radius: 14px;
+  background: var(--ctl);
+  transition:
+    background-color 150ms ease,
+    transform 120ms var(--out);
+}
+.doors button:active {
+  transform: scale(0.98);
+}
+.doors .drawing {
+  margin-bottom: 16px;
+}
+.doors b {
+  font-size: 17px;
+  font-weight: 600;
+}
+.doors em {
+  font-style: normal;
+  color: #cdbdff;
+}
+.doors small {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #b0b0b0;
+  text-wrap: balance;
+}
+.msg .quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+}
+.tile {
+  position: relative;
+  width: 236px;
+  height: 236px;
+  margin-bottom: 6px;
+}
+.tile.small {
+  width: 96px;
+  height: 96px;
+  margin-bottom: 10px;
+}
+.tile-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  background: var(--ctl);
+  transform-origin: 0 0;
+}
+.white .tile-back {
+  background: #fff;
+}
+.small .tile-back {
+  border-radius: 26px;
+}
+.tile-in {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transition:
+    opacity 260ms ease 110ms,
+    transform 460ms var(--out) 110ms;
+}
+@starting-style {
+  .tile-in {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+.msg.out :is(.tile, .doors button) {
+  visibility: hidden;
+}
+@property --reveal {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 120%;
+}
+.tile .qr {
+  width: 100%;
+  height: 100%;
+  background: none;
+  mask: radial-gradient(circle, #000 calc(var(--reveal) - 18%), #0000 var(--reveal));
+  animation: reveal 760ms var(--out) 90ms backwards;
+}
+@keyframes reveal {
+  from {
+    --reveal: 0%;
+  }
+}
+.tile.echo {
+  margin-bottom: 24px;
+}
+.echo::before,
+.echo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 26px;
+  box-shadow: 0 0 0 1.5px var(--vio2);
+  opacity: 0;
+  animation: echo 2600ms var(--out) 500ms infinite;
+}
+.echo::after {
+  animation-delay: 820ms;
+}
+@keyframes echo {
+  from {
+    opacity: 0.55;
+    transform: none;
+  }
+  60%,
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+.pips {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.pips i {
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background: #2a2a2a;
+  overflow: hidden;
+}
+.pips i::after {
+  content: '';
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--vio2);
+  transform: translateX(-101%);
+  transition: transform 520ms var(--out);
+}
+.pips .half::after {
+  transform: translateX(-50%);
+}
+.pips .full::after {
+  transform: none;
+}
+.solo .digits {
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.solo .digits b {
+  width: 72px;
+  height: 88px;
+  border-radius: 14px;
+  font-size: 42px;
+}
+
+.drawing {
+  display: block;
+  width: 100%;
+  max-width: 200px;
+  fill: none;
+  stroke: #7b7b82;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.drawing .hot {
+  stroke: var(--vio2);
+}
+.drawing .ink {
+  stroke-dasharray: 1;
+  animation: ink 720ms var(--inout) backwards;
+}
+.drawing .b {
+  animation-delay: 160ms;
+}
+.drawing .c {
+  animation-delay: 260ms;
+}
+@keyframes ink {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.drawing .link {
+  stroke: var(--vio2);
+  stroke-width: 3;
+  stroke-dasharray: 0.5 7;
+  opacity: 0.75;
+}
+.pulse {
+  stroke: #e3d9ff;
+  stroke-width: 4;
+  stroke-dasharray: 14 200;
+  stroke-dashoffset: 16;
+}
+.doors .pulse {
+  animation: run 760ms var(--inout) 1000ms;
+}
+.doors button:focus-visible .pulse {
+  animation: run-on 1100ms var(--inout) infinite;
+}
+@keyframes run {
+  to {
+    stroke-dashoffset: -102;
+  }
+}
+@keyframes run-on {
+  80%,
+  to {
+    stroke-dashoffset: -102;
+  }
+}
+.msg .link-up {
+  width: 188px;
+}
+.link-up :is(g, .link) {
+  transition:
+    stroke 300ms ease,
+    opacity 300ms ease,
+    transform 420ms var(--spring);
+}
+.link-up .lit {
+  stroke: var(--vio2);
+}
+.link-up .link {
+  opacity: 0.3;
+  stroke: #9a9aa2;
+}
+.link-up.all .link {
+  opacity: 1;
+  stroke: var(--vio2);
+}
+.link-up:not(.all) .pulse {
+  opacity: 0;
+}
+.link-up.all .pulse {
+  animation: run-on 900ms var(--inout) 260ms 2;
+}
+.drop,
+.pop {
+  stroke: var(--vio2);
+}
+.drop {
+  animation: drop 1500ms var(--inout) 700ms infinite;
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+  45%,
+  75% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.lock {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.lock circle {
+  fill: var(--ctl);
+  stroke: none;
+}
+.lock.next {
+  stroke: #fff;
+  transform: scale(1.15);
+}
+
+.msg > .guide {
+  max-width: 640px;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 36px;
+  align-items: center;
+  justify-items: stretch;
+  text-align: left;
+}
+.side {
+  display: grid;
+  gap: 14px;
+  align-content: center;
+  min-height: 384px;
+}
+.side > .quiet {
+  justify-self: start;
+  margin-left: -10px;
+}
+.side > .btns {
+  margin-top: 0;
+}
+.msg ol.walk {
+  list-style: none;
+  padding: 0;
+  gap: 0;
+}
+.walk li {
+  position: relative;
+  padding-bottom: 14px;
+}
+.walk li:last-child {
+  padding-bottom: 0;
+}
+.walk li:not(:last-child)::before,
+.walk li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 32px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: #242424;
+}
+.walk li:not(:last-child)::after {
+  background: var(--ok);
+  opacity: 0;
+  transform: scaleY(0);
+  transform-origin: 50% 0;
+  transition:
+    transform 420ms var(--out),
+    opacity 200ms ease;
+}
+.walk li.done:not(:last-child)::after {
+  opacity: 0.6;
+  transform: none;
+}
+.walk h3 {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+  height: 28px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #8f8f8f;
+  transition: color 200ms ease;
+}
+.walk h3 i {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #1e1e1e;
+  font-size: 13px;
+  font-style: normal;
+  transition:
+    background-color 240ms ease,
+    color 240ms ease;
+}
+.walk h3 span {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 400;
+}
+.walk .now h3 {
+  color: #fff;
+}
+.walk .now h3 i {
+  background: var(--vio);
+}
+.walk .done h3 {
+  color: #d6d6d6;
+}
+.walk .done h3 i,
+.seal {
+  background: rgba(76, 196, 116, 0.18);
+  color: #7fe0a0;
+}
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  padding-left: 40px;
+  transition:
+    grid-template-rows 360ms var(--smooth),
+    opacity 200ms ease,
+    visibility 0s 360ms;
+}
+.now .fold {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows 360ms var(--smooth),
+    opacity 260ms ease 100ms,
+    visibility 0s;
+}
+.fold > div {
+  overflow: hidden;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.msg .fold p {
+  font-size: 13px;
+}
+.msg .fold p.note {
+  font-size: 12px;
+}
+.fold p:first-child {
+  padding-top: 4px;
+}
+.fold p b {
+  color: var(--text);
+  font-weight: 600;
+}
+.busy {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.msg .busy .spin {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+.tick {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tick path {
+  stroke-dasharray: 1;
+  animation: ink 360ms var(--out) 120ms backwards;
+}
+
+/* The first picture. The shadow covers the video everywhere but in the hole. */
+.hole {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--round);
+  box-shadow: 0 0 0 200vmax var(--p1);
+  pointer-events: none;
+}
+.solo .stage {
+  overflow: hidden;
+  border-radius: var(--round);
+}
+.solo .seat {
+  display: none;
+}
+.offer {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  width: min(520px, 100% - 32px);
+  padding: 12px 12px 12px 16px;
+  border-radius: 14px;
+  background: rgba(12, 12, 12, 0.94);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 12px 36px rgba(0, 0, 0, 0.5);
+  transform: translateX(-50%);
+  transition:
+    opacity 240ms ease 460ms,
+    transform 440ms var(--out) 460ms;
+}
+@starting-style {
+  .offer {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+}
+.offer > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  transition: opacity 260ms ease;
+}
+@starting-style {
+  .offer > div {
+    opacity: 0;
+  }
+}
+.offer svg.i {
+  color: var(--vio2);
+}
+.offer span:has(b) {
+  flex: 1 1 200px;
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.offer b {
+  font-weight: 600;
+}
+.offer small {
+  color: var(--dim);
+  font-size: 12px;
+}
+.offer .bad small {
+  color: #ff8a80;
+}
+.seal {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+/* The controls come in when the onboarding ends. */
+.rail {
+  transition:
+    opacity 260ms ease,
+    transform 420ms var(--out);
+}
+.solo .rail {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-14px);
+}
+.dock[hidden] {
+  display: none;
+}
+
 /* A new message arrives as one motion, top to bottom. It is short because it stands between people and what they came for. */
 .msg > div > * {
   transition:
@@ -1628,7 +2181,7 @@ kbd {
   transition-delay: 105ms;
 }
 @starting-style {
-  .msg:not(.out) > div > * {
+  .msg:not(.out) > div > :not(.tile) {
     opacity: 0;
     transform: translateY(10px);
   }
@@ -1724,40 +2277,6 @@ kbd {
   filter: none;
   color: #7fe0a0;
 }
-.msg > div > .picks {
-  width: 100%;
-  margin-top: 6px;
-}
-.picks {
-  display: grid;
-  gap: 8px;
-}
-.picks .pick {
-  width: 100%;
-  height: auto;
-  padding: 14px 18px 14px 16px;
-  border-radius: 10px;
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr);
-  gap: 14px;
-  align-items: center;
-  text-align: left;
-  white-space: normal;
-  font-size: 14px;
-  font-weight: 600;
-}
-.pick svg.i {
-  width: 26px;
-  height: 26px;
-  color: var(--vio2);
-}
-.pick small {
-  display: block;
-  margin-top: 2px;
-  color: #b0b0b0;
-  font-size: 12px;
-  font-weight: 400;
-}
 .digits {
   display: flex;
   gap: 8px;
@@ -1818,20 +2337,50 @@ kbd {
   .msg > div {
     gap: 9px;
   }
+  .msg .tile.small svg.big,
+  .msg .busy .spin {
+    display: block;
+  }
+  .side {
+    gap: 8px;
+    min-height: 0;
+  }
+  .doors button {
+    padding: 14px 14px 16px;
+  }
+  .doors .drawing {
+    max-width: 150px;
+    margin-bottom: 8px;
+  }
 }
 @media (max-width: 700px) {
   .msg > .pair {
     grid-template-columns: auto minmax(0, 1fr);
     gap: 22px;
   }
-  .qr {
+  .msg > .guide {
+    gap: 22px;
+  }
+  .qr,
+  .tile:not(.small) {
     width: 170px;
     height: 170px;
+  }
+  .qr {
     padding: 12px;
+  }
+  .msg .link-up {
+    width: 140px;
   }
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .doors button:hover {
+    background: var(--hov);
+  }
+  .doors button:hover .pulse {
+    animation: run-on 1100ms var(--inout) infinite;
+  }
   .soft:hover:not(:disabled, .main, .danger, .on, .paused, [aria-pressed='true'], [aria-checked='true']) {
     background: var(--hov);
   }
@@ -1892,7 +2441,12 @@ kbd {
   }
   .dot.ok::after,
   .snap,
-  .rec.saving i {
+  .rec.saving i,
+  .drawing *,
+  .tick path,
+  .tile .qr,
+  .echo::before,
+  .echo::after {
     animation: none;
   }
 }

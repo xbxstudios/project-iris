@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<title>{{APP}}</title>
+<style nonce="{{NONCE}}">/*{{CSS}}*/</style>
+</head>
+<body class="setup" data-view="start" data-https="{{HTTPS}}">
+<main id="card">
+  <div class="way" id="way" role="img" aria-label="Step 1 of 3"><i class="now"></i><i></i><i></i></div>
+  <div class="words" id="words">
+    <div class="mark" id="mark"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></svg></div>
+    <h1 id="title">Trust your PC once</h1>
+    <p id="text">Then this iPhone opens {{APP}} securely. Tap Continue and choose <b>Allow</b>.</p>
+    <ol id="steps" hidden>
+      <li><small>Settings, at the top</small><span><b>Profile Downloaded</b> › Install</span></li>
+      <li><small>Settings › General › About</small><span><b>Certificate Trust Settings</b> › turn on <b>{{NAME}}</b></span></li>
+    </ol>
+  </div>
+  <button id="go" class="main">Continue</button>
+  <button id="more" class="quiet" hidden></button>
+</main>
+<script nonce="{{NONCE}}">/*{{JS}}*/</script>
+</body>
+</html>

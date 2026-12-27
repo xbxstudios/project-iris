@@ -38,7 +38,12 @@ async fn setup(name: &str) -> T {
         access.clone(),
         certs,
         ca.der.clone(),
-        Page { html: "<p>{{APP}} {{NONCE}} home={{HOME}} icon={{ICON}}</p>", worker: "// {{APP}}", icon: b"png" },
+        Page {
+            html: "<p>{{APP}} {{NONCE}} home={{HOME}} icon={{ICON}}</p>",
+            setup: "<p>{{APP}} {{NONCE}} {{NAME}} to={{HTTPS}}</p>",
+            worker: "// {{APP}}",
+            icon: b"png",
+        },
         tx,
     )
     .unwrap();
@@ -288,8 +293,9 @@ async fn incompatible_or_rude_clients_are_told_and_closed() {
 
 #[tokio::test]
 async fn certificate_download_needs_its_own_token_and_closes() {
-    let t = setup("ca").await;
-    let at = t.srv.offer_certificate(Some("127.0.0.1:0".parse().unwrap())).unwrap().unwrap();
+    let mut t = setup("ca").await;
+    let local = Some("127.0.0.1:0".parse().unwrap());
+    let at = t.srv.offer_certificate(local, "Test CA", Some(t.at)).unwrap().unwrap();
     let get = |p: String| async move {
         let mut s = TcpStream::connect(at).await.unwrap();
         s.write_all(format!("GET {p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
@@ -301,10 +307,22 @@ async fn certificate_download_needs_its_own_token_and_closes() {
         get("/ca/nope".into()).await.starts_with("HTTP/1.1 403") && get("/".into()).await.starts_with("HTTP/1.1 403")
     );
     let (qr, _) = t.access.issue_token(unix_now());
-    assert!(get(format!("/ca/{qr}")).await.starts_with("HTTP/1.1 403"));
-    let ok = get(format!("/ca/{}", t.access.issue_setup_token(unix_now()))).await;
+    for p in ["/ca/", "/start/"] {
+        assert!(get(format!("{p}{qr}")).await.starts_with("HTTP/1.1 403"));
+        assert!(get(p.into()).await.starts_with("HTTP/1.1 403"));
+    }
+    assert!(t.ev.try_recv().is_err(), "a stranger does not look like a phone that scanned");
+    let setup = t.access.issue_setup_token(unix_now());
+    let ok = get(format!("/ca/{setup}")).await;
     assert!(ok.starts_with("HTTP/1.1 200") && !ok.contains("PRIVATE"));
-    t.srv.offer_certificate(None).unwrap();
+    assert!(matches!(t.ev.try_recv(), Ok(Event::SetupOpened)));
+    let page = get(format!("/start/{setup}")).await;
+    assert!(page.starts_with("HTTP/1.1 200") && !page.contains("{{"));
+    assert!(
+        page.contains(&format!("Test CA to={}</p>", t.at)) && page.contains(&format!("connect-src https://{};", t.at))
+    );
+    assert!(!page.contains(&qr), "the pairing code never travels over plain HTTP");
+    t.srv.offer_certificate(None, "", None).unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(TcpStream::connect(at).await.is_err());
 }
@@ -314,7 +332,7 @@ async fn public_addresses_cannot_be_opened() {
     let t = setup("bind").await;
     for a in ["0.0.0.0:0", "[::]:0", "8.8.8.8:0"] {
         assert!(t.srv.listen(&[a.parse().unwrap()], &[]).is_err());
-        assert!(t.srv.offer_certificate(Some(a.parse().unwrap())).is_err());
+        assert!(t.srv.offer_certificate(Some(a.parse().unwrap()), "", None).is_err());
     }
     assert_eq!(t.http("GET", "/", &[], "").await.0, 403, "still serving");
     t.srv.listen(&[], &[]).unwrap();

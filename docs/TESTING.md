@@ -6,13 +6,30 @@ Automated tests use a simulated phone. State on 27 December 2026: the newest cod
 
 ## First on Windows
 
-The OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated interface types and the Windows video code in its own folder were only compiled for Windows. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
+The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated interface types and the Windows video code in its own folder were only compiled for Windows. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
 
 - [ ] `cargo test --workspace --features tauri/custom-protocol` passes. `cargo test -p iris-media` is the part that matters most: video, webcam, recording and the feed's encoder, which has never run.
 - [ ] `pnpm types` in `apps/desktop` leaves `src/types.ts` unchanged.
 - [ ] `node checks/e2e.mjs more.mjs`, `rec.mjs` and `feed.mjs` pass with a debug build.
 - [ ] `bash checks/all.sh` passes.
 - [ ] `bash checks/update.sh` installs, updates and removes a test copy.
+
+## Onboarding
+
+Tried with simulated phones only, in Chromium and in the real app on Linux. How Safari behaves here is a guess until someone tries it. To see it again, close Iris and move its data folder away.
+
+- [ ] **At home**, on an iPhone that never trusted this PC: one scan leads through the certificate, and pairing begins without a second scan.
+- [ ] Coming back from Settings, the page goes on by itself. If not, **Continue** does.
+- [ ] The page is still at the right step if Safari reloads it after Settings.
+- [ ] Taking more than five minutes in Settings still works.
+- [ ] **Do it by hand** works with its two codes.
+- [ ] **Anywhere**, without Tailscale: the guide ticks off the PC, the iPhone and the secure address by itself, each within about ten seconds.
+- [ ] The code in the guide opens Tailscale in the App Store.
+- [ ] **Open Tailscale settings** opens the DNS page, and the words on it match the guide.
+- [ ] With Tailscale on both already, the guide is skipped.
+- [ ] A second iPhone pairs at home through **Settings**, **Connection**, **Show steps**.
+- [ ] The first picture opens smoothly, **Set up webcam** works there, and "in your call" appears once an app uses it.
+- [ ] An installed copy with a paired phone starts as before, without the onboarding.
 
 ## On the PC
 

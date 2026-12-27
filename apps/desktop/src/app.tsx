@@ -2,9 +2,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type Look, type Phase, type State, type Thumb } from './api'
 import { CaptureBar } from './capture'
-import { Icon, Radios, vars, type IconName } from './controls'
+import { calm, Icon, Radios, vars, type IconName } from './controls'
 import { BUILT_IN, PLAIN, type Preset } from './look'
-import { message } from './messages'
+import { message, Steps } from './messages'
+import { FirstPicture, useOnboarding } from './onboarding'
 import { Settings } from './settings'
 import {
   CameraPanel,
@@ -29,8 +30,8 @@ const PANELS = {
 }
 type Tab = keyof typeof PANELS
 const TABS = Object.keys(PANELS) as Tab[]
-type Prefs = { open: boolean; tab: Tab; look: Look; own: Preset[] }
-const FIRST: Prefs = { open: true, tab: 'Camera', look: PLAIN, own: [] }
+type Prefs = { open: boolean; tab: Tab; look: Look; own: Preset[]; welcomed: boolean }
+const FIRST: Prefs = { open: true, tab: 'Camera', look: PLAIN, own: [], welcomed: false }
 
 const STATUS: Record<Phase, [string, string]> = {
   live: ['ok', 'connected'],
@@ -53,11 +54,9 @@ const TOP = 48,
   SHUT = 72,
   OPEN = 356,
   ROUND = 10
-const calm = () =>
-  'instant' in document.documentElement.dataset || matchMedia('(prefers-reduced-motion:reduce)').matches
 
 /** Tells the native video where to go, and moves the controls lying on it along the same curve. */
-function usePlacement(open: boolean, picture: [number, number] | null) {
+function usePlacement(open: boolean, solo: boolean, picture: [number, number] | null) {
   const [win, setWin] = useState([innerWidth, innerHeight, devicePixelRatio])
   useEffect(() => {
     const f = () => setWin([innerWidth, innerHeight, devicePixelRatio])
@@ -65,21 +64,22 @@ function usePlacement(open: boolean, picture: [number, number] | null) {
     return () => removeEventListener('resize', f)
   }, [])
   const [w, h, dpr] = win,
-    left = open ? OPEN : SHUT,
+    left = solo ? RIGHT : open ? OPEN : SHUT,
+    bottom = solo ? RIGHT : BOTTOM,
     sw = Math.max(80, w - left - RIGHT),
-    sh = Math.max(60, h - TOP - BOTTOM)
+    sh = Math.max(60, h - TOP - bottom)
   const shape = picture ? picture[0] / picture[1] : 16 / 9,
     fw = Math.min(sw, sh * shape),
     fh = fw / shape
   const fit = { left: (sw - fw) / 2, top: (sh - fh) / 2, width: fw, height: fh }
-  const last = useRef<{ open: boolean; x: number; y: number; w: number; h: number } | null>(null),
+  const last = useRef<{ left: number; x: number; y: number; w: number; h: number } | null>(null),
     stage = useRef<HTMLElement>(null)
   const x = left + fit.left,
     y = TOP + fit.top
   useLayoutEffect(() => {
     const old = last.current,
-      glide = !!old && old.open !== open && !calm()
-    last.current = { open, x, y, w: fw, h: fh }
+      glide = !!old && old.left !== left && !calm()
+    last.current = { left, x, y, w: fw, h: fh }
     api.place({
       x: Math.round(x * dpr),
       y: Math.round(y * dpr),
@@ -101,8 +101,8 @@ function usePlacement(open: boolean, picture: [number, number] | null) {
         { duration: 520, easing },
       )
     }
-  }, [open, x, y, fw, fh, dpr])
-  return { stage, left, fit }
+  }, [left, x, y, fw, fh, dpr])
+  return { stage, left, bottom, fit }
 }
 
 /** A small copy of the picture, only while a panel shows it. */
@@ -172,7 +172,8 @@ export function App() {
   useEffect(() => {
     api.subscribe(setS)
     api.prefs().then(
-      p => setPrefs({ ...FIRST, open: innerWidth >= 900, ...(p as Partial<Prefs> | null) }),
+      // Saved before there was an onboarding: this person knows the app.
+      p => setPrefs({ ...FIRST, open: innerWidth >= 900, welcomed: !!p, ...(p as Partial<Prefs> | null) }),
       () => setPrefs(FIRST),
     )
   }, [])
@@ -193,10 +194,19 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
     held = s.phase === 'reconnecting' || s.phase === 'background' || s.phase === 'stopped'
   const [settings, setSettings] = useState(false)
   const usable = (t: Tab) => live || ((t === 'Phones' || t === 'Webcam') && s.phase !== 'firstRun')
-  const open = prefs.open && usable(tab)
+  // Alone on the stage until the first picture. Someone with a paired phone never gets here.
+  const solo = !prefs.welcomed || s.phase === 'firstRun'
+  const open = prefs.open && usable(tab) && !solo
   const change = useCallback((p: Partial<Prefs>) => setPrefs(o => o && { ...o, ...p }), [setPrefs])
   const setLook = useCallback((p: Partial<Look>) => setPrefs(o => o && { ...o, look: { ...o.look, ...p } }), [setPrefs])
   const presets = [...BUILT_IN, ...own]
+  const opened = useRef(false)
+  useLayoutEffect(() => {
+    if (s.phase === 'firstRun') change({ welcomed: false })
+    else if (s.devices.length && (!opened.current || s.phase === 'waiting')) change({ welcomed: true })
+    opened.current = true
+  }, [s.phase, s.devices.length, change])
+  const welcome = useOnboarding(s, solo, s.steps && <Steps s={s} />)
 
   useEffect(() => {
     document.title = s.app
@@ -234,7 +244,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
   const pick = (t: Tab) => change(open && tab === t ? { open: false } : { open: true, tab: t })
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (settings) return
+      if (settings || solo) return
       if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key) && live) {
         const x = presets[+e.key - 1]
         if (x) {
@@ -276,7 +286,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
     shown.current = tab
   }, [tab, open])
 
-  const { stage, left, fit } = usePlacement(open, s.picture)
+  const { stage, left, bottom, fit } = usePlacement(open, solo, s.picture)
   const thumb = useThumb(live && open ? (tab === 'Camera' ? 200 : tab === 'Presets' ? 1000 : null) : null)
   const Panel = PANELS[tab],
     props: PanelProps = {
@@ -324,6 +334,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
       className={[
         'win',
         open && 'open',
+        solo && 'solo',
         live && 'live',
         held && s.picture && 'held',
         !live && !(held && s.picture) && 'nofeed',
@@ -356,7 +367,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
         </div>
       </header>
 
-      <nav className="rail" ref={rail} aria-label="Controls">
+      <nav className="rail" ref={rail} aria-label="Controls" inert={solo}>
         <span className="rail-thumb" aria-hidden="true" style={vars({ '--i': TABS.indexOf(tab) })} />
         {TABS.map(x => (
           <div key={x} className="tab">
@@ -412,7 +423,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
         className="stage"
         ref={stage}
         aria-label="Preview"
-        style={{ left, top: TOP, right: RIGHT, bottom: BOTTOM }}
+        style={{ left, top: TOP, right: RIGHT, bottom }}
         onWheel={wheel}
       >
         <div className="screen" />
@@ -437,7 +448,10 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
             </div>
           </div>
         </div>
-        <Messages id={s.phase + (s.steps ? '-steps' : s.firewallBlocks ? '-blocked' : '')}>{message(s, say)}</Messages>
+        <Messages id={welcome?.[0] ?? s.phase + (s.firewallBlocks ? '-blocked' : s.steps ? '-steps' : '')}>
+          {welcome ? welcome[1] : message(s, say)}
+        </Messages>
+        {solo && live && <FirstPicture s={s} bottom={fit.top} done={() => change({ welcomed: true })} />}
       </section>
       <Settings
         s={s}
@@ -449,11 +463,11 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
           if (usable(t)) change({ open: true, tab: t })
         }}
       />
-      <footer className="dock" style={{ left, right: RIGHT, height: BOTTOM }}>
+      <footer className="dock" hidden={solo} style={{ left, right: RIGHT, height: BOTTOM }}>
         <span className="stats" title={stats || undefined}>
           {stats}
         </span>
-        {s.phase !== 'firstRun' && (live || held || s.capture.recording !== 'off' || !!s.capture.count) && (
+        {!solo && (live || held || s.capture.recording !== 'off' || !!s.capture.count) && (
           <CaptureBar {...{ s, live, say }} />
         )}
       </footer>
