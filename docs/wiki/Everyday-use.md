@@ -47,8 +47,8 @@ Both are at the bottom of **Settings**, **General**, and neither works while a r
 
 ## Updates
 
-**There is no release yet**, so [build the newest version yourself](Install.md#getting-a-newer-version). On Linux it stays that way for now.
+The installed Windows app updates itself. On Linux you [build the newest version yourself](Install.md#getting-a-newer-version) for now.
 
-Once there are releases, the installed Windows app updates itself. It looks for a release on GitHub shortly after it starts and then every four hours. It downloads a new version and checks its signature, and the **Settings** button then turns into **Update**. Nothing is installed until you press **Restart to update**.
+It looks for a release on GitHub shortly after it starts and then every four hours. It downloads a new version and checks its signature, and the **Settings** button then turns into **Update**. Nothing is installed until you press **Restart to update**.
 
 Under **Settings**, **About** you can check at once or turn the automatic check off. Development builds don't update.

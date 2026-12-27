@@ -12,7 +12,7 @@ If something fails, the release stays a draft and no app sees it. Run the failed
 
 ## Version numbers
 
-Iris follows [Semantic Versioning](https://semver.org), and **the first release is 1.0.0**. Until then `Cargo.toml` says 0.1.0, which only marks development builds. The release pull request changes it.
+Iris follows [Semantic Versioning](https://semver.org), and **the first release was 1.0.0**. `Cargo.toml` has the current version, and the release pull request changes it.
 
 | Part | Goes up when | Example |
 | --- | --- | --- |

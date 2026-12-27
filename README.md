@@ -29,7 +29,7 @@
 </p>
 
 > [!WARNING]
-> **Iris is in development and has no release yet.** The newest code has hardly been tried on real devices, and never on an Android phone. [Still to test](docs/TESTING.md) has the list.
+> **Iris is new.** It has hardly been tried on real devices, and never on an Android phone. [Still to test](docs/TESTING.md) has the list.
 
 ## What it does
 
@@ -43,7 +43,9 @@
 
 ## Install
 
-There is no download yet, so you build it. You need [Rust](https://rustup.rs) 1.99+, [Node](https://nodejs.org) 24.11+ (not 25), [pnpm](https://pnpm.io/installation) and a few [system libraries](https://github.com/xbxstudios/project-iris/wiki/Install).
+**Windows 11:** download the file that ends in `setup.exe` from the [newest release](https://github.com/xbxstudios/project-iris/releases/latest) and open it. If Windows warns about it, choose **More info**, **Run anyway**: the installer has no Windows code signature yet. Updates come by themselves, and you decide when to install them.
+
+**Linux, or from source:** you need [Rust](https://rustup.rs) 1.99+, [Node](https://nodejs.org) 24.11+ (not 25), [pnpm](https://pnpm.io/installation) and a few [system libraries](https://github.com/xbxstudios/project-iris/wiki/Install).
 
 ```sh
 git clone https://github.com/xbxstudios/project-iris
