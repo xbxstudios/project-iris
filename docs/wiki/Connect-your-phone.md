@@ -39,6 +39,8 @@ Iris guides you through Tailscale and ticks off what is done:
 
 At home, open **Settings**, **Connection**, **Phone certificate**, **Show steps** first, because every phone has to trust the PC once.
 
+**Opened in a preview?** The iPhone's code scanner in the Control Center shows the page in a preview that keeps nothing. Tap its Safari button before you choose **Allow** on the PC. The same code still works there, and both screens show a new number. If you allowed the preview already, show a new code and scan it again.
+
 ## An icon on the Home Screen
 
 On the paired iPhone, tap **Add to Home Screen** on the start page and follow the steps.

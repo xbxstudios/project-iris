@@ -1,4 +1,4 @@
-//! Who may connect. Holds the one-time QR token, the phone waiting for approval and the remembered phones.
+//! Who may connect. Holds the QR token, which pairs one phone, the phone waiting for approval and the remembered phones.
 //!
 //! Only hashes of secrets are kept. The secrets are 256-bit random values, so a plain SHA-256 is enough.
 use anyhow::Result;
@@ -10,6 +10,8 @@ use ts_rs::TS;
 
 pub const TOKEN_SECS: u64 = 300;
 pub const APPROVAL_SECS: u64 = 120;
+/// How often one QR token may ask. The iPhone's code scanner opens the link in a preview first, then Safari opens it again.
+const ASKS: u8 = 5;
 /// How long the certificate steps on the phone may take.
 pub const SETUP_SECS: u64 = 1800;
 pub const INSTALL_SECS: u64 = 1800;
@@ -68,9 +70,15 @@ struct Pending {
     decision: Option<bool>,
 }
 
+struct Token {
+    hash: Hash,
+    expires: u64,
+    asks: u8,
+}
+
 #[derive(Default)]
 struct Inner {
-    token: Option<(Hash, u64)>,
+    token: Option<Token>,
     setup: Option<(Hash, u64)>,
     install: Option<(Hash, u64, String)>,
     pending: Option<Pending>,
@@ -131,7 +139,7 @@ impl Access {
     pub fn issue_token(&self, now: u64) -> (String, u64) {
         let t = hex(&random::<16>());
         let mut i = self.inner.lock().unwrap();
-        i.token = Some((hash(&t), now + TOKEN_SECS));
+        i.token = Some(Token { hash: hash(&t), expires: now + TOKEN_SECS, asks: ASKS });
         i.pending = None;
         (t, now + TOKEN_SECS)
     }
@@ -140,12 +148,16 @@ impl Access {
     }
     /// The phone that scanned the code is at the certificate steps, which take longer than a code normally lives.
     pub fn extend_token(&self, now: u64) {
-        if let Some((_, e)) = self.inner.lock().unwrap().token.as_mut().filter(|(_, e)| now < *e) {
-            *e = now + SETUP_SECS
+        if let Some(t) = self.inner.lock().unwrap().token.as_mut().filter(|t| now < t.expires) {
+            t.expires = now + SETUP_SECS
         }
     }
     pub fn token_ok(&self, t: &str, now: u64) -> bool {
-        self.inner.lock().unwrap().token.as_ref().is_some_and(|(h, e)| now < *e && same(h, t))
+        self.inner.lock().unwrap().token.as_ref().is_some_and(|k| now < k.expires && same(&k.hash, t))
+    }
+    /// Whether the newest QR token can still be used.
+    pub fn token_open(&self, now: u64) -> bool {
+        self.inner.lock().unwrap().token.as_ref().is_some_and(|k| now < k.expires)
     }
 
     /// Setup tokens travel over plain HTTP and only unlock the public CA certificate, so they are kept apart.
@@ -158,13 +170,15 @@ impl Access {
         self.inner.lock().unwrap().setup.as_ref().is_some_and(|(h, e)| now < *e && same(h, t))
     }
 
-    /// Uses up the QR token. The phone then waits for the user to approve it on the PC.
+    /// The phone then waits for the user to approve it on the PC. The token stays until the user decides, so the same
+    /// link can ask again from another browser. Only the newest request counts, and each has its own number.
     pub fn redeem(&self, token: &str, name: &str, now: u64) -> Option<Ticket> {
         let mut i = self.inner.lock().unwrap();
-        if !i.token.as_ref().is_some_and(|(h, e)| now < *e && same(h, token)) {
-            return None;
+        let t = i.token.as_mut().filter(|t| now < t.expires && same(&t.hash, token))?;
+        t.asks -= 1;
+        if t.asks == 0 {
+            i.token = None
         }
-        i.token = None;
         let (secret, n) = (hex(&random::<32>()), u32::from_le_bytes(random()) % 10_000);
         let approval = Approval { id: hex(&random::<8>()), name: clean_name(name), digits: format!("{n:04}") };
         i.pending = Some(Pending {
@@ -187,12 +201,13 @@ impl Access {
             .filter(|p| now < p.expires && p.decision.is_none())
             .map(|p| p.approval.clone())
     }
-    /// The user's answer on the PC. False when that request is no longer open.
+    /// The user's answer on the PC, which also uses up the QR token. False when that request is no longer open.
     pub fn decide(&self, id: &str, allow: bool, now: u64) -> bool {
         let mut i = self.inner.lock().unwrap();
         match i.pending.as_mut().filter(|p| p.approval.id == id && now < p.expires && p.decision.is_none()) {
             Some(p) => {
                 p.decision = Some(allow);
+                i.token = None;
                 true
             }
             None => false,
@@ -311,16 +326,45 @@ mod tests {
     }
 
     #[test]
-    fn token_works_once_and_expires() {
+    fn token_expires_and_a_new_one_replaces_it() {
         let a = Access::open(None).unwrap();
         let (t, end) = a.issue_token(100);
         assert!(a.token_ok(&t, 100) && !a.token_ok(&t, end) && !a.token_ok("", 100));
         assert!(a.redeem(&t, "x", end).is_none(), "expired");
         assert!(a.redeem(&t, "x", 101).is_some());
-        assert!(a.redeem(&t, "x", 102).is_none() && !a.token_ok(&t, 102), "single use");
         let (old, _) = a.issue_token(200);
         let (new, _) = a.issue_token(200);
         assert!(!a.token_ok(&old, 201) && a.token_ok(&new, 201), "a new code replaces the old one");
+    }
+
+    #[test]
+    fn a_link_can_ask_again_until_the_user_decides() {
+        for allow in [true, false] {
+            let a = Access::open(None).unwrap();
+            let (t, _) = a.issue_token(0);
+            let preview = a.redeem(&t, "x", 1).unwrap();
+            let safari = a.redeem(&t, "x", 2).unwrap();
+            assert_eq!(a.pending(2).unwrap(), safari.approval, "the newest one is shown");
+            assert!(
+                !a.decide(&preview.approval.id, true, 3),
+                "an answer to the old number does not count for the new one"
+            );
+            assert_eq!(a.claim(&preview.secret, 3).unwrap(), Claim::Refused);
+            assert!(a.token_open(3) && a.decide(&safari.approval.id, allow, 3));
+            assert!(!a.token_open(4) && !a.token_ok(&t, 4) && a.redeem(&t, "x", 4).is_none(), "used up");
+            assert_eq!(matches!(a.claim(&safari.secret, 4).unwrap(), Claim::Approved { .. }), allow);
+        }
+    }
+
+    #[test]
+    fn a_link_cannot_ask_without_end() {
+        let a = Access::open(None).unwrap();
+        let (t, _) = a.issue_token(0);
+        for _ in 0..ASKS {
+            assert!(a.redeem(&t, "x", 1).is_some());
+        }
+        assert!(a.redeem(&t, "x", 1).is_none() && !a.token_open(1));
+        assert!(a.pending(1).is_some(), "the last request can still be allowed");
     }
 
     #[test]
@@ -329,9 +373,10 @@ mod tests {
         let (t, end) = a.issue_token(0);
         a.extend_token(10);
         assert!(a.token_ok(&t, end + 1) && !a.token_ok(&t, 10 + SETUP_SECS));
-        assert!(a.redeem(&t, "x", end + 1).is_some());
+        let k = a.redeem(&t, "x", end + 1).unwrap();
+        assert!(a.decide(&k.approval.id, true, end + 1));
         a.extend_token(end + 2);
-        assert!(!a.token_ok(&t, end + 3), "still single use");
+        assert!(!a.token_ok(&t, end + 3), "a used code stays used");
         let (t, end) = a.issue_token(0);
         a.extend_token(end);
         assert!(!a.token_ok(&t, end), "an expired code stays expired");

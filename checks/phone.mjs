@@ -10,8 +10,8 @@ HTMLMediaElement.prototype.canPlayType=()=>'';window.asked=[];window.sent=[];win
 const cv=document.createElement('canvas');cv.width=360;cv.height=640;const g=cv.getContext("2d");g.scale(1/3,1/3);let hue=0,zz=1;setInterval(()=>{const a=g.createLinearGradient(0,0,1080,1920);a.addColorStop(0,'#3a4a6a');a.addColorStop(1,'#c08a6a');g.fillStyle=a;g.fillRect(0,0,1080,1920);g.fillStyle='#e8c8a8';g.beginPath();g.arc(540,820,210*zz,0,7);g.fill();g.fillStyle='#2a3550';g.fillRect(540-330*zz,1060,660*zz,900)},100);
 const open=d=>{const s=cv.captureStream(30),t=s.getVideoTracks()[0];let set={deviceId:d.deviceId,zoom:1,torch:false,whiteBalanceMode:'continuous',width:1080,height:1920,frameRate:30};asked.push('open '+d.label);zz=1;
  t.getSettings=()=>({...set});t.getCapabilities=()=>FIREFOX?{}:({zoom:{min:d.min,max:10},torch:d.f==='user'?undefined:true,whiteBalanceMode:['manual','continuous']});t.applyConstraints=async c=>{const x=c.advanced[0];asked.push(JSON.stringify(x));await new Promise(r=>setTimeout(r,delay));Object.assign(set,x);if(x.zoom)zz=x.zoom};return s};
-Object.defineProperty(navigator,'mediaDevices',{value:{enumerateDevices:async()=>LENS,getUserMedia:async c=>{const v=c.video;window.constraints=v;if(window.busy-->0)throw new DOMException('','NotReadableError');await new Promise(r=>setTimeout(r,150));return open(LENS.find(l=>l.deviceId===v.deviceId?.exact)||LENS[ANDROID?2:5])}}});
-window.WebSocket=class{constructor(){this.readyState=0;window.sock=this;setTimeout(()=>{this.readyState=1;this.onopen();this.onmessage({data:JSON.stringify({t:'welcome',want:{mode:'call',width:1920,height:1080,fps:30,lens:null,zoom:null,torch:false,whiteBalanceLocked:false,startKbps:6000,maxKbps:12000}})})},50)}send(m){sent.push(JSON.parse(m))}close(){this.readyState=3}};
+Object.defineProperty(navigator,'mediaDevices',{value:{enumerateDevices:async()=>LENS,getUserMedia:async c=>{const v=c.video;window.constraints=v;if(window.busy-->0)throw new DOMException('','NotReadableError');await new Promise(r=>setTimeout(r,150));if(window.silent)await new Promise(()=>{});return open(LENS.find(l=>l.deviceId===v.deviceId?.exact)||LENS[ANDROID?2:5])}}});
+window.WebSocket=class{constructor(){this.readyState=0;window.sock=this;setTimeout(()=>{if(window.off){this.readyState=3;return this.onclose()}this.readyState=1;this.onopen();this.onmessage({data:JSON.stringify({t:'welcome',want:{mode:'call',width:1920,height:1080,fps:30,lens:null,zoom:null,torch:false,whiteBalanceLocked:false,startKbps:6000,maxKbps:12000}})})},50)}send(m){sent.push(JSON.parse(m))}close(){this.readyState=3}};
 window.encoder=true;RTCRtpSender.getCapabilities=()=>({codecs:window.encoder?[{mimeType:'video/H264',clockRate:90000,sdpFmtpLine:'packetization-mode=1;profile-level-id=42e01f'}]:[{mimeType:'video/VP8',clockRate:90000}]});
 Object.defineProperty(navigator,'permissions',{value:{query:async()=>({state:'prompt'})}});
 `
@@ -37,7 +37,8 @@ const setupPage = fs
   .replaceAll('{{NAME}}', 'Iris Local CA 1A2B3C')
   .replaceAll('{{HTTPS}}', '192.168.1.20:8443')
 let downloads = 0,
-  allowed = false
+  allowed = false,
+  asks = 0
 let standalone = false,
   android = false,
   cookie = true,
@@ -69,6 +70,7 @@ const srv = http
     }
     if (q.url.startsWith('/api/v1/pair')) {
       if (q.method === 'POST') {
+        asks++
         q.on('data', d => {
           named = JSON.parse(d).name
           r.end('{"digits":"4821"}')
@@ -115,6 +117,8 @@ await b.until("document.querySelectorAll('.digits b').length===4")
 await b.sleep(700)
 await b.shot(D + '/out/m-pair.png')
 ok('an iPhone says so', named === 'iPhone', named)
+ok('the link stays, so Safari can open it from a preview', await b.ev("location.pathname==='/pair/ab12'"))
+ok('and the page says so', await b.ev("/Safari button/.test(document.querySelector('#text').textContent)"))
 const way = () => b.ev("[...document.querySelectorAll('#way i')].map(x=>x.className||'-').join()")
 ok('two parts through Tailscale', (await way()) === 'now,-', await way())
 await b.send('Page.navigate', { url: url + '/pair/ab13#guided' })
@@ -124,9 +128,39 @@ allowed = true
 await b.send('Page.navigate', { url: url + '/pair/ab14#guided' })
 await b.until("document.querySelector('#title').textContent==='Last step: your camera'")
 ok('the camera is the last part', (await way()) === 'done,done,now', await way())
+ok('the used code left the address', await b.ev("location.pathname==='/'"))
 await b.sleep(600)
 await b.shot(D + '/out/m-last.png')
 allowed = false
+// inside another app's preview
+asks = 0
+await b.send('Emulation.setUserAgentOverride', { userAgent: IPHONE.replace(/ Version.*/, ' Mobile/15E148') })
+await b.send('Page.navigate', { url: url + '/pair/ab15' })
+await b.until("document.querySelector('#title').textContent==='Open this in Safari'")
+await b.sleep(400)
+await b.shot(D + '/out/m-preview.png')
+ok('a preview does not ask the PC by itself', asks === 0 && (await b.ev("location.pathname==='/pair/ab15'")))
+await b.ev("document.querySelector('#more').click()")
+await b.until("document.querySelectorAll('.digits b').length===4")
+ok('but can go on there', asks === 1)
+await b.send('Emulation.setUserAgentOverride', { userAgent: IPHONE })
+// a button never just does nothing
+const title = () => b.ev("document.querySelector('#title').textContent")
+await b.send('Page.navigate', { url })
+await b.sleep(400)
+await b.ev("window.silent=true;document.querySelector('#go').click()")
+await b.until("document.querySelector('#title').textContent==='Allow the camera'")
+await b.sleep(400)
+await b.shot(D + '/out/m-silent.png')
+ok('a camera that never answers has a way on', await b.ev("!document.querySelector('#go').disabled"), await title())
+await b.send('Page.navigate', { url: url + '/?' })
+await b.sleep(400)
+await b.ev("window.off=true;document.querySelector('#go').click()")
+await b.until("document.querySelector('#title').textContent==='Can\\'t reach your PC'")
+ok('neither does a PC that is gone', await b.ev("!document.querySelector('#go').disabled"))
+await b.ev('window.off=false')
+await b.until("document.body.dataset.view==='live'")
+ok('and it goes on by itself once the PC is back', true)
 // the first page at home, before the iPhone trusts the PC
 const fits = () =>
   b.ev(

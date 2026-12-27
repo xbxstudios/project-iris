@@ -15,7 +15,7 @@ import {
 } from './camera'
 import { connectOnce, disconnect, resume, sendTrack, tune } from './connection'
 import { draw } from './controls'
-import { $, android, card, dot, reload, standalone } from './page'
+import { $, android, browser, card, dot, hasCamera, reload, standalone } from './page'
 import { sheet } from './sheet'
 
 export let running = false
@@ -43,8 +43,13 @@ export function ended(title: string, text: string, button?: string) {
 
 const nameOf = (e: unknown) => (e as DOMException).name,
   denied = (e: unknown) => nameOf(e) === 'NotAllowedError'
+const NO_CAMERA = 'NoCamera',
+  elsewhere = `Scan a new code on your PC and open it in ${browser}.`
 function cameraError(e: unknown) {
-  if (denied(e)) {
+  if (nameOf(e) === NO_CAMERA) {
+    set('failed', NO_CAMERA)
+    card("This browser can't use the camera", elsewhere)
+  } else if (denied(e)) {
     set('denied')
     card(
       'The camera is blocked',
@@ -115,10 +120,25 @@ export async function begin() {
   $('go').disabled = true
   running = true
   note('starting', null)
+  // A preview may never ask for the camera, and never say so either.
+  const silent = setTimeout(
+    () =>
+      card(
+        'Allow the camera',
+        `Choose Allow when your phone asks. If it doesn’t ask: ${elsewhere}`,
+        'Try again',
+        reload,
+      ),
+    5000,
+  )
   try {
+    if (!hasCamera) throw new DOMException('This browser has no camera', NO_CAMERA)
     await openCamera()
+    clearTimeout(silent)
     note('live')
+    card('Connecting to your PC', 'One moment.')
   } catch (e) {
+    clearTimeout(silent)
     // Tells the PC why there is no picture. If it isn't connected yet, the first report after that does.
     cameraError(e)
   }

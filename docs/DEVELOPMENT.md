@@ -99,6 +99,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **Scenes** send lens and zoom in one `camera` command, because a lens on its own starts at its default zoom. `target` in `scenes.tsx` decides which lens stands in for a missing one, and `limit` in `control/phone.rs` takes over the zoom that the phone really reached.
 - **Onboarding:** `onboarding.tsx`, shown until the first picture and never to someone with a paired phone. `?s=firstRun` starts it, `?s=setPhone` and the other `set…` states open one screen. `welcomed` in the saved preferences ends it.
 - **One code at home:** its address is `http://…:8480/start/<setup token>#<pairing token>`. The page (`apps/phone/setup.js`) asks the secure address until the phone trusts it, then goes there. Browsers never send what is behind the `#`.
+- **Pairing link:** it can ask up to five times until the user decides, because scanners open it in a preview with cookies of its own before Safari gets it. So the page keeps the address until it is paired, and the controller keeps the code while a number is on screen.
 - **Tailscale's state** is asked for before the user chose anything, because that publishes nothing. The certificate, which publishes the PC's name, only after.
 - **Home Screen app:** iOS keeps its cookies apart from Safari's, so pairing passes over through a single-use link.
 - **Recording times** come from the camera, not from arrival. Opening the encoder takes about 0.4 s and must not hold the engine's lock.

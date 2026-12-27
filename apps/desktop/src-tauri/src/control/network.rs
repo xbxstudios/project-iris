@@ -148,7 +148,8 @@ impl Control {
             return;
         }
         let ip = https.ip();
-        if now + 5 < self.steps_until && self.steps.as_ref().is_some_and(|s| s.url.contains(&format!("//{ip}:"))) {
+        let open = now + 5 < self.steps_until && self.access.token_open(now);
+        if open && self.steps.as_ref().is_some_and(|s| s.url.contains(&format!("//{ip}:"))) {
             return;
         }
         match self.server.offer_certificate(Some((ip, port).into()), &self.ca.name, Some(https)) {
@@ -177,7 +178,7 @@ impl Control {
         if self.steps_open {
             return;
         }
-        if self.code.as_ref().is_some_and(|c| now + 5 < c.expires) {
+        if self.access.token_open(now) && self.code.as_ref().is_some_and(|c| now + 5 < c.expires) {
             return;
         }
         // Nothing is shown while the chosen way is not ready.
