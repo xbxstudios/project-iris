@@ -4,11 +4,11 @@
 
 | Workflow | Starts | Does |
 | --- | --- | --- |
-| [Release Please](../.github/workflows/release-please.yml) | On pushes to `main` | Updates the release pull request. Once it is merged, tags the version, creates a draft release and starts **Release**. |
-| [Release](../.github/workflows/release.yml) | From Release Please, or by hand with an existing tag | Checks the tag, runs **Checks** on it, builds and signs the installer, publishes the draft |
-| [Checks](../.github/workflows/checks.yml) | From Release, or by hand | Version, formatting, type check, interface build and all Rust tests, on Windows and Linux |
+| [Prepare release](../.github/workflows/release-please.yml) | On pushes to `main` | Updates the release pull request. Once it is merged, tags the version, creates a draft release and starts **Publish release**. |
+| [Publish release](../.github/workflows/release.yml) | From Prepare release, or by hand with an existing tag | Checks the tag, runs **Checks** on it, builds and signs the installer, publishes the draft |
+| [Checks](../.github/workflows/checks.yml) | From Publish release, or by hand | Version, formatting, type check, interface build and all Rust tests, on Windows and Linux |
 
-If something fails, the release stays a draft and no app sees it. Run the failed jobs again, or run **Release** by hand with the tag.
+If something fails, the release stays a draft and no app sees it. Run the failed jobs again, or run **Publish release** by hand with the tag.
 
 ## Version numbers
 
@@ -38,19 +38,14 @@ Messages without such a beginning are ignored. release-please changes the versio
 
 ## Turning it on
 
-Off until you want releases, so pushes cost nothing. After the list under [Before the first release](#before-the-first-release):
+Off until you want releases. After the list under [Before the first release](#before-the-first-release):
 
 1. Turn Actions on for the repository, under **Settings**, **Actions**, **General**. Under **Workflow permissions** there, allow GitHub Actions to create pull requests. The organization may have to allow it first.
 2. Under **Settings**, **Secrets and variables**, **Actions**, **Variables**, add `RELEASES_ENABLED` with the value `true`.
 
-## Try the workflows first
+## What Checks can't see
 
-**Checks** and the release flow have never run on GitHub in their current form, because Actions is turned off to save minutes. The owner decides when to turn it on. Until then, only [actionlint](https://github.com/rhysd/actionlint) has checked the files, and release-please's own code was seen raising the version in `Cargo.toml` and `Cargo.lock`.
-
-1. **Run Checks with its exact `cargo test` command on the PC**, for the time and to see that all tests pass with unoptimized dependencies. If the video tests get too slow, give only the packages they need `opt-level=2`.
-2. **Run Checks twice on GitHub**, by hand. Before, a run without a cache took 22 minutes. The second run shows what the cache saves. Look whether `aws-lc-sys` is compiled again there: it was once, despite the cache, and took about 3 minutes. The cause is unknown, `CARGO_LOG=cargo::core::compiler::fingerprint=info` names it.
-3. **The Linux job** in Checks has never run either. A failure there also stops a release, although only Windows gets one.
-4. **Try the release flow** once the list under [Before the first release](#before-the-first-release) is done and the owner agrees: `RELEASES_ENABLED`, the release pull request (does it say 1.0.0?), the draft, the installer, `latest.json`, and an update from an installed version.
+GitHub's machines have no graphics card, camera or phone. The tests notice that and leave out how fast 4K is recorded and how the OBS feed looks once decoded. **Run `pnpm test` on a PC with a graphics card before a release**, and try the installer there.
 
 ## Installer on your own PC
 

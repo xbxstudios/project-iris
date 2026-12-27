@@ -125,7 +125,7 @@ impl Recording {
             let m = m.unwrap();
             m.ResetDevice(dev, token)?;
             let raw = video(&MFVideoFormat_NV12, size, fps)?;
-            let open = |hardware: bool| -> Result<Sink> {
+            let open = |hardware: bool, in_order: bool| -> Result<Sink> {
                 let w = writer(&half, &MFTranscodeContainerType_FMPEG4, |a| {
                     a.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, hardware as u32)?;
                     if hardware {
@@ -139,13 +139,26 @@ impl Recording {
                 // A fragment starts at a full picture, so this is also what a crash can cost.
                 out.SetUINT32(&MF_MT_MAX_KEYFRAME_SPACING, fps * 2)?;
                 let stream = w.AddStream(&out)?;
-                w.SetInputMediaType(stream, &raw, None)?;
+                let mut a = None;
+                MFCreateAttributes(&mut a, 1)?;
+                let a = a.unwrap();
+                if in_order {
+                    // Windows' own encoder otherwise stores pictures out of order (B-frames), and gets their times wrong
+                    // when they arrive unevenly.
+                    a.SetUINT32(&CODECAPI_AVEncMPVDefaultBPictureCount, 0)?;
+                }
+                w.SetInputMediaType(stream, &raw, &a)?;
                 w.BeginWriting()?;
                 Ok(Sink { w, stream, _manager: m.clone() })
             };
             // Some PCs have no usable hardware encoder. Windows' own one is slower but always there.
-            let sink = if cfg!(test) && SOFTWARE.get() { open(false) } else { open(true).or_else(|_| open(false)) }
-                .context("Windows can’t encode video of this size")?;
+            let sink = if cfg!(test) && SOFTWARE.get() {
+                open(false, true)
+            } else {
+                // A hardware encoder may not know the setting.
+                open(true, true).or_else(|_| open(true, false)).or_else(|_| open(false, true))
+            }
+            .context("Windows can’t encode video of this size")?;
             let frames = textures(&m, &raw)?;
             let (tx, rx) = sync_channel(8);
             let path = path.to_owned();
