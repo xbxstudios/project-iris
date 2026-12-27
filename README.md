@@ -10,11 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="apps/desktop/src-tauri/Cargo.toml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Tauri-2-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=tauri&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="Tauri 2" src="https://shieldcn.dev/badge/Tauri-2-71717a.svg?variant=secondary&amp;mode=light&amp;logo=tauri&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
-  <a href="Cargo.toml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Rust-1.99-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=rust&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="Rust 1.99" src="https://shieldcn.dev/badge/Rust-1.99-71717a.svg?variant=secondary&amp;mode=light&amp;logo=rust&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
-  <a href="apps/desktop/package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/React-19.3-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=react&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="React 19.3" src="https://shieldcn.dev/badge/React-19.3-71717a.svg?variant=secondary&amp;mode=light&amp;logo=react&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
-  <a href="apps/desktop/package.json"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/TypeScript-7-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=typescript&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="TypeScript 7" src="https://shieldcn.dev/badge/TypeScript-7-71717a.svg?variant=secondary&amp;mode=light&amp;logo=typescript&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
-  <a href="#install"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Windows_11-Linux-71717a.svg?variant=secondary&amp;mode=dark&amp;logo=lu:AppWindow&amp;logoColor=d4d4d8&amp;font=inter&amp;size=sm" /><img alt="Windows 11 and Linux" src="https://shieldcn.dev/badge/Windows_11-Linux-71717a.svg?variant=secondary&amp;mode=light&amp;logo=lu:AppWindow&amp;logoColor=3f3f46&amp;font=inter&amp;size=sm" /></picture></a>
+  <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/license-MIT-71717a.svg?variant=secondary&amp;mode=dark&amp;font=inter&amp;size=sm" /><img alt="License: MIT" src="https://shieldcn.dev/badge/license-MIT-71717a.svg?variant=secondary&amp;mode=light&amp;font=inter&amp;size=sm" /></picture></a>
 </p>
 
 <p align="center">
@@ -72,4 +68,4 @@ Trying Iris on real devices helps most right now. [CONTRIBUTING.md](CONTRIBUTING
 
 [MIT](LICENSE). The icons are by [Nucleo](https://nucleoapp.com) and keep [their own license](https://nucleoapp.com/license).
 
-<p align="center"><sub>Badges by <a href="https://shieldcn.dev/">shieldcn</a>.</sub></p>
+<p align="center"><sub>Badge by <a href="https://shieldcn.dev/">shieldcn</a>.</sub></p>
