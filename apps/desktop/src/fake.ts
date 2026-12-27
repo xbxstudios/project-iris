@@ -1,62 +1,214 @@
 // Development only: lets the interface run in a normal browser, in any state. Try ?s=approval.
 import type { Api, Lens, State, Phase, Look } from './api'
 const q = new URLSearchParams(location.search)
-const qr = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h2v1H6zM5 7h2v1H5z"/></svg>'
-const lens = (id: string, kind: Lens['kind'], factor: number | null): Lens => ({ id, label: id, front: kind === 'front', kind, factor })
+const qr =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h2v1H6zM5 7h2v1H5z"/></svg>'
+const lens = (id: string, kind: Lens['kind'], factor: number | null): Lens => ({
+  id,
+  label: id,
+  front: kind === 'front',
+  kind,
+  factor,
+})
 const base: State = {
-  app: 'Iris', linux: q.has('linux'), phase: 'live', problem: null, code: null, steps: null, approval: null, connected: 'a',
+  app: 'Iris',
+  linux: q.has('linux'),
+  phase: 'live',
+  problem: null,
+  code: null,
+  steps: null,
+  approval: null,
+  connected: 'a',
   devices: [{ id: 'a', name: 'iPhone', added: 1766700000, lastSeen: 1766700000 }],
-  camera: { status: 'live', lenses: [lens('Auto', 'auto', 1), lens('Ultra wide', 'ultraWide', .5), lens('Main', 'wide', 1), lens('Telephoto', 'telephoto', 3), lens('Front', 'front', 1)], lens: 'Auto', zoomRange: { min: .5, max: 10, step: .1 }, zoom: 1, torchAvailable: true, torch: false, whiteBalanceLock: true, whiteBalanceLocked: false, width: 1920, height: 1080, fps: 30 },
-  want: { mode: 'call', width: 1920, height: 1080, fps: 30, lens: 'Auto', zoom: 1, torch: false, whiteBalanceLocked: false },
+  camera: {
+    status: 'live',
+    lenses: [
+      lens('Auto', 'auto', 1),
+      lens('Ultra wide', 'ultraWide', 0.5),
+      lens('Main', 'wide', 1),
+      lens('Telephoto', 'telephoto', 3),
+      lens('Front', 'front', 1),
+    ],
+    lens: 'Auto',
+    zoomRange: { min: 0.5, max: 10, step: 0.1 },
+    zoom: 1,
+    torchAvailable: true,
+    torch: false,
+    whiteBalanceLock: true,
+    whiteBalanceLocked: false,
+    width: 1920,
+    height: 1080,
+    fps: 30,
+  },
+  want: {
+    mode: 'call',
+    width: 1920,
+    height: 1080,
+    fps: 30,
+    lens: 'Auto',
+    zoom: 1,
+    torch: false,
+    whiteBalanceLocked: false,
+  },
   stats: { width: 1920, height: 1080, fps: 30, kbps: 4200, receiveMs: 3, rttMs: 9, lossPercent: 0, path: 'local' },
-  picture: [1920, 1080], useTailscale: true, useLocal: true, prefer: 'local', tailscale: { state: 'ready', name: 'my-pc.example.ts.net' }, lan: '192.168.1.20', canCloseCode: false, webcam: { status: q.get('webcam') as State['webcam']['status'] ?? 'ready', inUse: q.has('used'), problem: null, name: q.has('long') ? 'Iris (Windows virtuelle Kamera)' : 'Iris' }, firewallBlocks: q.has('blocked'), startsWithWindows: false, version: '0.1.0', update: { is: 'idle' }, updatesItself: true, capture: { recording: (q.get('rec') ?? 'off') as State['capture']['recording'], seconds: 754, folder: 'C:\\Users\\you\\Videos\\Iris', room: q.has('low') ? 240 : 52000, low: q.has('low'), saved: null, count: 0 },
-  feed: null, feedWatched: false,
+  picture: [1920, 1080],
+  useTailscale: true,
+  useLocal: true,
+  prefer: 'local',
+  tailscale: { state: 'ready', name: 'my-pc.example.ts.net' },
+  lan: '192.168.1.20',
+  canCloseCode: false,
+  webcam: {
+    status: (q.get('webcam') as State['webcam']['status']) ?? 'ready',
+    inUse: q.has('used'),
+    problem: null,
+    name: q.has('long') ? 'Iris (Windows virtuelle Kamera)' : 'Iris',
+  },
+  firewallBlocks: q.has('blocked'),
+  startsWithWindows: false,
+  version: '0.1.0',
+  update: { is: 'idle' },
+  updatesItself: true,
+  capture: {
+    recording: (q.get('rec') ?? 'off') as State['capture']['recording'],
+    seconds: 754,
+    folder: 'C:\\Users\\you\\Videos\\Iris',
+    room: q.has('low') ? 240 : 52000,
+    low: q.has('low'),
+    saved: null,
+    count: 0,
+  },
+  feed: null,
+  feedWatched: false,
 }
-const code: State['code'] = { url: 'https://192.168.1.20:8443/pair/0123456789abcdef0123456789abcdef', qr, via: 'local', expires: 0 }
+const code: State['code'] = {
+  url: 'https://192.168.1.20:8443/pair/0123456789abcdef0123456789abcdef',
+  qr,
+  via: 'local',
+  expires: 0,
+}
 const off = { camera: null, stats: null, connected: null, picture: null }
 const variants: Record<string, Partial<State>> = {
-  firstRun: { ...off, devices: [], useTailscale: false, useLocal: false, prefer: null, tailscale: null }, waiting: { ...off, code },
-  waitingTailscale: { ...off, prefer: 'tailscale', tailscale: { state: 'noHttps', name: 'my-pc.example.ts.net' } }, steps: { ...off, steps: { url: 'http://192.168.1.20:8480/ca/0123456789abcdef', qr, name: 'Iris Local CA 1A2B3C' } },
-  approval: { ...off, approval: { id: 'x', name: 'iPhone', digits: '4821' } }, connecting: off, weak: { stats: { ...base.stats!, fps: 14, kbps: 900, lossPercent: 9, rttMs: 210 } },
-  error: { ...off, problem: "Iris can't open its phone connection: port 8443 on 192.168.1.20 is not available. Another program may be using it." },
+  firstRun: { ...off, devices: [], useTailscale: false, useLocal: false, prefer: null, tailscale: null },
+  waiting: { ...off, code },
+  waitingTailscale: { ...off, prefer: 'tailscale', tailscale: { state: 'noHttps', name: 'my-pc.example.ts.net' } },
+  steps: { ...off, steps: { url: 'http://192.168.1.20:8480/ca/0123456789abcdef', qr, name: 'Iris Local CA 1A2B3C' } },
+  approval: { ...off, approval: { id: 'x', name: 'iPhone', digits: '4821' } },
+  connecting: off,
+  weak: { stats: { ...base.stats!, fps: 14, kbps: 900, lossPercent: 9, rttMs: 210 } },
+  error: {
+    ...off,
+    problem:
+      "Iris can't open its phone connection: port 8443 on 192.168.1.20 is not available. Another program may be using it.",
+  },
 }
-let s: State, tell: (s: State) => void = () => {}
-const named = (n: string): State => ({ ...base, ...variants[n], phase: (n === 'steps' || n === 'waitingTailscale' ? 'waiting' : n) as Phase })
+let s: State,
+  tell: (s: State) => void = () => {}
+const named = (n: string): State => ({
+  ...base,
+  ...variants[n],
+  phase: (n === 'steps' || n === 'waitingTailscale' ? 'waiting' : n) as Phase,
+})
 s = named(q.get('s') ?? 'live')
-const set = (p: Partial<State>) => { s = { ...s, ...p }; tell(s) }
+const set = (p: Partial<State>) => {
+  s = { ...s, ...p }
+  tell(s)
+}
 let look: Partial<Look> = {}
 const calls: unknown[] = []
-Object.assign(window, { fake: { set, go: (n: string) => { s = named(n); tell(s) }, calls, look: () => look } })
+Object.assign(window, {
+  fake: {
+    set,
+    go: (n: string) => {
+      s = named(n)
+      tell(s)
+    },
+    calls,
+    look: () => look,
+  },
+})
 export const fake: Api = {
-  subscribe(f) { tell = f; f(s) },
+  subscribe(f) {
+    tell = f
+    f(s)
+  },
   send(c) {
     calls.push(c)
-    if (c.do === 'webcamSetUp') { set({ webcam: { ...s.webcam, status: 'working' } }); setTimeout(() => set({ webcam: { ...s.webcam, status: 'ready' } }), 600) }
+    if (c.do === 'webcamSetUp') {
+      set({ webcam: { ...s.webcam, status: 'working' } })
+      setTimeout(() => set({ webcam: { ...s.webcam, status: 'ready' } }), 600)
+    }
     if (c.do === 'firewallAllow') setTimeout(() => set({ firewallBlocks: false }), 300)
     if (c.do === 'startWithWindows') set({ startsWithWindows: c.on })
     if (c.do === 'feed') set({ feed: c.on ? 'http://127.0.0.1:8481/0123456789abcdef0123456789abcdef' : null })
     if (c.do === 'connection') set(c.via === 'local' ? { useLocal: c.on } : { useTailscale: c.on })
-    if (c.do === 'record') { const x = s.capture; if (c.on) set({ capture: { ...x, recording: 'on', seconds: 0 } }); else { set({ capture: { ...x, recording: 'saving' } }); setTimeout(() => set({ capture: { ...s.capture, recording: 'off', count: s.capture.count + 1, saved: 'Iris 1.mp4' } }), 400) } }
-    if (c.do === 'snapshot') setTimeout(() => set({ capture: { ...s.capture, count: s.capture.count + 1, saved: 'Iris 1.png' } }), 80)
-    if (c.do === 'updateCheck') { set({ update: { is: 'checking' } }); setTimeout(() => set({ update: { is: 'downloading', version: '0.2.0', percent: 40 } }), 300); setTimeout(() => set({ update: { is: 'ready', version: '0.2.0' } }), 900) }
+    if (c.do === 'record') {
+      const x = s.capture
+      if (c.on) set({ capture: { ...x, recording: 'on', seconds: 0 } })
+      else {
+        set({ capture: { ...x, recording: 'saving' } })
+        setTimeout(
+          () => set({ capture: { ...s.capture, recording: 'off', count: s.capture.count + 1, saved: 'Iris 1.mp4' } }),
+          400,
+        )
+      }
+    }
+    if (c.do === 'snapshot')
+      setTimeout(() => set({ capture: { ...s.capture, count: s.capture.count + 1, saved: 'Iris 1.png' } }), 80)
+    if (c.do === 'updateCheck') {
+      set({ update: { is: 'checking' } })
+      setTimeout(() => set({ update: { is: 'downloading', version: '0.2.0', percent: 40 } }), 300)
+      setTimeout(() => set({ update: { is: 'ready', version: '0.2.0' } }), 900)
+    }
     if (c.do === 'updateInstall') set({ update: { is: 'installing', version: '0.2.0' } })
     if (c.do === 'updateByItself') set({ updatesItself: c.on })
     if (c.do === 'webcamRemove') set({ webcam: { ...s.webcam, status: 'missing' } })
-    if (c.do === 'camera' && c.lens && c.lens !== s.want.lens) { const m = c.lens === 'Auto' ? .5 : 1; set({ want: { ...s.want, lens: c.lens, zoom: null }, camera: s.camera && { ...s.camera, lens: c.lens, zoom: 1, zoomRange: { min: m, max: 10, step: .1 }, torchAvailable: c.lens !== 'Front' } }) }
-    else if (c.do === 'camera') set({ want: { ...s.want, ...c }, camera: s.camera && { ...s.camera, ...c } })
-    if (c.do === 'mode') set({ want: { ...s.want, mode: c.mode, ...{ call: { width: 1920, height: 1080 }, studio: { width: 3840, height: 2160 }, remote: { width: 1280, height: 720 } }[c.mode], fps: 30 } })
+    if (c.do === 'camera' && c.lens && c.lens !== s.want.lens) {
+      const m = c.lens === 'Auto' ? 0.5 : 1
+      set({
+        want: { ...s.want, lens: c.lens, zoom: null },
+        camera: s.camera && {
+          ...s.camera,
+          lens: c.lens,
+          zoom: 1,
+          zoomRange: { min: m, max: 10, step: 0.1 },
+          torchAvailable: c.lens !== 'Front',
+        },
+      })
+    } else if (c.do === 'camera') set({ want: { ...s.want, ...c }, camera: s.camera && { ...s.camera, ...c } })
+    if (c.do === 'mode')
+      set({
+        want: {
+          ...s.want,
+          mode: c.mode,
+          ...{
+            call: { width: 1920, height: 1080 },
+            studio: { width: 3840, height: 2160 },
+            remote: { width: 1280, height: 720 },
+          }[c.mode],
+          fps: 30,
+        },
+      })
     if (c.do === 'size') set({ want: { ...s.want, width: c.width, height: c.height, fps: c.fps } })
     if (c.do === 'showCode') set({ phase: 'waiting', code: { ...code!, via: c.via ?? 'local' }, canCloseCode: true })
-    if (c.do === 'hideCode') s = named('live'), tell(s)
+    if (c.do === 'hideCode') ((s = named('live')), tell(s))
     if (c.do === 'revoke') set({ devices: s.devices.filter(d => d.id !== c.id) })
-    if (c.do === 'rename') set({ devices: s.devices.map(d => d.id === c.id ? { ...d, name: c.name } : d) })
+    if (c.do === 'rename') set({ devices: s.devices.map(d => (d.id === c.id ? { ...d, name: c.name } : d)) })
   },
   prefs: async () => JSON.parse(localStorage.getItem('prefs') ?? 'null'),
   savePrefs: p => localStorage.setItem('prefs', JSON.stringify(p)),
-  look: l => { look = l }, place: p => { calls.push({ do: 'place', ...p }) },
+  look: l => {
+    look = l
+  },
+  place: p => {
+    calls.push({ do: 'place', ...p })
+  },
   async thumb() {
-    const width = 240, height = 135, rgba = new Uint8ClampedArray(width * height * 4)
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) rgba.set([60 + x / 2, 70 + y, 120, 255], (y * width + x) * 4)
+    const width = 240,
+      height = 135,
+      rgba = new Uint8ClampedArray(width * height * 4)
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) rgba.set([60 + x / 2, 70 + y, 120, 255], (y * width + x) * 4)
     return { width, height, rgba }
   },
 }
