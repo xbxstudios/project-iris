@@ -219,7 +219,14 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
   useEffect(() => {
     if (s.problem && s.phase !== 'error') say(s.problem)
   }, [s.problem, s.phase, say])
-  const notice = s.phase === 'weak' ? 'Weak connection. The picture may lose detail.' : toast.t
+  const weak = s.phase === 'weak',
+    kept = useRef('')
+  // News goes first, also on a weak connection. The last text stays while the pill fades.
+  const notice = (kept.current = toast.on
+    ? toast.t
+    : weak
+      ? 'Weak connection. The picture may lose detail.'
+      : kept.current)
 
   const rail = useRef<HTMLElement>(null),
     body = useRef<HTMLDivElement>(null),
@@ -294,6 +301,19 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
   const [color, text] = STATUS[s.phase],
     name = s.devices.find(d => d.id === s.connected)?.name ?? 'Phone',
     t = s.stats
+  const stats =
+    live && t?.width
+      ? [
+          `${t.width} × ${t.height}`,
+          `${t.fps.toFixed(0)} fps`,
+          rate(t.kbps),
+          t.rttMs != null && `${Math.round(t.rttMs)} ms round trip`,
+          t.path === 'tailscale' && 'Tailscale',
+          s.webcam.inUse && 'Webcam in use',
+        ]
+          .filter(Boolean)
+          .join('  ·  ')
+      : ''
   const win =
     <T extends 'minimize' | 'toggleMaximize' | 'close'>(k: T) =>
     () =>
@@ -315,7 +335,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
         <b data-tauri-drag-region>{s.app}</b>
         <span className="status" role="status" data-tauri-drag-region>
           <i className={'dot ' + color} />
-          {s.phase === 'live' ? `${name} ${text}` : text}
+          <span data-tauri-drag-region>{s.phase === 'live' ? `${name} ${text}` : text}</span>
         </span>
         <div className="wbtns">
           <button aria-label="Minimize" tabIndex={-1} onClick={win('minimize')}>
@@ -412,7 +432,7 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
             </div>
           )}
           <div className="top" data-ride="0 0">
-            <div className={'pill glass' + (toast.on || s.phase === 'weak' ? ' on' : '')} role="status">
+            <div className={'pill glass' + (toast.on || weak ? ' on' : '')} role="status">
               {notice}
             </div>
           </div>
@@ -430,19 +450,8 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
         }}
       />
       <footer className="dock" style={{ left, right: RIGHT, height: BOTTOM }}>
-        <span className="stats">
-          {live && t?.width
-            ? [
-                `${t.width} × ${t.height}`,
-                `${t.fps.toFixed(0)} fps`,
-                rate(t.kbps),
-                t.rttMs != null && `${Math.round(t.rttMs)} ms round trip`,
-                t.path === 'tailscale' && 'Tailscale',
-                s.webcam.inUse && 'Webcam in use',
-              ]
-                .filter(Boolean)
-                .join('  ·  ')
-            : ''}
+        <span className="stats" title={stats || undefined}>
+          {stats}
         </span>
         {s.phase !== 'firstRun' && (live || held || s.capture.recording !== 'off' || !!s.capture.count) && (
           <CaptureBar {...{ s, live, say }} />
