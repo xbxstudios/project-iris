@@ -10,19 +10,31 @@
 
 If something fails, the release stays a draft and no app sees it. Run the failed jobs again, or run **Release** by hand with the tag.
 
+## Version numbers
+
+Iris follows [Semantic Versioning](https://semver.org), and **the first release is 1.0.0**. Until then `Cargo.toml` says 0.1.0, which only marks development builds. The release pull request changes it.
+
+| Part | Goes up when | Example |
+| --- | --- | --- |
+| Major | People have to do something after the update, or lose something they used | Every phone has to pair again, saved scenes no longer open, a Windows version is dropped |
+| Minor | Something new is there, and everything else goes on as before | A new recording format |
+| Patch | Something works better or again | A fixed crash |
+
+A big new feature alone is not a major version. An update that only asks for **Update webcam** isn't one either.
+
 ## Commit messages
 
 The version and the changelog come from the [commit messages](https://www.conventionalcommits.org/en/v1.0.0/) on `main`. When a pull request is squashed, its title is that message.
 
-| Message | Changelog | Version before 1.0 |
+| Message | Changelog | Version |
 | --- | --- | --- |
-| `feat: record in 4K` | New | 0.1.0 to 0.2.0 |
-| `fix: keep the zoom after reconnecting` | Fixed | 0.1.0 to 0.1.1 |
-| `perf: start the preview faster` | Faster | 0.1.0 to 0.1.1 |
-| `feat!: …` | New, marked as breaking | 0.1.0 to 0.2.0 |
+| `feat: record in 4K` | New | 1.0.0 to 1.1.0 |
+| `fix: keep the zoom after reconnecting` | Fixed | 1.0.0 to 1.0.1 |
+| `perf: start the preview faster` | Faster | 1.0.0 to 1.0.1 |
+| `feat!: …` | New, marked as breaking | 1.0.0 to 2.0.0 |
 | `docs:`, `refactor:`, `test:`, `build:`, `ci:`, `chore:` | Left out | No release on their own |
 
-Messages without such a beginning are ignored. The first release is 0.1.0. release-please changes the version in `Cargo.toml` and `Cargo.lock`; `node scripts/version.mjs` checks that they agree. A new crate also has to be added to `release-please-config.json`, and the check says so if it is missing.
+Messages without such a beginning are ignored. release-please changes the version in `Cargo.toml` and `Cargo.lock`; `node scripts/version.mjs` checks that they agree. A new crate also has to be added to `release-please-config.json`, and the check says so if it is missing.
 
 ## Turning it on
 
@@ -38,7 +50,7 @@ Off until you want releases, so pushes cost nothing. After the list under [Befor
 1. **Run Checks with its exact `cargo test` command on the PC**, for the time and to see that all tests pass with unoptimized dependencies. If the video tests get too slow, give only the packages they need `opt-level=2`.
 2. **Run Checks twice on GitHub**, by hand. Before, a run without a cache took 22 minutes. The second run shows what the cache saves. Look whether `aws-lc-sys` is compiled again there: it was once, despite the cache, and took about 3 minutes. The cause is unknown, `CARGO_LOG=cargo::core::compiler::fingerprint=info` names it.
 3. **The Linux job** in Checks has never run either. A failure there also stops a release, although only Windows gets one.
-4. **Try the release flow** once the list under [Before the first release](#before-the-first-release) is done and the owner agrees: `RELEASES_ENABLED`, the release pull request (does it say 0.1.0?), the draft, the installer, `latest.json`, and an update from an installed version.
+4. **Try the release flow** once the list under [Before the first release](#before-the-first-release) is done and the owner agrees: `RELEASES_ENABLED`, the release pull request (does it say 1.0.0?), the draft, the installer, `latest.json`, and an update from an installed version.
 
 ## Installer on your own PC
 

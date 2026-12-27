@@ -1,7 +1,7 @@
 // Checks the version. It lives in Cargo.toml ([workspace.package]): the app, its installer and the updater read it from
 // there. release-please raises it there and for our crates in Cargo.lock, so both must agree.
 //   node scripts/version.mjs                 prints it
-//   node scripts/version.mjs --tag v0.2.0    also fails unless it is the tag's
+//   node scripts/version.mjs --tag v1.2.0    also fails unless it is the tag's
 import { readFileSync } from 'node:fs'
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8').replaceAll('\r', '')
 const fail = m => {
@@ -10,7 +10,7 @@ const fail = m => {
 }
 const version = read('Cargo.toml').match(/\[workspace\.package\][^[]*?^version = "([^"]+)/m)?.[1]
 if (!/^\d+\.\d+\.\d+$/.test(version ?? ''))
-  fail(`Cargo.toml has no version like 0.2.0 in [workspace.package]: ${version}`)
+  fail(`Cargo.toml has no version like 1.2.0 in [workspace.package]: ${version}`)
 const crates = [...read('Cargo.lock').matchAll(/^name = "(iris-[^"]+)"\nversion = "([^"]+)"/gm)]
 if (!crates.length) fail('Cargo.lock has none of our crates')
 for (const [, name, v] of crates)
