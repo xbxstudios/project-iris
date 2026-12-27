@@ -38,7 +38,6 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] **Start again** in the settings leads through the setup with a phone that is already paired, and **Cancel** brings its picture back. Going through it the same way as before leaves the phone listed once, under its name.
 - [ ] **Reset** forgets the phone, which then says so. It pairs again at home after trusting the new certificate. On Windows, starting with Windows is off afterwards. Tried on Linux with a simulated phone only.
 - [ ] An installed copy with a paired phone starts as before, without the onboarding.
-- [ ] A copy from before the ID changed to `wtf.xbx.iris` keeps its phones, certificates and settings: `%LOCALAPPDATA%\dev.iris.desktop` is gone and `wtf.xbx.iris` is there instead. Right after an update it may take one more start. Tried on Linux only.
 
 ## On the PC
 

@@ -267,19 +267,8 @@ fn program() -> Result<PathBuf> {
         None => std::env::current_exe()?,
     })
 }
-fn autostart_of(id: &str) -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join("autostart").join(format!("{id}.desktop")))
-}
 fn autostart() -> Option<PathBuf> {
-    autostart_of(crate::ID)
-}
-/// The entry is named after the app's ID. Under the old name it would start the app, but could not be turned off.
-pub fn keep_autostart() {
-    if let (Some(old), Some(new)) = (autostart_of(crate::OLD_ID), autostart()) {
-        if !new.exists() {
-            let _ = std::fs::rename(old, new);
-        }
-    }
+    Some(dirs::config_dir()?.join("autostart").join("wtf.xbx.iris.desktop"))
 }
 fn entry(program: &str, args: &str) -> String {
     let mut quoted = String::new();
