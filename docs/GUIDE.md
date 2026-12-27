@@ -22,16 +22,6 @@ Open **Webcam** in the sidebar and choose **Set up webcam**. Windows asks for ad
 
 **After an update** the panel offers **Update webcam** only if the camera itself changed.
 
-**Windows 11 or Iris driver.** Under **Camera from** you choose who shows the camera to Windows. Only one is active, and you can switch at any time. Windows asks for permission each time.
-
-| | Windows 11 (default) | Iris driver |
-| --- | --- | --- |
-| Name | "Iris", but it can turn into the long one for a while | Always "Iris" |
-| Installs | The camera and the task above | The camera, a small driver and a certificate |
-| Good to know | Nothing extra to trust | Windows will trust a certificate made on your PC |
-
-Windows only takes drivers from publishers it trusts, and Iris has no paid certificate. So your PC makes one for itself, signs the driver with it and destroys the key right away. Nobody can sign anything else with it, and no other PC trusts it. Switching back or removing the webcam deletes it. If the driver doesn't work on your PC, Iris goes back to the Windows 11 camera, and `Program Files\Iris\driver-log.txt` says why. More in [webcam-driver.md](webcam-driver.md).
-
 ### Webcam on Linux
 
 Linux has no virtual cameras of its own, so Iris uses the kernel module [v4l2loopback](https://github.com/v4l2loopback/v4l2loopback).
@@ -134,7 +124,7 @@ While the GitHub repository is private, no installed app can see its releases. *
 
 ## Uninstall
 
-1. Uninstall Iris in the Windows settings. If the webcam is set up, Windows asks for permission once, to remove the webcam, its task or driver, its certificate and the firewall rule.
+1. Uninstall Iris in the Windows settings. If the webcam is set up, Windows asks for permission once, to remove the webcam, its task and the firewall rule.
 2. Tick **Delete the application data** in the uninstaller, or delete `%LOCALAPPDATA%\dev.iris.desktop` yourself. Recordings stay.
 3. If you used the home network, remove the profile on the iPhone under Settings, General, VPN & Device Management.
 

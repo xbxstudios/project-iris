@@ -2458,10 +2458,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "iris-driver"
-version = "0.1.0"
-
-[[package]]
 name = "iris-media"
 version = "0.1.0"
 dependencies = [
@@ -2471,7 +2467,6 @@ dependencies = [
  "gstreamer-video",
  "iris-camera",
  "iris-core",
- "iris-driver",
  "libc",
  "log",
  "png",
