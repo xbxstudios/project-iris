@@ -101,7 +101,9 @@ pub fn check(app: AppHandle, tx: UnboundedSender<Input>) {
     });
 }
 async fn look(app: &AppHandle, tx: &UnboundedSender<Input>) -> Result<Option<Ready>, Error> {
-    let Some(update) = app.updater()?.check().await? else { return Ok(None) };
+    let Some(update) = app.updater_builder().installer_arg(crate::VISIBLE).build()?.check().await? else {
+        return Ok(None);
+    };
     let version = update.version.clone();
     let tell = |percent| {
         let _ = tx.send(Input::Update(Status::Downloading { version: version.clone(), percent }));

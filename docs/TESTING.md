@@ -8,7 +8,7 @@ Automated tests use a simulated phone. State on 27 December 2026: the newest cod
 
 ## First on Windows
 
-The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated types, the Windows video code in its own folder, the log file and the phone page's build step were only compiled for Windows or not tried there at all. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
+The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated types, the Windows video code in its own folder, the log file, the phone page's build step and the tray icon were only compiled for Windows or not tried there at all. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
 
 - [ ] `cargo test --workspace --features tauri/custom-protocol` passes. `cargo test -p iris-media` is the part that matters most: video, webcam, recording and the feed's encoder, which has never run.
 - [ ] `pnpm types` in `apps/desktop` leaves `src/types.ts` and `../phone/src/protocol.ts` unchanged.
@@ -44,9 +44,16 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] Removing the webcam in the settings works, and answering No to Windows' question leaves it as it was.
 - [ ] The camera is listed as "Iris", without an addition, also after restarting Windows.
 - [ ] **Settings**, **General**, **Log**, **Show** opens the folder with `iris.log` selected.
-- [ ] The log names the right Windows build and graphics card, and ends with "closed" after closing Iris.
+- [ ] The log names the right Windows build and graphics card, and ends with "closed" after quitting Iris.
 - [ ] After a day of use the log has no pairing code, feed key, phone name or user name in it.
 - [ ] The webcam works in Discord, OBS, Zoom and Teams, and in two of them at once.
+- [ ] Closing the window asks once. **Keep running** leaves the icon by the clock, and the webcam stays smooth in a call for at least ten minutes without the window.
+- [ ] A click on the icon opens the window with its picture. The menu shows the state, opens Iris and quits it.
+- [ ] Quitting from the menu while recording saves the file.
+- [ ] **Start Iris with Windows** shows only the icon after signing in, and the phone connects. An entry from an older version does the same from its second start on.
+- [ ] The icon comes back after restarting `explorer.exe`.
+- [ ] After a quiet start, **Restart to update** opens the new version with its window.
+- [ ] Starting Iris again from the start menu opens the hidden window.
 - [ ] Uninstalling removes the webcam, the task "Iris webcam name" and the firewall rule.
 
 ## On Linux
@@ -62,7 +69,9 @@ So far only tried on Ubuntu 24.04 with X11, a simulated phone and no graphics ca
 - [ ] **Allow phones** asks for the password, and a phone can pair afterwards.
 - [ ] **Change** in the recording settings picks another folder, and showing a recording selects it in the file manager.
 - [ ] **Show** beside **Log** in the general settings opens the folder with `iris.log` selected.
-- [ ] **Open Iris when you sign in** works.
+- [ ] **Start Iris when you sign in** works, and only the icon appears. Try KDE, and GNOME with and without the AppIndicator extension.
+- [ ] Closing the window leaves the icon there. Without a tray it quits Iris instead.
+- [ ] Clicking the icon brings the window to the front, on Wayland too.
 - [ ] `sudo apt remove iris` removes the webcam.
 
 ## Recording

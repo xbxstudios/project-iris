@@ -29,6 +29,8 @@ pub(super) struct Settings {
     pub(super) want: CameraRequest,
     /** Look for updates only when asked. */
     pub(super) manual_updates: bool,
+    /** Whether closing the window leaves the app running. Nothing until the user was asked. */
+    pub(super) keep_running: Option<bool>,
     pub(super) folder: Option<PathBuf>,
     pub(super) feed: bool,
     /** Part of the feed's address. */
@@ -129,7 +131,18 @@ mod tests {
         names.sort();
         assert_eq!(
             names,
-            ["certificateDone", "feed", "feedKey", "folder", "local", "manualUpdates", "prefer", "tailscale", "want"]
+            [
+                "certificateDone",
+                "feed",
+                "feedKey",
+                "folder",
+                "keepRunning",
+                "local",
+                "manualUpdates",
+                "prefer",
+                "tailscale",
+                "want"
+            ]
         );
     }
 }

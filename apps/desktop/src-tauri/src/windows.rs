@@ -143,10 +143,19 @@ pub fn starts_at_sign_in() -> bool {
         RegGetValueW(HKEY_CURRENT_USER, RUN, &name, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n))
     }
     .is_ok();
-    ok && std::env::current_exe().is_ok_and(|e| {
-        String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1)])
-            .eq_ignore_ascii_case(&format!("\"{}\"", e.display()))
-    })
+    ok && std::env::current_exe()
+        .is_ok_and(|e| starts(&String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1)]), &e))
+}
+fn run_entry(exe: &Path) -> String {
+    format!("\"{}\" {}", exe.display(), crate::QUIET)
+}
+/// Older versions wrote the entry without the argument.
+fn starts(entry: &str, exe: &Path) -> bool {
+    entry.eq_ignore_ascii_case(&run_entry(exe)) || entry.eq_ignore_ascii_case(&format!("\"{}\"", exe.display()))
+}
+/// Windows always has a tray, and the icon returns by itself when the taskbar starts again.
+pub fn watch_tray(tell: impl Fn(bool) -> bool + Send + 'static) {
+    tell(true);
 }
 pub fn start_at_sign_in(on: bool) -> Result<()> {
     let name = HSTRING::from(APP_NAME);
@@ -155,7 +164,7 @@ pub fn start_at_sign_in(on: bool) -> Result<()> {
             let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, &name);
             return Ok(());
         }
-        let v: Vec<u16> = format!("\"{}\"", std::env::current_exe()?.display()).encode_utf16().chain([0]).collect();
+        let v: Vec<u16> = run_entry(&std::env::current_exe()?).encode_utf16().chain([0]).collect();
         Ok(RegSetKeyValueW(HKEY_CURRENT_USER, RUN, &name, REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2).ok()?)
     }
 }
@@ -220,6 +229,13 @@ pub fn open(what: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn knows_its_own_start_entry_in_both_forms() {
+        let exe = Path::new(r"C:\Apps\iris-desktop.exe");
+        assert_eq!(run_entry(exe), r#""C:\Apps\iris-desktop.exe" --background"#);
+        assert!(starts(&run_entry(exe), exe) && starts(r#""c:\apps\iris-desktop.exe""#, exe));
+        assert!(!starts(r#""C:\Other\iris-desktop.exe" --background"#, exe) && !starts("", exe));
+    }
     #[test]
     fn finds_only_its_own_active_block_rules() {
         let exe = Path::new(r"C:\Apps\iris-desktop.exe");
