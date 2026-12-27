@@ -16,7 +16,7 @@ Object.defineProperty(navigator,'permissions',{value:{query:async()=>({state:'pr
 const html = fs
   .readFileSync(P + 'index.html', 'utf8')
   .replace('/*{{CSS}}*/', () => fs.readFileSync(P + 'phone.css', 'utf8'))
-  .replace('/*{{JS}}*/', () => mock + fs.readFileSync(P + 'phone.js', 'utf8'))
+  .replace('/*{{JS}}*/', () => mock + fs.readFileSync(P + 'dist/phone.js', 'utf8'))
   .replaceAll('{{APP}}', 'Iris')
   .replaceAll('{{NONCE}}', 'x')
 const setupPage = fs
@@ -79,8 +79,8 @@ const srv = http
         .replace('{{HOME}}', q.url.startsWith('/home/') ? (cookie ? 'known' : 'claim') : '')
         .replace('{{ICON}}', q.url.startsWith('/home/') ? q.url + '/icon.png' : 'data:,')
         .replace(
-          "'use strict'",
-          () => "'use strict';Object.defineProperty(navigator,'standalone',{value:" + standalone + '});',
+          '"use strict";',
+          () => `"use strict";Object.defineProperty(navigator,'standalone',{value:${standalone}});`,
         ),
     )
   })

@@ -32,11 +32,11 @@ Rules from the owner that still hold:
 | OBS feed | `crates/iris-core/src/feed.rs` (server), `apps/obs` (page), `crates/iris-media/src/windows/stream.rs` (encoder) |
 | Virtual webcam, its setup, its plain name | `crates/iris-camera`, `crates/iris-media/src/windows/webcam.rs` |
 | Controller: one queue, one state for the interface | `apps/desktop/src-tauri/src/control.rs`. Network, phone, recording, webcam, updates, saved settings and the state each have a file in `control/`, with their decisions as plain functions that have tests |
-| Types shared with the interface | `apps/desktop/src/types.ts`, written from the Rust types by `apps/desktop/src-tauri/src/types.rs` |
+| Types shared with the interface and the phone page | `apps/desktop/src/types.ts` and `apps/phone/src/protocol.ts`, written from the Rust types by `apps/desktop/src-tauri/src/types.rs` |
 | Firewall, start with Windows, folders | `apps/desktop/src-tauri/src/windows.rs` |
 | Updates, installer, release workflow | `updater.rs`, `installer.json`, `windows/hooks.nsh`, `.github/workflows` |
 | Settings | `apps/desktop/src/settings.tsx` |
-| Phone page and Home Screen app | `apps/phone` |
+| Phone page and Home Screen app | `apps/phone`. Its script is in `src/`: `pairing.ts`, `camera.ts`, `connection.ts`, the interface in `page.ts`, `controls.ts` and `sheet.ts`, and `session.ts`, which starts and stops everything |
 | Linux: decoding, adjustments, recording, feed, webcam | `crates/iris-media/src/linux`, each file the twin of the one in `windows` |
 | Linux: preview window, firewall, start at sign-in, folders, package | `apps/desktop/src-tauri/src/linux.rs`, `installer.linux.json`, `linux/removed.sh` |
 
@@ -82,7 +82,8 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 | Command | What it does |
 | --- | --- |
 | `cargo fmt --all` and `pnpm format` in `apps/desktop` | Formats Rust, and the TypeScript, JavaScript and CSS in `apps`, `checks` and `scripts`. With `--check` and `pnpm format:check` they only look. |
-| `pnpm types` in `apps/desktop` | Writes `src/types.ts` again. Needed after changing a Rust type the interface uses, otherwise `cargo test` fails. |
+| `pnpm types` in `apps/desktop` | Writes `src/types.ts` and the phone page's `protocol.ts` again. Needed after changing a Rust type that the interface or the phone uses, otherwise `cargo test` fails. |
+| `pnpm phone` in `apps/desktop` | Puts the phone page's script into one file, `apps/phone/dist/phone.js`. `pnpm build` does it too, after a type check. |
 | `cargo test --workspace --features tauri/custom-protocol` | All Rust tests, recording with the real encoder included |
 | `bash checks/all.sh` | Interface and phone page in headless Edge, also with the longest names and texts (`?long`), with pictures in `checks/out`. Needs `pnpm dev` in `apps/desktop`. |
 | `node checks/onboarding.mjs` | Part of `all.sh`: the first start on both ways, screen by screen |
@@ -96,6 +97,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 
 ## Good to know
 
+- **Phone page:** the app contains `apps/phone/dist/phone.js`, so Rust only compiles after `pnpm build` or `pnpm phone` in `apps/desktop`. Run one again after changing `apps/phone/src`, otherwise the app keeps the old page. All `pnpm app` commands do it by themselves. The page stays one document: whatever is served separately would also need a rule for phones that aren't paired yet.
 - **Building:** don't run browser checks while Rust compiles, they run out of time. `.cargo/config.toml` uses `rust-lld`, because the Microsoft linker needed too much memory.
 - **`git blame`:** run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once, and it skips the commit that formatted everything. GitHub does so by itself.
 - **Types for the interface:** a type gets there with `#[derive(TS)]` once `UiState`, `Command`, `Look` or `Place` uses it. `#[ts(rename = "…")]` gives it another name there.

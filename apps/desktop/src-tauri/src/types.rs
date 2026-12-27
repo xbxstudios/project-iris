@@ -1,5 +1,7 @@
-//! Writes the interface's copy of the types it shares with Rust, `apps/desktop/src/types.ts`.
+//! Writes TypeScript's copies of the Rust types: `apps/desktop/src/types.ts` for the interface and
+//! `apps/phone/src/protocol.ts` for the phone page.
 use crate::control::{Command, UiState};
+use iris_core::protocol::{ClientMsg, ServerMsg, VERSION};
 use iris_media::{Look, Place};
 use std::{
     any::TypeId,
@@ -32,33 +34,48 @@ impl TypeVisitor for Types {
     }
 }
 
-fn generate() -> String {
+fn generate(head: &str, visit: impl FnOnce(&mut Types)) -> String {
     // JSON has only one kind of number, and none of ours is too large for it.
     let mut t = Types { cfg: Config::new().with_large_int("number"), found: BTreeMap::new() };
-    t.visit::<UiState>();
-    t.visit::<Command>();
-    t.visit::<Look>();
-    t.visit::<Place>();
-    t.found.into_values().fold(HEAD.into(), |all, (_, text)| all + &text)
+    visit(&mut t);
+    t.found.into_values().fold(head.into(), |all, (_, text)| all + &text)
 }
 
-fn file() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/types.ts")
+/// Each file, from `apps`, with what belongs in it.
+fn files() -> [(&'static str, String); 2] {
+    let interface = generate(HEAD, |t| {
+        t.visit::<UiState>();
+        t.visit::<Command>();
+        t.visit::<Look>();
+        t.visit::<Place>();
+    });
+    let phone = generate(&format!("{HEAD}\nexport const PROTOCOL = {VERSION}\n"), |t| {
+        t.visit::<ClientMsg>();
+        t.visit::<ServerMsg>();
+    });
+    [("desktop/src/types.ts", interface), ("phone/src/protocol.ts", phone)]
 }
-/// Prettier formats the file afterwards. This leaves out everything it may change.
+fn path(file: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(file)
+}
+/// Prettier formats the files afterwards. This leaves out everything it may change.
 fn plain(text: &str) -> String {
-    text.replace(|c: char| c.is_whitespace() || ",;'\"".contains(c), "").replace("=|", "=")
+    text.replace(|c: char| c.is_whitespace() || ",;'\"()".contains(c), "").replace("=|", "=")
 }
 
 #[test]
-fn the_interface_has_the_newest_types() {
-    let old = std::fs::read_to_string(file()).unwrap_or_default();
-    // Not assert_eq, which would print both files.
-    assert!(plain(&old) == plain(&generate()), "src/types.ts is out of date, run `pnpm types` in apps/desktop");
+fn typescript_has_the_newest_types() {
+    for (file, new) in files() {
+        let old = std::fs::read_to_string(path(file)).unwrap_or_default();
+        // Not assert_eq, which would print both files.
+        assert!(plain(&old) == plain(&new), "apps/{file} is out of date, run `pnpm types` in apps/desktop");
+    }
 }
-/// Not a test: `pnpm types` runs it to write the file.
+/// Not a test: `pnpm types` runs it to write the files.
 #[test]
-#[ignore = "writes a file"]
+#[ignore = "writes files"]
 fn write_types() {
-    std::fs::write(file(), generate()).unwrap();
+    for (file, new) in files() {
+        std::fs::write(path(file), new).unwrap();
+    }
 }
