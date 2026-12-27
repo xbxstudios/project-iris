@@ -1047,6 +1047,49 @@ mod tests {
         }
     }
 
+    /// Raw samples of a file as stored: (presentation, decode time) in ms.
+    fn dump(name: &str, path: &std::path::Path) {
+        use windows::Win32::Media::MediaFoundation::*;
+        unsafe {
+            let r = MFCreateSourceReaderFromURL(&windows_core::HSTRING::from(path), None).unwrap();
+            let v = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+            let mut all = vec![];
+            loop {
+                let (mut flags, mut time, mut s) = (0, 0, None);
+                r.ReadSample(v, 0, None, Some(&mut flags), Some(&mut time), Some(&mut s)).unwrap();
+                if let Some(s) = s {
+                    all.push((time / 1000, s.GetUINT64(&MFSampleExtension_DecodeTimestamp).map(|d| d as i64 / 1000).ok(), s.GetSampleDuration().map(|d| d / 1000).ok()));
+                }
+                if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 { break }
+            }
+            println!("RAW {name}: {} samples, backwards {}: {:?}", all.len(), all.windows(2).filter(|w| w[1].0 <= w[0].0).count(), &all[..all.len().min(24)]);
+        }
+        let (_, all) = play(path, &[]);
+        let bad: Vec<_> = all.windows(2).enumerate().filter(|(_, w)| w[1].0 <= w[0].0).map(|(i, w)| (i, w[0].0, w[1].0)).collect();
+        println!("DECODED {name}: {} pictures, bad {bad:?}", all.len());
+    }
+    #[test]
+    fn diag() {
+        use crate::record::{RecordEvent, SOFTWARE};
+        use std::{sync::mpsc, time::Duration};
+        crate::init().unwrap();
+        for (soft, stall) in [(false, false), (true, false), (false, true)] {
+            let (e, file, (tx, rx)) = (Engine::new(None).unwrap(), std::env::temp_dir().join(format!("iris-diag-{soft}-{stall}.mp4")), mpsc::channel());
+            feed_sized(&e, 640, 360, RED, GREY);
+            SOFTWARE.set(soft);
+            e.start_recording(&file, 30, move |x| { let _ = tx.send(x); }).unwrap();
+            for i in 0..100 {
+                feed_sized(&e, 640, 360, RED, GREY);
+                std::thread::sleep(Duration::from_millis(if stall && i % 20 == 10 { 400 } else { 33 }));
+            }
+            std::fs::copy(crate::recording::part(&file), file.with_extension("half.mp4")).unwrap();
+            e.stop_recording();
+            while !matches!(rx.recv_timeout(Duration::from_secs(20)).unwrap(), RecordEvent::Done(r) if r.is_ok()) {}
+            dump(&format!("soft={soft} stall={stall} fragmented"), &file.with_extension("half.mp4"));
+            dump(&format!("soft={soft} stall={stall} finished"), &file);
+        }
+    }
+
     #[test]
     fn a_recording_holds_the_finished_picture_and_survives_a_crash() {
         use crate::record::{rescue, RecordEvent};
@@ -1095,6 +1138,7 @@ mod tests {
             all.last().unwrap().0,
             std::fs::metadata(&file).unwrap().len()
         );
+        dump("crash test", &file);
         assert!(all.len() >= 180 && all.windows(2).all(|w| w[1].0 > w[0].0), "{} pictures", all.len());
         near(all[60].1[0], RED);
         near(all[60].1[1], GREY);
