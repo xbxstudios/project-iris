@@ -5,7 +5,7 @@
 <h1 align="center">Iris</h1>
 
 <p align="center">
-  Your iPhone as a camera for your Windows or Linux PC.<br />
+  Your phone as a camera for your Windows or Linux PC.<br />
   No app to install on the phone, no account, no cloud.
 </p>
 
@@ -34,11 +34,11 @@
 </p>
 
 > [!WARNING]
-> **Iris is in development and has no release yet.** An early version ran on Windows 11 with an iPhone 14 Pro Max. The newest code has only been tested with a simulated phone on Linux, not on a real Windows PC, iPhone or graphics card. Neither the webcam in Zoom and Teams nor the feed in OBS has been tried. [Still to test](docs/TESTING.md) has the full list.
+> **Iris is in development and has no release yet.** An early version ran on Windows 11 with an iPhone 14 Pro Max. The newest code has only been tested with a simulated phone on Linux, not on a real Windows PC, iPhone or graphics card. **No Android phone has been tried at all.** Neither the webcam in Zoom and Teams nor the feed in OBS has been tried. [Still to test](docs/TESTING.md) has the full list.
 
 ## What you can do
 
-- **Scan and go.** Scan a QR code with the iPhone, approve the phone once on the PC, and it reconnects by itself from then on.
+- **Scan and go.** Scan a QR code with the phone, approve the phone once on the PC, and it reconnects by itself from then on.
 - **Use it as a webcam.** Other apps find a camera called Iris. With no phone connected it shows a clean placeholder, so they keep it selected. On Linux it needs the kernel module v4l2loopback.
 - **Pick a lens.** Ultra wide, main, telephoto or front, with quick zoom, torch and white balance lock. Iris shows only what the phone really offers.
 - **Choose a mode.** Call for 1080p, Studio for up to 4K, Remote for slow connections. The real resolution, frame rate, bitrate and delay are always on screen.
@@ -75,15 +75,15 @@ pnpm app:package     # Linux: makes a .deb in target/release/bundle/deb
 
 ### 2. Connect the phone
 
-1. Iris asks where you will use the iPhone. Safari allows the camera only on secure pages, and there are two ways to get one:
+1. Iris asks where you will use the phone. Browsers allow the camera only on secure pages, and there are two ways to get one:
 
    | | Anywhere, with Tailscale | At home, on your own network |
    | --- | --- | --- |
-   | Needs | An account, and Tailscale on both devices. Iris guides you through it. | The iPhone has to trust your PC once |
+   | Needs | An account, and Tailscale on both devices. Iris guides you through it. | The phone has to trust your PC once. On Android this needs Chrome or Samsung Internet |
    | Works away from home | Yes | No |
    | Good to know | Your PC's name appears in public certificate logs | A new PC address means pairing again |
 
-2. Scan the QR code with the iPhone's camera and follow the page. At home it explains how to trust your PC first.
+2. Scan the QR code with the phone's camera and follow the page. At home it explains how to trust your PC first.
 3. Check that both show the same number, and allow the phone on the PC.
 4. Press **Start camera** on the phone.
 5. For other apps, choose **Set up webcam** under the first picture, or later in **Webcam**. Your PC asks for permission once. Linux needs a package first, see [Webcam on Linux](docs/GUIDE.md#webcam-on-linux).
@@ -106,7 +106,7 @@ Something in the way? See [Setup and help](docs/GUIDE.md).
 ## How it works
 
 ```
-iPhone Safari ── HTTPS + WebSocket ──▶ iris-core     pairing, certificates, protocol
+Phone browser ── HTTPS + WebSocket ──▶ iris-core     pairing, certificates, protocol
               ── WebRTC, H.264 ──────▶ iris-media    decode ▶ one adjustment pass on the GPU ▶ preview
                                        iris-camera   the same picture ▶ shared memory ▶ webcam (Linux: v4l2loopback)
                                        (iris-media)  the same picture ▶ hardware encoder ▶ MP4
@@ -119,7 +119,7 @@ The video is a native layer under a see-through interface, so it never passes th
 | Path | What |
 | --- | --- |
 | [`apps/desktop/`](apps/desktop) | The app for Windows and Linux: Tauri, with a React interface in [`src/`](apps/desktop/src) |
-| [`apps/phone/`](apps/phone) | The page the iPhone opens |
+| [`apps/phone/`](apps/phone) | The page the phone opens |
 | [`apps/obs/`](apps/obs) | The page for a Browser Source in OBS |
 | [`crates/iris-core/`](crates/iris-core) | Protocol, pairing, certificates and the HTTPS server. No video code. |
 | [`crates/iris-media/`](crates/iris-media) | WebRTC receiver, decoder, GPU pass, native preview, recorder. What differs per system is in [`src/windows/`](crates/iris-media/src/windows) and [`src/linux/`](crates/iris-media/src/linux). |
@@ -142,6 +142,15 @@ The display name is `productName` in [`tauri.conf.json`](apps/desktop/src-tauri/
 - Safari offers no exposure control.
 - On the tested iPhone 14 Pro Max, 60 fps works at 720p only.
 - iOS may ask for the camera again each time the Home Screen app opens.
+
+## Limits of Android
+
+These come from the browsers' documentation and code, not from trying them.
+
+- The camera stops when the browser is in the background or the phone is locked.
+- Browsers only number the lenses. The first one on the back is called Main, the others Back 2, Back 3 and so on. Many phones show only one, whose zoom then reaches the ultra wide lens.
+- Firefox offers no zoom, torch or white balance lock.
+- The phone needs a hardware encoder for H.264 that its browser can use. Without one, the page says so.
 
 ## Documentation
 

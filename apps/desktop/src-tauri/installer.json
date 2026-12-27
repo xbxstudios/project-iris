@@ -4,7 +4,7 @@
     "active": true,
     "targets": ["nsis"],
     "publisher": "xbxstudios",
-    "shortDescription": "Your iPhone as a webcam",
+    "shortDescription": "Your phone as a webcam",
     "resources": { "../../../target/release/iris_camera.dll": "iris_camera.dll" },
     "createUpdaterArtifacts": true,
     "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico", "installerHooks": "windows/hooks.nsh" } }

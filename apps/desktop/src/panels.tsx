@@ -78,7 +78,9 @@ export function CameraPanel({ s, look, setLook, thumb }: PanelProps) {
   const c = s.camera,
     z = c?.zoomRange,
     shape = thumb ? thumb.width / thumb.height : 16 / 9,
-    f = lensFactor(c)
+    f = lensFactor(c),
+    // Firefox on Android gives only the picture.
+    bare = c?.status === 'live' && !z && !c.torchAvailable && !c.whiteBalanceLock
   return (
     <>
       <h2>Camera</h2>
@@ -112,13 +114,17 @@ export function CameraPanel({ s, look, setLook, thumb }: PanelProps) {
           />
         </Group>
       )}
-      <Switch
-        label="Torch"
-        on={!!c?.torchAvailable && s.want.torch}
-        off={!c?.torchAvailable && "This lens can't use the torch"}
-        onChange={torch => api.send({ do: 'camera', torch })}
-      />
-      <p className="note">Focus and exposure stay automatic in Safari.</p>
+      {!bare && (
+        <Switch
+          label="Torch"
+          on={!!c?.torchAvailable && s.want.torch}
+          off={!c?.torchAvailable && "This lens can't use the torch"}
+          onChange={torch => api.send({ do: 'camera', torch })}
+        />
+      )}
+      <p className="note">
+        {bare ? 'The phone’s browser offers no zoom or torch here.' : 'Focus and exposure stay automatic.'}
+      </p>
     </>
   )
 }
@@ -183,7 +189,7 @@ export function QualityPanel({ s }: PanelProps) {
         {!!c?.fps && c.fps < w.fps - 1 && (
           <p className="note">
             This camera gives {Math.round(c.fps)} fps at {p(Math.min(c.width, c.height))}.
-            {w.height > 720 && ' Try 720p for 60 fps.'}
+            {w.height > 720 && ' 720p may allow 60 fps.'}
           </p>
         )}
       </Group>

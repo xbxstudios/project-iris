@@ -12,7 +12,7 @@ pub enum Status {
     NotInstalled,
     SignedOut,
     Stopped,
-    /// `phone`: an iPhone of the same account is online.
+    /// `phone`: an iPhone or Android phone of the same account is online.
     NoHttps {
         name: String,
         phone: bool,
@@ -55,9 +55,9 @@ fn parse(v: &Value) -> Status {
     }
     let me = v["Self"]["DNSName"].as_str().unwrap_or_default().trim_end_matches('.').to_string();
     let ip = v["Self"]["TailscaleIPs"].as_array().into_iter().flatten().find_map(|x| x.as_str()?.parse().ok());
-    // iPads count as iOS too.
+    // Tablets count too. Tailscale writes the two names like this.
     let mut peers = v["Peer"].as_object().into_iter().flatten().map(|(_, p)| p);
-    let phone = peers.any(|p| p["OS"] == "iOS" && p["Online"] == true);
+    let phone = peers.any(|p| (p["OS"] == "iOS" || p["OS"] == "android") && p["Online"] == true);
     match (v["CertDomains"][0].as_str(), ip) {
         (Some(name), Some(ip)) => Status::Ready { name: name.into(), ip, phone },
         _ => Status::NoHttps { name: me, phone },
@@ -92,13 +92,14 @@ mod tests {
         );
     }
     #[test]
-    fn finds_an_iphone_that_is_online() {
+    fn finds_a_phone_that_is_online() {
         let phone = |peers: Value| {
             let s = parse(&json!({"BackendState": "Running", "Self": {"DNSName": "pc."}, "Peer": peers}));
             matches!(s, Status::NoHttps { phone: true, .. })
         };
         let peer = |os: &str, online: bool| json!({"HostName": "x", "OS": os, "Online": online});
         assert!(phone(json!({"nodekey:1": peer("windows", true), "nodekey:2": peer("iOS", true)})));
+        assert!(phone(json!({"nodekey:1": peer("windows", true), "nodekey:2": peer("android", true)})));
         assert!(!phone(json!({"nodekey:1": peer("windows", true), "nodekey:2": peer("iOS", false)})));
         assert!(!phone(json!({})) && !phone(Value::Null));
     }

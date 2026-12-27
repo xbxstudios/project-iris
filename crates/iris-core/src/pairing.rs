@@ -104,7 +104,7 @@ pub(crate) fn same(a: &Hash, s: &str) -> bool {
 fn clean_name(s: &str) -> String {
     let s: String = s.chars().filter(|c| !c.is_control()).take(NAME_MAX).collect();
     match s.trim() {
-        "" => "iPhone".into(),
+        "" => "Phone".into(),
         t => t.into(),
     }
 }

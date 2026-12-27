@@ -29,6 +29,12 @@ export const $ = <K extends keyof Elements>(id: K) => document.getElementById(id
 export const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
 export const reload = () => location.reload()
 
+/** Safari on an iPhone or iPad. iPads call themselves a Mac, but only Safari there knows about Home Screen apps. */
+export const apple = 'standalone' in navigator
+export const android = /Android/.test(navigator.userAgent)
+/** What the phone is called in the texts on its own screen. */
+export const device = /iPhone|iPad/.exec(navigator.userAgent)?.[0] ?? 'phone'
+
 /** Home Screen app. */
 export const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches
 

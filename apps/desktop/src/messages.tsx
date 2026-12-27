@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, type State, type Via } from './api'
-import { Btn, Icon, Qr, type IconName } from './controls'
+import { Btn, Icon, Qr, usePhoneKind, type IconName } from './controls'
 import { Guide } from './onboarding'
 
 const Ask = ({
@@ -106,7 +106,7 @@ function Waiting({ s, say }: { s: State; say(t: string): void }) {
     <div className="pair">
       <Qr svg={qr} label="Pairing QR code" />
       <div>
-        <h2>Scan with your iPhone</h2>
+        <h2>Scan with your phone</h2>
         <p>Point the Camera app at the code.</p>
         <Address url={url} say={say} />
         <p className="note">
@@ -122,7 +122,7 @@ function Waiting({ s, say }: { s: State; say(t: string): void }) {
   )
 }
 
-/** One code for everything. The iPhone's page explains the certificate and then pairs. */
+/** One code for everything. The phone's page explains the certificate and then pairs. */
 function OneCode({ s }: { s: State }) {
   const [byHand, setByHand] = useState(false)
   if (byHand) return <Steps s={s} />
@@ -130,7 +130,7 @@ function OneCode({ s }: { s: State }) {
     <div className="pair">
       <Qr svg={s.steps!.qr} label="Pairing QR code" />
       <div>
-        <h2>{s.steps!.opened ? 'Continue on your iPhone' : 'Scan with your iPhone'}</h2>
+        <h2>{s.steps!.opened ? 'Continue on your phone' : 'Scan with your phone'}</h2>
         <p>It shows you how to trust this PC, then connects.</p>
         <div className="btns">
           <Btn onClick={() => setByHand(true)}>Do it by hand</Btn>
@@ -141,40 +141,65 @@ function OneCode({ s }: { s: State }) {
   )
 }
 /** The same in two codes: this one, and after Done the one for pairing. */
-export const Steps = ({ s }: { s: State }) => (
-  <div className="pair">
-    <Qr svg={s.steps!.byHand} label="Certificate QR code" />
-    <div>
-      <h2>Trust this PC once</h2>
-      <ol className="steps">
-        <li>
-          <span>
-            Scan and tap <b>Allow</b>
-          </span>
-        </li>
-        <li>
-          <small>Settings</small>
-          <span>
-            <b>Profile Downloaded</b> › Install
-          </span>
-        </li>
-        <li>
-          <small>Settings › General › About</small>
-          <span>
-            <b>Certificate Trust Settings</b> › turn on <b>{s.steps!.name}</b>
-          </span>
-        </li>
-      </ol>
-      <p className="note">Made on this PC, for private networks only.</p>
-      <div className="btns">
-        <Btn main onClick={() => api.send({ do: 'certificateSteps', open: false })}>
-          Done
-        </Btn>
-        {!s.useTailscale && <Btn onClick={use('tailscale')}>Use Tailscale instead</Btn>}
+export function Steps({ s }: { s: State }) {
+  const [android, kinds] = usePhoneKind()
+  return (
+    <div className="pair">
+      <Qr svg={s.steps!.byHand} label="Certificate QR code" />
+      <div>
+        <h2>Trust this PC once</h2>
+        {kinds}
+        {android ? (
+          <ol className="steps">
+            <li>
+              <span>Scan and download the file</span>
+            </li>
+            <li>
+              <small>Search in Settings for</small>
+              <span>
+                <b>CA certificate</b> › Install anyway
+              </span>
+            </li>
+            <li>
+              <small>In Downloads</small>
+              <span>
+                Choose <b>local-ca.cer</b>
+              </span>
+            </li>
+          </ol>
+        ) : (
+          <ol className="steps">
+            <li>
+              <span>
+                Scan and tap <b>Allow</b>
+              </span>
+            </li>
+            <li>
+              <small>Settings</small>
+              <span>
+                <b>Profile Downloaded</b> › Install
+              </span>
+            </li>
+            <li>
+              <small>Settings › General › About</small>
+              <span>
+                <b>Certificate Trust Settings</b> › turn on <b>{s.steps!.name}</b>
+              </span>
+            </li>
+          </ol>
+        )}
+        {android && <p className="note">For Chrome and Samsung Internet. Firefox needs one more step.</p>}
+        <p className="note">Made on this PC, for private networks only.</p>
+        <div className="btns">
+          <Btn main onClick={() => api.send({ do: 'certificateSteps', open: false })}>
+            Done
+          </Btn>
+          {!s.useTailscale && <Btn onClick={use('tailscale')}>Use Tailscale instead</Btn>}
+        </div>
       </div>
     </div>
-  </div>
-)
+  )
+}
 
 export function message(s: State, say: (t: string) => void): ReactNode {
   const code = <Btn onClick={() => api.send({ do: 'showCode' })}>Pair again</Btn>
@@ -244,8 +269,8 @@ export function message(s: State, say: (t: string) => void): ReactNode {
       )
     case 'background':
       return (
-        <Ask icon="Locked" title={`Open ${s.app} on your iPhone`} buttons={code}>
-          <p>iOS pauses the camera while the phone is locked or shows another app.</p>
+        <Ask icon="Locked" title={`Open ${s.app} on your phone`} buttons={code}>
+          <p>The camera pauses while the phone is locked or shows another app.</p>
         </Ask>
       )
     case 'stopped':
@@ -256,13 +281,20 @@ export function message(s: State, say: (t: string) => void): ReactNode {
       )
     case 'denied':
       return (
-        <Ask icon="Camera" title="The iPhone blocked the camera">
+        <Ask icon="Camera" title="The phone blocked the camera">
           <p>
-            In Safari, open the page menu › Website Settings › Camera › <b>Allow</b>. Then tap Try again.
+            In Safari, open the page menu › Website Settings › Camera › <b>Allow</b>. On Android, the phone shows where.
+            Then tap Try again.
           </p>
         </Ask>
       )
     case 'cameraFailed':
+      if (s.camera?.detail === 'NoH264')
+        return (
+          <Ask icon="Warning" title="The phone's browser can't send the video" buttons={code}>
+            <p>It has no H.264 encoder. Pair again with another browser on the phone, such as Chrome.</p>
+          </Ask>
+        )
       return (
         <Ask icon="Warning" title="The phone's camera didn't start">
           <p>Close other camera apps on the phone, then tap Try again there.</p>

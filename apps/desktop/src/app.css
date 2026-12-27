@@ -474,6 +474,13 @@ h3 output {
 .seg button[aria-checked='true'] {
   color: var(--text);
 }
+/* iPhone or Android, beside the steps that differ. */
+:is(.fold, .pair) .seg {
+  justify-self: start;
+}
+:is(.fold, .pair) .seg button {
+  padding: 0 14px;
+}
 .modes {
   position: relative;
   display: grid;

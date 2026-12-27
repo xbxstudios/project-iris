@@ -43,7 +43,7 @@ try {
   ok('first run is shown', true)
   shot('app-first')
   await ui.ev("document.querySelectorAll('.doors button')[0].click()")
-  await ui.until('/Scan with your iPhone/.test(document.body.innerText)')
+  await ui.until('/Scan with your phone/.test(document.body.innerText)')
   let s = await st()
   ok(
     'one code for certificate and pairing',

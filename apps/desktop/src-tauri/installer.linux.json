@@ -4,7 +4,7 @@
     "targets": ["deb"],
     "publisher": "xbxstudios",
     "category": "Video",
-    "shortDescription": "Your iPhone as a webcam",
+    "shortDescription": "Your phone as a webcam",
     "linux": {
       "deb": {
         "section": "video",

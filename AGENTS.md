@@ -4,7 +4,7 @@ Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) before changing code. It says wh
 
 ## What Iris should be
 
-An open source alternative to Camo: an iPhone as a high-quality camera for a Windows 11 or Linux PC.
+An open source alternative to Camo: a phone, iPhone or Android, as a high-quality camera for a Windows 11 or Linux PC.
 
 - **Fixed:** Windows 11 and Linux, Tauri 2, Rust, React, TypeScript. The phone uses a web page, also as a Home Screen app. There is no Mac to build a native iOS app on, but the phone protocol must stay versioned and independent of the browser.
 - **Not in v1:** phone microphone, native mobile apps, macOS, Windows 10, cloud relay, license keys, accounts, telemetry.
@@ -19,7 +19,7 @@ An open source alternative to Camo: an iPhone as a high-quality camera for a Win
 - Make a unique certificate authority per install, and protect its private key.
 - Tell people that the PC's name appears in public certificate logs when they use Tailscale.
 - Never claim that something works on hardware you have not tested.
-- Keep the app runnable after each step, with automated tests for protocol, pairing and security, and short manual tests for the iPhone.
+- Keep the app runnable after each step, with automated tests for protocol, pairing and security, and short manual tests for iPhone and Android.
 - GitHub Actions is turned off, and nothing may be released yet. Ask the owner before changing either.
 - Ask the owner before installing anything with `npx skills`, and show the command.
 

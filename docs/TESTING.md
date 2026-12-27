@@ -2,7 +2,7 @@
 
 **Everything here is open.** The owner tests it once the product is polished, before the first release. Until then, don't claim that any of it works, and add what your change leaves untested. Tick a point off only after trying it on the real device, and start over for each release.
 
-Automated tests use a simulated phone. State on 27 December 2026: the newest code has never run on Windows, with a real iPhone or on a Linux PC with a graphics card.
+Automated tests use a simulated phone. State on 27 December 2026: the newest code has never run on Windows, with a real iPhone, with any Android phone or on a Linux PC with a graphics card.
 
 **When something fails:** open **Settings**, **General**, **Log**, **Show** and keep `iris.log` with your notes. If Iris doesn't open, look in `%LOCALAPPDATA%\dev.iris.desktop\logs`, on Linux in `~/.local/share/dev.iris.desktop/logs`. What is in it: [When something goes wrong](GUIDE.md#when-something-goes-wrong).
 
@@ -27,11 +27,11 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] The page is still at the right step if Safari reloads it after Settings.
 - [ ] Taking more than five minutes in Settings still works.
 - [ ] **Do it by hand** works with its two codes.
-- [ ] **Anywhere**, without Tailscale: the guide ticks off the PC, the iPhone and the secure address by itself, each within about ten seconds.
+- [ ] **Anywhere**, without Tailscale: the guide ticks off the PC, the phone and the secure address by itself, each within about ten seconds.
 - [ ] The code in the guide opens Tailscale in the App Store.
 - [ ] **Open Tailscale settings** opens the DNS page, and the words on it match the guide.
 - [ ] With Tailscale on both already, the guide is skipped.
-- [ ] A second iPhone pairs at home through **Settings**, **Connection**, **Show steps**.
+- [ ] A second phone pairs at home through **Settings**, **Connection**, **Show steps**.
 - [ ] The first picture opens smoothly, **Set up webcam** works there, and "in your call" appears once an app uses it.
 - [ ] An installed copy with a paired phone starts as before, without the onboarding.
 
@@ -110,6 +110,41 @@ The page's script was split into files and is now put together by a build step. 
 - [ ] The lens sheet follows the finger and closes with a swipe down. In landscape it scrolls, and its top strip still drags.
 - [ ] With another language set on the iPhone, the lens names fit.
 - [ ] **Add to Home Screen** gives an app that connects without pairing again.
+
+## On an Android phone
+
+Never tried on any. The steps and texts come from documentation, and the tests only pretend to be Android. Note the phone, its Android version and the browser with each result. Start with Chrome, then repeat the marked points (◆) in Samsung Internet and Firefox.
+
+**Connecting**
+
+- [ ] ◆ **Anywhere:** with **Android** chosen in the guide, the code opens Tailscale in the Play Store, and the guide ticks the phone off once it is logged in. Pairing works.
+- [ ] **At home**, on a phone that never trusted this PC: **Continue** downloads `local-ca.cer`. Note any warning before the download.
+- [ ] Searching the settings for "CA certificate" finds **Install anyway**, and the file can be picked in Downloads and isn't greyed out. Try a Samsung phone too.
+- [ ] Back in the browser, the page goes on by itself and pairing begins, without closing the browser.
+- [ ] Firefox at home says that another browser is better. **Stay in Firefox** works with its two extra steps.
+- [ ] The PC shows the model, for example "Pixel 9", or "Android phone".
+- [ ] ◆ Blocking the camera shows how to allow it, and the words match the browser.
+
+**Camera**
+
+- [ ] ◆ The picture is upright and not cropped, held upright and sideways, also after turning the phone while live.
+- [ ] ◆ It starts on the main lens, not on a macro or ultra wide one.
+- [ ] Every lens in the list opens, **Flip** works both ways, and switching fast doesn't end in "The camera didn't start".
+- [ ] Zoom works from the PC, with the buttons and by pinching. The first button shows the widest zoom, such as .6.
+- [ ] The torch works and stays on while zooming.
+- [ ] Locked white balance keeps its color and doesn't tint the picture.
+- [ ] Firefox shows no zoom and no torch, on the phone and on the PC.
+- [ ] Asking for 1080p and 4K, 30 and 60 fps: note what **Quality** says the phone really gives.
+- [ ] A phone whose browser has no H.264 encoder says so on both sides.
+
+**Staying connected**
+
+- [ ] ◆ Locking the phone, and switching apps for 3 seconds and for a minute, each bring the picture back by itself.
+- [ ] ◆ The screen stays on for ten minutes while live.
+- [ ] **Stop** and **Start camera**, twice in a row, work.
+- [ ] ◆ After reloading the page and after restarting the browser, the phone connects without pairing, and scenes still find their lenses.
+- [ ] Swiping down doesn't reload the page. The back gesture ends the camera, and opening the page again brings it back.
+- [ ] An icon made with **Add to Home screen** in the browser's menu opens the page still paired.
 
 ## Long run and measurements
 

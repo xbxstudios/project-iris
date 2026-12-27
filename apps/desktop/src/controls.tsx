@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import {
   IconCameraOutline18,
   IconCheckOutline18,
@@ -144,6 +144,29 @@ export function Radios<T>({
       ))}
     </div>
   )
+}
+
+let android = false
+/** Whether the phone runs Android, and the switch for it. A few steps differ there. The last choice counts everywhere. */
+export function usePhoneKind(): [boolean, ReactNode] {
+  const [on, set] = useState(android)
+  const choose = (v: boolean) => {
+    android = v
+    set(v)
+  }
+  return [
+    on,
+    <Radios
+      kind="seg"
+      label="Kind of phone"
+      options={[
+        { value: false, label: 'iPhone' },
+        { value: true, label: 'Android' },
+      ]}
+      value={on}
+      onChange={choose}
+    />,
+  ]
 }
 
 type SliderProps = {

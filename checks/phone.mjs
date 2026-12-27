@@ -4,13 +4,15 @@ import http from 'http'
 const P = import.meta.dirname + '/../apps/phone/',
   D = import.meta.dirname
 const mock = `
-const LENS=[['Front Camera','user',1],['Back Triple Camera','environment',.5],['Back Dual Wide Camera','environment',.5],['Back Ultra Wide Camera','environment',1],['Back Dual Camera','environment',1],['Back Camera','environment',1],['Back Telephoto Camera','environment',1]].map(([label,f,min],i)=>({kind:'videoinput',deviceId:'d'+i,label,getCapabilities:()=>({facingMode:[f]}),f,min}));
+const ANDROID=/Android/.test(navigator.userAgent),FIREFOX=/Firefox/.test(navigator.userAgent);
+const LENS=ANDROID?[['camera2 1, facing front','user',1],['camera2 3, facing front','user',1],['camera2 2, facing back','environment',1],['camera2 0, facing back','environment',.6]].map(([label,f,min],i)=>({kind:'videoinput',deviceId:'a'+i,label,getCapabilities:()=>({facingMode:[f]}),f,min})):[['Front Camera','user',1],['Back Triple Camera','environment',.5],['Back Dual Wide Camera','environment',.5],['Back Ultra Wide Camera','environment',1],['Back Dual Camera','environment',1],['Back Camera','environment',1],['Back Telephoto Camera','environment',1]].map(([label,f,min],i)=>({kind:'videoinput',deviceId:'d'+i,label,getCapabilities:()=>({facingMode:[f]}),f,min}));
 HTMLMediaElement.prototype.canPlayType=()=>'';window.asked=[];window.sent=[];window.delay=60;Object.defineProperty(screen,'width',{value:430});Object.defineProperty(screen,'height',{value:932});
 const cv=document.createElement('canvas');cv.width=360;cv.height=640;const g=cv.getContext("2d");g.scale(1/3,1/3);let hue=0,zz=1;setInterval(()=>{const a=g.createLinearGradient(0,0,1080,1920);a.addColorStop(0,'#3a4a6a');a.addColorStop(1,'#c08a6a');g.fillStyle=a;g.fillRect(0,0,1080,1920);g.fillStyle='#e8c8a8';g.beginPath();g.arc(540,820,210*zz,0,7);g.fill();g.fillStyle='#2a3550';g.fillRect(540-330*zz,1060,660*zz,900)},100);
 const open=d=>{const s=cv.captureStream(30),t=s.getVideoTracks()[0];let set={deviceId:d.deviceId,zoom:1,torch:false,whiteBalanceMode:'continuous',width:1080,height:1920,frameRate:30};asked.push('open '+d.label);zz=1;
- t.getSettings=()=>({...set});t.getCapabilities=()=>({zoom:{min:d.min,max:10},torch:d.f==='user'?undefined:true,whiteBalanceMode:['manual','continuous']});t.applyConstraints=async c=>{const x=c.advanced[0];asked.push(JSON.stringify(x));await new Promise(r=>setTimeout(r,delay));Object.assign(set,x);if(x.zoom)zz=x.zoom};return s};
-Object.defineProperty(navigator,'mediaDevices',{value:{enumerateDevices:async()=>LENS,getUserMedia:async c=>{const v=c.video;await new Promise(r=>setTimeout(r,150));return open(LENS.find(l=>l.deviceId===v.deviceId?.exact)||LENS[5])}}});
+ t.getSettings=()=>({...set});t.getCapabilities=()=>FIREFOX?{}:({zoom:{min:d.min,max:10},torch:d.f==='user'?undefined:true,whiteBalanceMode:['manual','continuous']});t.applyConstraints=async c=>{const x=c.advanced[0];asked.push(JSON.stringify(x));await new Promise(r=>setTimeout(r,delay));Object.assign(set,x);if(x.zoom)zz=x.zoom};return s};
+Object.defineProperty(navigator,'mediaDevices',{value:{enumerateDevices:async()=>LENS,getUserMedia:async c=>{const v=c.video;window.constraints=v;if(window.busy-->0)throw new DOMException('','NotReadableError');await new Promise(r=>setTimeout(r,150));return open(LENS.find(l=>l.deviceId===v.deviceId?.exact)||LENS[ANDROID?2:5])}}});
 window.WebSocket=class{constructor(){this.readyState=0;window.sock=this;setTimeout(()=>{this.readyState=1;this.onopen();this.onmessage({data:JSON.stringify({t:'welcome',want:{mode:'call',width:1920,height:1080,fps:30,lens:null,zoom:null,torch:false,whiteBalanceLocked:false,startKbps:6000,maxKbps:12000}})})},50)}send(m){sent.push(JSON.parse(m))}close(){this.readyState=3}};
+window.encoder=true;RTCRtpSender.getCapabilities=()=>({codecs:window.encoder?[{mimeType:'video/H264',clockRate:90000,sdpFmtpLine:'packetization-mode=1;profile-level-id=42e01f'}]:[{mimeType:'video/VP8',clockRate:90000}]});
 Object.defineProperty(navigator,'permissions',{value:{query:async()=>({state:'prompt'})}});
 `
 const html = fs
@@ -37,9 +39,11 @@ const setupPage = fs
 let downloads = 0,
   allowed = false
 let standalone = false,
+  android = false,
   cookie = true,
   claims = 0,
-  gone = false
+  gone = false,
+  named = ''
 const srv = http
   .createServer((q, r) => {
     if (gone) return q.socket.destroy()
@@ -64,7 +68,13 @@ const srv = http
       return r.end(fs.readFileSync(P + 'icon.png'))
     }
     if (q.url.startsWith('/api/v1/pair')) {
-      if (q.method === 'POST') return r.end('{"digits":"4821"}')
+      if (q.method === 'POST') {
+        q.on('data', d => {
+          named = JSON.parse(d).name
+          r.end('{"digits":"4821"}')
+        })
+        return
+      }
       if (allowed) return r.end('{"state":"approved"}')
       return
     }
@@ -78,9 +88,10 @@ const srv = http
       html
         .replace('{{HOME}}', q.url.startsWith('/home/') ? (cookie ? 'known' : 'claim') : '')
         .replace('{{ICON}}', q.url.startsWith('/home/') ? q.url + '/icon.png' : 'data:,')
-        .replace(
-          '"use strict";',
-          () => `"use strict";Object.defineProperty(navigator,'standalone',{value:${standalone}});`,
+        .replace('"use strict";', () =>
+          android
+            ? '"use strict";'
+            : `"use strict";Object.defineProperty(navigator,'standalone',{value:${standalone}});`,
         ),
     )
   })
@@ -96,10 +107,14 @@ const ok = (t, v, x = '') => {
 }
 await b.size(430, 932, 2)
 await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+const IPHONE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1'
+await b.send('Emulation.setUserAgentOverride', { userAgent: IPHONE })
 await b.send('Page.navigate', { url: url + '/pair/ab12' })
 await b.until("document.querySelectorAll('.digits b').length===4")
 await b.sleep(700)
 await b.shot(D + '/out/m-pair.png')
+ok('an iPhone says so', named === 'iPhone', named)
 const way = () => b.ev("[...document.querySelectorAll('#way i')].map(x=>x.className||'-').join()")
 ok('two parts through Tailscale', (await way()) === 'now,-', await way())
 await b.send('Page.navigate', { url: url + '/pair/ab13#guided' })
@@ -394,6 +409,119 @@ gone = false
 await b.until("document.querySelector('#title')&&" + T + "==='Use this iPhone as a camera'")
 ok('PC back: opens by itself', true)
 b.errors.length = E0
+
+// Android: the same page without what only Safari has
+android = true
+standalone = false
+cookie = true
+const CHROME =
+    'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36',
+  FIREFOX = 'Mozilla/5.0 (Android 16; Mobile; rv:164.0) Gecko/164.0 Firefox/164.0',
+  as = (userAgent, model) =>
+    b.send('Emulation.setUserAgentOverride', {
+      userAgent,
+      platform: 'Android',
+      userAgentMetadata: { platform: 'Android', platformVersion: '16', architecture: '', model, mobile: true },
+    }),
+  text = () => b.ev("document.querySelector('#card').innerText"),
+  live = async () => {
+    await b.ev("document.querySelector('#go').click()")
+    await b.until("document.body.dataset.view==='live'")
+    await b.sleep(300)
+  }
+allowed = false
+for (const [model, name] of [
+  ['Pixel 9', 'Pixel 9'],
+  ['SM-S931B', 'Android phone'],
+]) {
+  await as(CHROME, model)
+  named = ''
+  await b.send('Page.navigate', { url: url + '/pair/ab12' + model.length })
+  await b.until("document.querySelectorAll('.digits b').length===4")
+  // Outside localhost the model needs a secure page, which the real one is.
+  ok('Android: named ' + name, named === name, named)
+}
+await b.send('Page.navigate', { url })
+await b.until("document.querySelector('#go')&&!document.querySelector('#go').hidden")
+await b.sleep(400)
+await b.shot(D + '/out/m-android-start.png')
+ok('Android: no word about an iPhone or its Home Screen', !/iPhone|Home Screen/.test(await text()), await text())
+await b.ev('window.busy=1')
+await live()
+ok('Android: a lens that is still busy is asked again', await b.ev('!!lensNow()'))
+ok(
+  'Android: lenses by number',
+  (await b.ev("lenses.map(l=>[l.id,l.kind,l.label,l.factor,l.front].join('/')).join()")) ===
+    'a3/wide/Main/1/false,a2/other/Back 2//false,a0/front/Front/1/true,a1/other/Front 2//true',
+  await b.ev("lenses.map(l=>[l.id,l.kind,l.label,l.factor,l.front].join('/')).join()"),
+)
+ok('Android: starts on the main camera', await b.ev("lensNow().id==='a3'"))
+ok('Android: asks for the whole picture', await b.ev("constraints.resizeMode.ideal==='none'"))
+ok('Android: the widest zoom has a button', (await steps()) === '.6 1×* 2 3 5', await steps())
+await b.shot(D + '/out/m-android-live.png')
+await b.ev("sock.onmessage({data:JSON.stringify({...want,t:'want',lens:'from-an-iphone'})})")
+await b.sleep(700)
+ok('Android: the lens of another phone becomes the main one', await b.ev("lensNow().id==='a3'"))
+await b.ev("document.querySelector('#lens').click()")
+await b.sleep(500)
+await b.shot(D + '/out/m-android-sheet.png')
+await b.ev('sheet(false)')
+await b.ev("document.querySelector('#flip').click()")
+await b.sleep(700)
+ok('Android: flips to the main front camera', await b.ev("lensNow().id==='a0'"))
+await as(FIREFOX, '')
+await b.send('Page.navigate', { url: url + '/?' })
+await b.until("document.querySelector('#go')&&!document.querySelector('#go').hidden")
+await live()
+ok(
+  'Firefox: no buttons for what it lacks',
+  await b.ev("document.querySelector('#torch').hidden&&document.querySelector('#zooms').hidden"),
+)
+await b.send('Page.navigate', { url })
+await b.until("document.querySelector('#go')&&!document.querySelector('#go').hidden")
+await b.ev("window.encoder=false;document.querySelector('#go').click()")
+await b.until('/another browser/.test(document.body.innerText)')
+ok('without an encoder the page says so', true)
+await b.until("sent.some(m=>m.detail==='NoH264')")
+ok('and the PC learns it', await b.ev("sent.filter(m=>m.t==='camera').at(-1).status==='failed'"))
+await b.ev('sessionStorage.clear()')
+await b.send('Page.navigate', { url: url + '/start/ab12#cd34' })
+await b.until('/Better in another browser/.test(document.body.innerText)')
+await b.sleep(300)
+await b.shot(D + '/out/m-android-firefox.png')
+await b.ev("document.querySelector('#more').click()")
+await b.until('/third party/.test(document.body.innerText)')
+for (const [ua, name, count] of [
+  [FIREFOX, 'firefox', 4],
+  [CHROME, 'chrome', 2],
+]) {
+  await as(ua, '')
+  await b.ev('sessionStorage.clear()')
+  await b.send('Page.navigate', { url: url + '/start/ab12?' + name + '#cd34' })
+  await b.until("document.querySelector('#title')&&/browser|Trust/.test(document.querySelector('#title').textContent)")
+  await b.sleep(300)
+  if (name === 'chrome') await b.shot(D + '/out/m-android-trust.png')
+  await b.ev(`document.querySelector('${name === 'firefox' ? '#more' : '#go'}').click()`)
+  await b.until('/Install anyway/.test(document.body.innerText)')
+  await b.sleep(300)
+  await b.shot(D + `/out/m-android-${name}-steps.png`)
+  ok(`${name}: its own certificate steps`, await b.ev(`document.querySelectorAll('#steps li').length===${count}`))
+  ok(`${name}: no iPhone in them`, !/iPhone|Profile/.test(await text()))
+  for (const [w, h] of [
+    [412, 780],
+    [360, 640],
+  ]) {
+    await b.size(w, h, 2)
+    await b.sleep(100)
+    ok(
+      `${name}: steps can be reached at ${w}`,
+      await b.ev(
+        "(()=>{const c=document.querySelector('#card');c.scrollTop=9999;const e=document.querySelector('#more').getBoundingClientRect().bottom<=innerHeight;c.scrollTop=0;return e&&document.querySelector('#title').getBoundingClientRect().top>=0&&c.scrollWidth<=c.clientWidth})()",
+      ),
+    )
+  }
+  await b.size(430, 932, 2)
+}
 ok('no script errors', !b.errors.length, b.errors.join('\n'))
 console.log(`${n - bad}/${n}`)
 b.close()

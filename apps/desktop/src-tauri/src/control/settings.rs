@@ -49,11 +49,11 @@ impl Settings {
         }
         self.prefer = Some(via);
     }
-    /// Back to the first question. What the iPhone already trusts stays true.
+    /// Back to the first question. What the phone already trusts stays true.
     pub(super) fn start_over(&mut self) {
         (self.tailscale, self.local, self.prefer) = (false, false, None);
     }
-    /// The iPhone can't open the home network's secure page before it trusts this PC.
+    /// The phone can't open the home network's secure page before it trusts this PC.
     pub(super) fn needs_steps(&self) -> bool {
         self.local && self.prefer == Some(Via::Local) && !self.certificate_done
     }
