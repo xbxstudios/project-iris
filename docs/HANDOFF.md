@@ -31,6 +31,7 @@ Rules from the owner that still hold:
 | Recording and snapshots | `crates/iris-media/src/recording.rs`, `crates/iris-media/src/windows/record.rs`, `apps/desktop/src-tauri/src/capture.rs`, `apps/desktop/src/capture.tsx` |
 | OBS feed | `crates/iris-core/src/feed.rs` (server), `apps/obs` (page), `crates/iris-media/src/windows/stream.rs` (encoder) |
 | Virtual webcam, its setup, its plain name | `crates/iris-camera`, `crates/iris-media/src/windows/webcam.rs` |
+| The own webcam driver, its signing and setup | `crates/iris-driver`, `crates/iris-media/src/windows/driver.rs`, `driver.ps1` |
 | Controller: one queue, one state for the interface | `apps/desktop/src-tauri/src/control.rs`. Network, phone, recording, webcam, updates, saved settings and the state each have a file in `control/`, with their decisions as plain functions that have tests |
 | Types shared with the interface and the phone page | `apps/desktop/src/types.ts` and `apps/phone/src/protocol.ts`, written from the Rust types by `apps/desktop/src-tauri/src/types.rs` |
 | Firewall, start with Windows, folders | `apps/desktop/src-tauri/src/windows.rs` |
@@ -75,7 +76,7 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 
 - **Public or private?** Installed apps can't read releases of a private repository. See [RELEASING.md](RELEASING.md) for this, the signing key and its backup. The key is not in the repository and not on GitHub.
 - **Nucleo's license:** the free package links to [Nucleo's license](https://nucleoapp.com/license), which allows up to 100 icons in public source files. Iris uses about 20. It also says that whoever chooses or imports icons needs a license of their own, and doesn't say whether the free package counts as one. Ask Nucleo before a public release.
-- **Issue #1**, an own camera driver for a clean name: decided in [webcam-driver.md](webcam-driver.md). People will choose between it and the Windows 11 camera, which stays the default.
+- **Issue #1**, the own webcam driver: built, see [webcam-driver.md](webcam-driver.md). It can be closed once the list in [TESTING.md](TESTING.md#iris-own-webcam-driver) passes on the PC.
 
 ## Checks
 
@@ -107,7 +108,7 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **When drawing is too slow**, pictures are only decoded and not drawn, so the delay stays short (`rtc.rs`).
 - **Version:** only in `Cargo.toml`. release-please raises it, see [RELEASING.md](RELEASING.md).
 - **Log:** use `log::error!`, `warn!` and `info!` in every crate, never `println!`, because the released app has no console. People attach the file to public issues: never log codes, keys, names of phones or whole addresses. `log_file.rs` cuts out what looks like one, but that is only the second guard. A problem shown on screen gets in by itself.
-- **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed (`build.rs` hashes it).
+- **Webcam updates:** the app asks for one only when the source of `crates/iris-camera` changed, or of `crates/iris-driver` where the driver is in use (`build.rs` hashes both).
 - **Webcam name:** Windows adds "(Windows Virtual Camera)". Only an admin can set the plain name, and Windows forgets it when its camera service restarts. Hence the task "Iris webcam name".
 - **OBS feed:** the encoder is driven directly, because Windows' MP4 writer holds pictures back until the next full one. It runs only while somebody watches, and opens anew when the picture's size changes.
 - **Zoom:** send only the zoom. Sending torch or white balance with it makes Safari rebuild the camera, which is slow.

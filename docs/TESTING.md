@@ -49,6 +49,20 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 - [ ] The webcam works in Discord, OBS, Zoom and Teams, and in two of them at once.
 - [ ] Uninstalling removes the webcam, the task "Iris webcam name" and the firewall rule.
 
+## Iris' own webcam driver
+
+Never run on Windows. If a step fails, `Program Files\Iris\driver-log.txt` says why.
+
+- [ ] First with **Windows 11** chosen: **Set up webcam**, **Update webcam** and **Remove webcam** work as before, because their code changed.
+- [ ] **Webcam**, **Iris driver**, **Switch to the driver** works with Secure Boot on and without test mode. Windows asks for permission once and shows no other question.
+- [ ] Afterwards other apps list exactly one camera, called "Iris". The Device Manager shows it under cameras, without a warning.
+- [ ] The picture arrives in the Camera app, a browser, Discord, OBS, Zoom and Teams. Without a phone the placeholder shows.
+- [ ] After restarting Windows it is still there and still called "Iris", before Iris is opened.
+- [ ] `certlm.msc` shows "Iris webcam driver (made on this PC)" under trusted root authorities and trusted publishers, but not under personal certificates.
+- [ ] **Switch to Windows 11** brings back exactly one camera, and both certificates and the device are gone. The same after **Remove webcam**, and after uninstalling Iris.
+- [ ] When the driver can't be installed, the Windows 11 camera is back and a message says so. To provoke it, rename `iris_driver.dll` beside the program first.
+- [ ] Memory integrity (core isolation) on: the driver still works. Smart App Control on: note what happens.
+
 ## On Linux
 
 So far only tried on Ubuntu 24.04 with X11, a simulated phone and no graphics card.

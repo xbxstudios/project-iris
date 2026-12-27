@@ -83,8 +83,11 @@ pub enum Command {
         torch: Option<bool>,
         white_balance_locked: Option<bool>,
     },
-    /// Installs or updates the webcam. Windows asks for admin rights.
-    WebcamSetUp,
+    /// Installs or updates the webcam. Windows asks for admin rights. On Windows also the way to change to the driver and
+    /// back; without a choice it stays as it is.
+    WebcamSetUp {
+        driver: Option<bool>,
+    },
     WebcamRemove,
     /// Replaces the blocking firewall rules. Windows asks for admin rights.
     FirewallAllow,
@@ -477,7 +480,7 @@ impl Control {
                 phone::change(&mut self.set.want, lens, zoom, torch, white_balance_locked);
                 self.want_changed();
             }
-            Command::WebcamSetUp => self.set_up_webcam(),
+            Command::WebcamSetUp { driver } => self.set_up_webcam(driver),
             Command::WebcamRemove => self.remove_webcam(),
             Command::FirewallAllow => self.allow_firewall(),
             Command::Connection { via, on } => {

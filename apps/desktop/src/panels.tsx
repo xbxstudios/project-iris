@@ -293,13 +293,26 @@ const STATE = {
   working: ['', 'Working…'],
   ready: ['ok', 'Ready'],
 } as const
+/** Windows can show the camera in two ways. Only one is active, so other apps never list two. */
+const KINDS = [
+  { value: false, label: 'Windows 11' },
+  { value: true, label: 'Iris driver' },
+]
 export function WebcamPanel({ s }: PanelProps) {
   const w = s.webcam,
     live = s.phase === 'live' || s.phase === 'weak',
-    [ask, setAsk] = useState(false)
+    [ask, setAsk] = useState(false),
+    [picked, setPicked] = useState<boolean | null>(null)
   const [dot, text] =
       w.status === 'ready' && w.inUse ? ['ok', live ? 'In use' : 'In use, no picture'] : STATE[w.status],
-    set = w.status !== 'ready'
+    set = w.status !== 'ready',
+    working = w.status === 'working'
+  const driver = picked ?? w.driver,
+    change = !s.linux && !set && driver !== w.driver
+  // What was picked is either in use now, or did not work.
+  useEffect(() => {
+    if (!working) setPicked(null)
+  }, [working, w.driver])
   return (
     <>
       <h2>Webcam</h2>
@@ -318,19 +331,46 @@ export function WebcamPanel({ s }: PanelProps) {
           {w.problem}
         </p>
       )}
-      {set ? (
+      {!s.linux && !working && (
+        <Group title="Camera from">
+          <Radios
+            kind="seg"
+            label="Camera from"
+            options={KINDS}
+            value={driver}
+            onChange={v => {
+              setPicked(v)
+              setAsk(false)
+            }}
+          />
+          <p className="note">
+            {driver ? (
+              <>Always called {s.app}. Windows will trust a certificate made only for this PC.</>
+            ) : (
+              'Built into Windows. Nothing extra is installed.'
+            )}
+          </p>
+        </Group>
+      )}
+      {set || change ? (
         <>
-          {w.status === 'outdated' ? (
+          {w.status === 'outdated' || change ? (
             <Fact icon="Warning">Close apps that use the camera first.</Fact>
           ) : (
             <Fact icon="Webcam">Use your phone in Discord, OBS and Zoom.</Fact>
           )}
           <button
             className="soft main"
-            disabled={w.status === 'working'}
-            onClick={() => api.send({ do: 'webcamSetUp' })}
+            disabled={working}
+            onClick={() => api.send(s.linux ? { do: 'webcamSetUp' } : { do: 'webcamSetUp', driver })}
           >
-            {w.status === 'outdated' ? 'Update webcam' : 'Set up webcam'}
+            {change
+              ? driver
+                ? 'Switch to the driver'
+                : 'Switch to Windows 11'
+              : w.status === 'outdated'
+                ? 'Update webcam'
+                : 'Set up webcam'}
           </button>
           <Fact icon="Locked">{s.linux ? 'Asks for your password once.' : 'Windows asks for permission once.'}</Fact>
         </>
