@@ -9,7 +9,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdEOUY2NTYzQjY1NzY0MTMKUldRVFpGZTJZMldmZlhYY252c0kxK0FEd0htVVJsQitYeHNBK213THllaWx4OFZCZWVjVnlnaWQK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNGQTk5RDE4RDM0RkZFMUQKUldRZC9rL1RHSjJwUDg3MXBYTFEwZUk0NU1RUlh0UXJsWUNzVUVLcWswVVBJNFJtR29LZEVCbzIK",
       "endpoints": ["https://github.com/xbxstudios/project-iris/releases/latest/download/latest.json"],
       "requireSignedVersion": true,
       "windows": { "installMode": "passive" }
