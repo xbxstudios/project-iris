@@ -69,8 +69,10 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      # The formatting is the same on both systems, so it is checked only here.
+      - run: cargo fmt --all --check
       # The app contains the built interface, so it comes first.
-      - run: pnpm install --frozen-lockfile && pnpm build
+      - run: pnpm install --frozen-lockfile && pnpm format:check && pnpm build
         working-directory: apps/desktop
       # The list from the README. The drivers draw without a graphics card.
       - name: Install libraries
