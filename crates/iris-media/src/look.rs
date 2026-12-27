@@ -1,8 +1,9 @@
 //! Picture settings and the geometry behind them. One description drives every output.
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 /// Sliders run from -50 to 50. Position runs from -1 to 1 and only matters when part of the picture is cut off.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Look {
     pub brightness: f32,

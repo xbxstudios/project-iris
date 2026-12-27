@@ -6,6 +6,8 @@ mod store;
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
 mod system;
+#[cfg(test)]
+mod types;
 mod updater;
 
 use control::{Command, Control, UiState};

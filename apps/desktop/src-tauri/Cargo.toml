@@ -10,6 +10,7 @@ tauri-build = { version = "2", features = [] }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+ts-rs.workspace = true
 tokio.workspace = true
 rustls.workspace = true
 iris-core.workspace = true

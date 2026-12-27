@@ -1,9 +1,10 @@
 //! Where the preview sits in the window, and how it moves there together with the interface.
 use serde::Deserialize;
 use std::time::Instant;
+use ts_rs::TS;
 
 /// Where the picture belongs in the window, in physical pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, TS)]
 pub struct Place {
     pub x: f32,
     pub y: f32,
