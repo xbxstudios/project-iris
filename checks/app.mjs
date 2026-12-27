@@ -6,7 +6,7 @@ import { page } from './cdp.mjs'
 const D = import.meta.dirname,
   linux = process.platform === 'linux',
   sleep = ms => new Promise(r => setTimeout(r, ms))
-export const EXE = process.env.EXE || D + '/../target/debug/iris-desktop' + (linux ? '' : '.exe')
+export const EXE = process.env.EXE || D + '/../target/debug/iris' + (linux ? '' : '.exe')
 export const list = async p => {
   for (let i = 0; i < 150; i++) {
     try {
@@ -65,7 +65,7 @@ export async function start({ data, port, dbg, stdio = 'ignore', args = [] }) {
   const { sessionId } = await call('', {
     capabilities: { alwaysMatch: { 'webkitgtk:browserOptions': { binary: fs.realpathSync(EXE), args } } },
   })
-  const pid = +execFileSync('pgrep', ['-P', driver.pid, '-f', 'iris-desktop']).toString().split('\n')[0],
+  const pid = +execFileSync('pgrep', ['-P', driver.pid, '-x', 'iris']).toString().split('\n')[0],
     gone = () => {
       try {
         return /^State:\s+Z/m.test(fs.readFileSync(`/proc/${pid}/status`, 'utf8'))
