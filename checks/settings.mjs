@@ -107,6 +107,19 @@ ok(
   'the author opens',
   (await calls()).some(c => c.do === 'open' && c.what === 'author'),
 )
+for (const [t, what] of [
+  ['Report a problem', 'report'],
+  ['Licenses', 'licenses'],
+]) {
+  await b.ev(
+    `[...document.querySelectorAll('.set-row')].find(x=>x.textContent.startsWith('${t}')).querySelector('button').click()`,
+  )
+  ok(
+    t + ' opens',
+    (await calls()).some(c => c.do === 'open' && c.what === what),
+  )
+}
+await b.shot(D + '/out/st-About.png')
 const st = () => b.ev("document.querySelector('.set-row [role=status]').textContent"),
   btn = t => b.ev(`[...document.querySelectorAll('.set-row button')].find(x=>x.textContent==='${t}')?.click()`),
   up = async u => {

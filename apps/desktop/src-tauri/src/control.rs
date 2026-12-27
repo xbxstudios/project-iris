@@ -143,6 +143,10 @@ pub enum Place {
     Source,
     Author,
     Releases,
+    /// The form for a bug.
+    Report,
+    /// The licenses of the libraries in the app.
+    Licenses,
     Data,
     /// The folder with the log, with the newest file selected.
     Log,
@@ -576,6 +580,15 @@ impl Control {
                 Place::Source => system::open(SOURCE),
                 Place::Author => system::open(AUTHOR),
                 Place::Releases => system::open(&format!("{SOURCE}/releases")),
+                Place::Report => system::open(&format!("{SOURCE}/issues/new?template=bug.yml")),
+                // The app carries the text, so that it is there without an installer too.
+                Place::Licenses => {
+                    let f = self.store.path("licenses.txt");
+                    match std::fs::write(&f, include_str!("../licenses.txt")) {
+                        Ok(()) => system::open(&f.to_string_lossy()),
+                        Err(e) => self.problem = Some(format!("The licenses could not be opened. {e}")),
+                    }
+                }
                 Place::TailscaleDownload => system::open("https://tailscale.com/download"),
                 Place::TailscaleDns => system::open("https://login.tailscale.com/admin/dns"),
                 Place::Log => {

@@ -307,6 +307,16 @@ function About({ s }: { s: State }) {
             GitHub
           </button>
         </Row>
+        <Row title="Report a problem" note="The log helps. It is under General.">
+          <button className="soft" onClick={() => api.send({ do: 'open', what: 'report' })}>
+            Report
+          </button>
+        </Row>
+        <Row title="Licenses" note="Of the libraries in it">
+          <button className="soft" onClick={() => api.send({ do: 'open', what: 'licenses' })}>
+            Open
+          </button>
+        </Row>
       </div>
     </>
   )
