@@ -29,5 +29,5 @@ gstreamer-app = { version = "0.25", features = ["v1_20"] }
 gstreamer-video = "0.25"
 libc = "0.2"
 png = "0.18"
-pollster = "0.4"
+pollster = "1.0"
 wgpu = { version = "31", default-features = false, features = ["std", "vulkan", "gles", "wgsl"] }
