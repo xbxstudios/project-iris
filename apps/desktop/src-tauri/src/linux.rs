@@ -354,10 +354,10 @@ pub fn watch_tray(tell: impl Fn(bool) -> bool + Send + 'static) {
 pub fn videos() -> Option<PathBuf> {
     dirs::video_dir().or_else(|| Some(dirs::home_dir()?.join("Videos")))
 }
-/// The time in a form that sorts and is allowed in file names.
+/// The local time in a form that sorts, like `2026-12-27 18:50:15`.
 pub fn stamp() -> String {
     glib::DateTime::now_local()
-        .and_then(|t| t.format("%Y-%m-%d %H.%M.%S"))
+        .and_then(|t| t.format("%Y-%m-%d %H:%M:%S"))
         .map_or_else(|_| iris_core::unix_now().to_string(), Into::into)
 }
 
@@ -443,8 +443,8 @@ mod tests {
         assert_eq!(seen, [true, true, true, true, true, false]);
     }
     #[test]
-    fn the_time_can_be_a_file_name() {
+    fn the_time_sorts() {
         let s = stamp();
-        assert!(s.len() == 19 && !s.contains(['/', ':']), "{s}");
+        assert!(s.len() == 19 && s.matches('-').count() == 2 && s.matches(':').count() == 2, "{s}");
     }
 }

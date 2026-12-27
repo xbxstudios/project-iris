@@ -43,10 +43,11 @@ pub fn folder(chosen: &Option<PathBuf>, fallback: &Path) -> PathBuf {
     }
     chosen.clone().or_else(|| system::videos().map(|v| v.join(APP_NAME))).unwrap_or_else(|| fallback.join("captures"))
 }
-/// A name nobody has used yet, also not for a recording that is still being written.
+/// A name nobody has used yet, also not for a recording that is still being written. Windows allows no colons in names,
+/// and dots look like file extensions, so the time gets dashes.
 pub fn free_name(folder: &Path, stamp: &str, kind: &str) -> PathBuf {
     let taken = |s: &str| ["mp4", "png", "recording.mp4"].iter().any(|e| folder.join(format!("{s}.{e}")).exists());
-    let base = format!("{APP_NAME} {stamp}");
+    let base = format!("{APP_NAME} {}", stamp.replace(':', "-"));
     let name = std::iter::once(base.clone()).chain((2..).map(|n| format!("{base} ({n})"))).find(|s| !taken(s)).unwrap();
     folder.join(format!("{name}.{kind}"))
 }
@@ -67,12 +68,12 @@ mod tests {
     fn names_never_overwrite() {
         let d = std::env::temp_dir().join(format!("iris-names-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
-        let n = |k| free_name(&d, "2026-12-27 10.00.00", k).file_name().unwrap().to_string_lossy().into_owned();
-        assert_eq!(n("mp4"), format!("{APP_NAME} 2026-12-27 10.00.00.mp4"));
-        std::fs::write(d.join(format!("{APP_NAME} 2026-12-27 10.00.00.recording.mp4")), b"x").unwrap();
-        assert_eq!(n("mp4"), format!("{APP_NAME} 2026-12-27 10.00.00 (2).mp4"));
+        let n = |k| free_name(&d, "2026-12-27 10:00:00", k).file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(n("mp4"), format!("{APP_NAME} 2026-12-27 10-00-00.mp4"));
+        std::fs::write(d.join(format!("{APP_NAME} 2026-12-27 10-00-00.recording.mp4")), b"x").unwrap();
+        assert_eq!(n("mp4"), format!("{APP_NAME} 2026-12-27 10-00-00 (2).mp4"));
         std::fs::write(d.join(n("png")), b"x").unwrap();
-        assert_eq!(n("png"), format!("{APP_NAME} 2026-12-27 10.00.00 (3).png"));
+        assert_eq!(n("png"), format!("{APP_NAME} 2026-12-27 10-00-00 (3).png"));
         assert!(room(&d.join("not/there"), (1920, 1080), 30).is_some());
         std::fs::remove_dir_all(d).unwrap();
         assert!(low(Some(599)) && !low(Some(600)) && !low(None));
