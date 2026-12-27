@@ -11,5 +11,6 @@ Read [docs/HANDOFF.md](docs/HANDOFF.md) first. It says what the owner wants, wha
 
 ## Before you push
 
+- Format the code: `cargo fmt --all`, and `pnpm format` in `apps/desktop`. **Checks** fails on unformatted code.
 - Run the checks that fit your change, see [Checks](docs/HANDOFF.md#checks).
 - Say plainly what you could not test, above all on real devices.

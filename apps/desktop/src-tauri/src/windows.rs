@@ -1,10 +1,26 @@
 //! Small conversations with Windows: the firewall, starting at sign-in and opening links.
 use anyhow::{bail, Result};
 use iris_core::APP_NAME;
-use std::{os::windows::process::CommandExt, path::{Path, PathBuf}, process::Command};
-use windows::{core::*, Win32::{Foundation::*, System::{Com::*, Registry::*, SystemInformation::{GetLocalTime, GetSystemDirectoryW}}, UI::{Shell::*, WindowsAndMessaging::SW_SHOWNORMAL}}};
+use std::{
+    os::windows::process::CommandExt,
+    path::{Path, PathBuf},
+    process::Command,
+};
+use windows::{
+    core::*,
+    Win32::{
+        Foundation::*,
+        System::{
+            Com::*,
+            Registry::*,
+            SystemInformation::{GetLocalTime, GetSystemDirectoryW},
+        },
+        UI::{Shell::*, WindowsAndMessaging::SW_SHOWNORMAL},
+    },
+};
 
-const RULES: PCWSTR = w!("SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules");
+const RULES: PCWSTR =
+    w!("SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules");
 const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 /// This home network, and Tailscale's own range.
 const FROM: &str = "remoteip=localsubnet,100.64.0.0/10";
@@ -12,34 +28,65 @@ const FROM: &str = "remoteip=localsubnet,100.64.0.0/10";
 /// How messages name the system.
 pub const NAME: &str = "Windows";
 
-pub fn handle(w: &tauri::WebviewWindow) -> isize { w.hwnd().map_or(0, |h| h.0 as isize) }
+pub fn handle(w: &tauri::WebviewWindow) -> isize {
+    w.hwnd().map_or(0, |h| h.0 as isize)
+}
 /// The engine draws right into the window, under the interface.
-pub fn engine(w: &tauri::WebviewWindow) -> Result<iris_media::Engine> { iris_media::Engine::new(Some(w.hwnd()?.0 as isize)) }
+pub fn engine(w: &tauri::WebviewWindow) -> Result<iris_media::Engine> {
+    iris_media::Engine::new(Some(w.hwnd()?.0 as isize))
+}
 
 /// Windows adds blocking rules without a word when its network question is dismissed. No phone can connect then.
 fn blocks(rule: &str, exe: &Path) -> bool {
-    let has = |k: &str, v: &str| rule.split('|').any(|p| p.split_once('=').is_some_and(|(a, b)| a.eq_ignore_ascii_case(k) && b.eq_ignore_ascii_case(v)));
+    let has = |k: &str, v: &str| {
+        rule.split('|')
+            .any(|p| p.split_once('=').is_some_and(|(a, b)| a.eq_ignore_ascii_case(k) && b.eq_ignore_ascii_case(v)))
+    };
     has("Action", "Block") && has("Active", "TRUE") && has("Dir", "In") && has("App", &exe.to_string_lossy())
 }
 pub fn firewall_blocks() -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     let mut key = HKEY::default();
     unsafe {
-        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, RULES, None, KEY_READ, &mut key).is_err() { return false }
+        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, RULES, None, KEY_READ, &mut key).is_err() {
+            return false;
+        }
         let (mut name, mut data, mut hit) = ([0u16; 512], vec![0u8; 16 << 10], false);
         for i in 0.. {
             let (mut n, mut d) = (name.len() as u32, data.len() as u32);
-            let r = RegEnumValueW(key, i, Some(PWSTR(name.as_mut_ptr())), &mut n, None, None, Some(data.as_mut_ptr()), Some(&mut d));
-            if r == ERROR_MORE_DATA { continue }
-            if r.is_err() { break }
-            let text: Vec<u16> = data[..d as usize].chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).take_while(|c| *c != 0).collect();
-            if blocks(&String::from_utf16_lossy(&text), &exe) { hit = true; break }
+            let r = RegEnumValueW(
+                key,
+                i,
+                Some(PWSTR(name.as_mut_ptr())),
+                &mut n,
+                None,
+                None,
+                Some(data.as_mut_ptr()),
+                Some(&mut d),
+            );
+            if r == ERROR_MORE_DATA {
+                continue;
+            }
+            if r.is_err() {
+                break;
+            }
+            let text: Vec<u16> = data[..d as usize]
+                .chunks_exact(2)
+                .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                .take_while(|c| *c != 0)
+                .collect();
+            if blocks(&String::from_utf16_lossy(&text), &exe) {
+                hit = true;
+                break;
+            }
         }
         let _ = RegCloseKey(key);
         hit
     }
 }
-fn program() -> Result<String> { Ok(format!("program={}", std::env::current_exe()?.display())) }
+fn program() -> Result<String> {
+    Ok(format!("program={}", std::env::current_exe()?.display()))
+}
 fn netsh(a: &[&str]) -> Result<std::process::Output> {
     let mut b = [0u16; 260];
     let n = unsafe { GetSystemDirectoryW(Some(&mut b)) } as usize;
@@ -47,35 +94,74 @@ fn netsh(a: &[&str]) -> Result<std::process::Output> {
     Ok(Command::new(netsh).args(["advfirewall", "firewall"]).args(a).creation_flags(0x0800_0000).output()?)
 }
 /// Asks for admin rights, then lets phones in. `false` when the user declines.
-pub fn firewall_ask(window: isize) -> Result<bool> { iris_media::webcam::elevate("--firewall-allow", window) }
+pub fn firewall_ask(window: isize) -> Result<bool> {
+    iris_media::webcam::elevate("--firewall-allow", window)
+}
 /// Needs admin rights. Removes every incoming rule of this program. Having none is fine.
-pub fn firewall_forget() -> Result<()> { netsh(&["delete", "rule", "name=all", "dir=in", &program()?]).map(|_| ()) }
+pub fn firewall_forget() -> Result<()> {
+    netsh(&["delete", "rule", "name=all", "dir=in", &program()?]).map(|_| ())
+}
 /// Needs admin rights. Replaces every incoming rule of this program with one that lets in nearby devices and Tailscale only.
 pub fn firewall_allow() -> Result<()> {
     firewall_forget()?;
-    if !netsh(&["add", "rule", &format!("name={APP_NAME}"), "dir=in", "action=allow", "profile=any", FROM, &program()?])?.status.success() { bail!("Windows Firewall did not accept the rule") }
-    if firewall_blocks() { bail!("Windows Firewall still blocks this app") }
+    if !netsh(&[
+        "add",
+        "rule",
+        &format!("name={APP_NAME}"),
+        "dir=in",
+        "action=allow",
+        "profile=any",
+        FROM,
+        &program()?,
+    ])?
+    .status
+    .success()
+    {
+        bail!("Windows Firewall did not accept the rule")
+    }
+    if firewall_blocks() {
+        bail!("Windows Firewall still blocks this app")
+    }
     Ok(())
 }
 
 pub fn starts_at_sign_in() -> bool {
     let (mut b, mut n) = ([0u16; 1024], 2048u32);
     let name = HSTRING::from(APP_NAME);
-    let ok = unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, &name, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) }.is_ok();
-    ok && std::env::current_exe().is_ok_and(|e| String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1)]).eq_ignore_ascii_case(&format!("\"{}\"", e.display())))
+    let ok = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, RUN, &name, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n))
+    }
+    .is_ok();
+    ok && std::env::current_exe().is_ok_and(|e| {
+        String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1)])
+            .eq_ignore_ascii_case(&format!("\"{}\"", e.display()))
+    })
 }
 pub fn start_at_sign_in(on: bool) -> Result<()> {
     let name = HSTRING::from(APP_NAME);
     unsafe {
-        if !on { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, &name); return Ok(()) }
+        if !on {
+            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, &name);
+            return Ok(());
+        }
         let v: Vec<u16> = format!("\"{}\"", std::env::current_exe()?.display()).encode_utf16().chain([0]).collect();
         Ok(RegSetKeyValueW(HKEY_CURRENT_USER, RUN, &name, REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2).ok()?)
     }
 }
 /// The user's own Videos folder, wherever Windows keeps it.
-pub fn videos() -> Option<PathBuf> { unsafe { let p = SHGetKnownFolderPath(&FOLDERID_Videos, KF_FLAG_DEFAULT, None).ok()?; let s = p.to_string(); CoTaskMemFree(Some(p.0 as _)); Some(s.ok()?.into()) } }
+pub fn videos() -> Option<PathBuf> {
+    unsafe {
+        let p = SHGetKnownFolderPath(&FOLDERID_Videos, KF_FLAG_DEFAULT, None).ok()?;
+        let s = p.to_string();
+        CoTaskMemFree(Some(p.0 as _));
+        Some(s.ok()?.into())
+    }
+}
 /// The time in a form that sorts and is allowed in file names.
-pub fn stamp() -> String { let t = unsafe { GetLocalTime() }; format!("{:04}-{:02}-{:02} {:02}.{:02}.{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond) }
+pub fn stamp() -> String {
+    let t = unsafe { GetLocalTime() };
+    format!("{:04}-{:02}-{:02} {:02}.{:02}.{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
+}
 /// Windows' own folder window. Nothing when the user cancels.
 pub fn pick_folder(window: isize, now: &Path) -> Result<Option<PathBuf>> {
     unsafe {
@@ -83,8 +169,12 @@ pub fn pick_folder(window: isize, now: &Path) -> Result<Option<PathBuf>> {
         let r = (|| -> Result<Option<PathBuf>> {
             let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
             d.SetOptions(d.GetOptions()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?;
-            if let Ok(i) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(now), None) { let _ = d.SetFolder(&i); }
-            if let Err(e) = d.Show(Some(HWND(window as _))) { return if e.code() == ERROR_CANCELLED.to_hresult() { Ok(None) } else { Err(e.into()) } }
+            if let Ok(i) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(now), None) {
+                let _ = d.SetFolder(&i);
+            }
+            if let Err(e) = d.Show(Some(HWND(window as _))) {
+                return if e.code() == ERROR_CANCELLED.to_hresult() { Ok(None) } else { Err(e.into()) };
+            }
             let p = d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
             let s = p.to_string();
             CoTaskMemFree(Some(p.0 as _));
@@ -98,14 +188,23 @@ pub fn pick_folder(window: isize, now: &Path) -> Result<Option<PathBuf>> {
 pub fn show_file(file: &Path) {
     let file = HSTRING::from(file);
     std::thread::spawn(move || unsafe {
-        if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_err() { return }
+        if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_err() {
+            return;
+        }
         let id = ILCreateFromPathW(&file);
-        if !id.is_null() { let _ = SHOpenFolderAndSelectItems(id, None, 0); ILFree(Some(id)); }
+        if !id.is_null() {
+            let _ = SHOpenFolderAndSelectItems(id, None, 0);
+            ILFree(Some(id));
+        }
         CoUninitialize();
     });
 }
 /// Only called with addresses and folders fixed in this program.
-pub fn open(what: &str) { unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL); } }
+pub fn open(what: &str) {
+    unsafe {
+        ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL);
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -113,8 +212,18 @@ mod tests {
     #[test]
     fn finds_only_its_own_active_block_rules() {
         let exe = Path::new(r"C:\Apps\iris-desktop.exe");
-        let rule = |a: &str, on: &str, dir: &str, app: &str| format!("v2.33|Action={a}|Active={on}|Dir={dir}|Protocol=6|Profile=Private|App={app}|Name=Iris|");
+        let rule = |a: &str, on: &str, dir: &str, app: &str| {
+            format!("v2.33|Action={a}|Active={on}|Dir={dir}|Protocol=6|Profile=Private|App={app}|Name=Iris|")
+        };
         assert!(blocks(&rule("Block", "TRUE", "In", r"c:\apps\iris-desktop.exe"), exe));
-        for r in [rule("Allow", "TRUE", "In", r"C:\Apps\iris-desktop.exe"), rule("Block", "FALSE", "In", r"C:\Apps\iris-desktop.exe"), rule("Block", "TRUE", "Out", r"C:\Apps\iris-desktop.exe"), rule("Block", "TRUE", "In", r"C:\Other\iris-desktop.exe"), String::new()] { assert!(!blocks(&r, exe), "{r}"); }
+        for r in [
+            rule("Allow", "TRUE", "In", r"C:\Apps\iris-desktop.exe"),
+            rule("Block", "FALSE", "In", r"C:\Apps\iris-desktop.exe"),
+            rule("Block", "TRUE", "Out", r"C:\Apps\iris-desktop.exe"),
+            rule("Block", "TRUE", "In", r"C:\Other\iris-desktop.exe"),
+            String::new(),
+        ] {
+            assert!(!blocks(&r, exe), "{r}");
+        }
     }
 }

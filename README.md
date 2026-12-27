@@ -154,7 +154,7 @@ To remove everything, see [Uninstall](docs/GUIDE.md#uninstall).
 | Guide | What's in it |
 | --- | --- |
 | [Setup and help](docs/GUIDE.md) | Webcam, recording, OBS, Home Screen app, firewall, updates, uninstall |
-| [Manual tests](docs/TESTING.md) | What a person still has to try on real devices |
+| [Still to test](docs/TESTING.md) | What a person still has to try on real devices |
 | [Releasing](docs/RELEASING.md) | Versions, the signing key and publishing |
 | [Handoff](docs/HANDOFF.md) | Where the work stands and what comes next |
 | [Own webcam driver?](docs/webcam-driver.md) | Why Iris has none, and what one would take |

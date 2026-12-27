@@ -4,20 +4,44 @@
 pub use crate::recording::{bitrate, rescue, RecordEvent};
 use crate::recording::{finish, part, Clock, Notify, SECOND};
 use anyhow::{bail, ensure, Context, Result};
-use std::{os::windows::ffi::OsStrExt, path::Path, ptr::null_mut, sync::mpsc::{sync_channel, Receiver, SyncSender}};
-use windows::Win32::{Foundation::GENERIC_WRITE, Graphics::{Direct3D11::*, Imaging::*}, Media::MediaFoundation::*, Storage::FileSystem::{GetDiskFreeSpaceExW, MoveFileExW, MOVEFILE_WRITE_THROUGH}, System::Com::*};
+use std::{
+    os::windows::ffi::OsStrExt,
+    path::Path,
+    ptr::null_mut,
+    sync::mpsc::{sync_channel, Receiver, SyncSender},
+};
+use windows::Win32::{
+    Foundation::GENERIC_WRITE,
+    Graphics::{Direct3D11::*, Imaging::*},
+    Media::MediaFoundation::*,
+    Storage::FileSystem::{GetDiskFreeSpaceExW, MoveFileExW, MOVEFILE_WRITE_THROUGH},
+    System::Com::*,
+};
 use windows_core::{Interface, GUID, HSTRING, PCWSTR};
 
 thread_local! { /// Tests can pretend this PC has no hardware encoder.
-    pub(crate) static SOFTWARE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+pub(crate) static SOFTWARE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
-struct Job { sample: IMFSample }
+struct Job {
+    sample: IMFSample,
+}
 unsafe impl Send for Job {}
-struct Sink { w: IMFSinkWriter, stream: u32, _manager: IMFDXGIDeviceManager }
+struct Sink {
+    w: IMFSinkWriter,
+    stream: u32,
+    _manager: IMFDXGIDeviceManager,
+}
 unsafe impl Send for Sink {}
 
 /// Held by the engine. Dropping it ends the recording, and the thread finishes the file.
-pub(crate) struct Recording { tx: SyncSender<Job>, frames: IMFVideoSampleAllocatorEx, pub size: (u32, u32), clock: Clock, frame: i64, _manager: IMFDXGIDeviceManager }
+pub(crate) struct Recording {
+    tx: SyncSender<Job>,
+    frames: IMFVideoSampleAllocatorEx,
+    pub size: (u32, u32),
+    clock: Clock,
+    frame: i64,
+    _manager: IMFDXGIDeviceManager,
+}
 
 pub(crate) fn video(subtype: &GUID, (w, h): (u32, u32), fps: u32) -> Result<IMFMediaType> {
     unsafe {
@@ -46,13 +70,22 @@ pub(crate) fn textures(m: &IMFDXGIDeviceManager, raw: &IMFMediaType) -> Result<I
         MFCreateAttributes(&mut a, 2)?;
         let a = a.unwrap();
         a.SetUINT32(&MF_SA_D3D11_USAGE, D3D11_USAGE_DEFAULT.0 as u32)?;
-        let set = |bind: i32| { a.SetUINT32(&MF_SA_D3D11_BINDFLAGS, bind as u32)?; frames.InitializeSampleAllocatorEx(4, 16, &a, raw) };
+        let set = |bind: i32| {
+            a.SetUINT32(&MF_SA_D3D11_BINDFLAGS, bind as u32)?;
+            frames.InitializeSampleAllocatorEx(4, 16, &a, raw)
+        };
         set(D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_VIDEO_ENCODER.0).or_else(|_| set(D3D11_BIND_RENDER_TARGET.0))?;
         Ok(frames)
     }
 }
 /// Draws one frame with `draw`. `None` while every texture is still in use.
-pub(crate) fn drawn(frames: &IMFVideoSampleAllocatorEx, size: (u32, u32), time: i64, length: i64, draw: impl FnOnce(&ID3D11Texture2D, u32) -> Result<()>) -> Result<Option<IMFSample>> {
+pub(crate) fn drawn(
+    frames: &IMFVideoSampleAllocatorEx,
+    size: (u32, u32),
+    time: i64,
+    length: i64,
+    draw: impl FnOnce(&ID3D11Texture2D, u32) -> Result<()>,
+) -> Result<Option<IMFSample>> {
     unsafe {
         let Ok(sample) = frames.AllocateSample() else { return Ok(None) };
         let b = sample.GetBufferByIndex(0)?;
@@ -66,7 +99,11 @@ pub(crate) fn drawn(frames: &IMFVideoSampleAllocatorEx, size: (u32, u32), time: 
         Ok(Some(sample))
     }
 }
-fn writer(path: &Path, container: &GUID, more: impl FnOnce(&IMFAttributes) -> windows_core::Result<()>) -> Result<IMFSinkWriter> {
+fn writer(
+    path: &Path,
+    container: &GUID,
+    more: impl FnOnce(&IMFAttributes) -> windows_core::Result<()>,
+) -> Result<IMFSinkWriter> {
     unsafe {
         let mut a = None;
         MFCreateAttributes(&mut a, 4)?;
@@ -91,7 +128,9 @@ impl Recording {
             let open = |hardware: bool| -> Result<Sink> {
                 let w = writer(&half, &MFTranscodeContainerType_FMPEG4, |a| {
                     a.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, hardware as u32)?;
-                    if hardware { a.SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, &m)?; }
+                    if hardware {
+                        a.SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, &m)?;
+                    }
                     Ok(())
                 })?;
                 let out = video(&MFVideoFormat_H264, size, fps)?;
@@ -105,13 +144,21 @@ impl Recording {
                 Ok(Sink { w, stream, _manager: m.clone() })
             };
             // Some PCs have no usable hardware encoder. Windows' own one is slower but always there.
-            let sink = if cfg!(test) && SOFTWARE.get() { open(false) } else { open(true).or_else(|_| open(false)) }.context("Windows can't encode video of this size")?;
+            let sink = if cfg!(test) && SOFTWARE.get() { open(false) } else { open(true).or_else(|_| open(false)) }
+                .context("Windows can't encode video of this size")?;
             let frames = textures(&m, &raw)?;
             let (tx, rx) = sync_channel(8);
             let path = path.to_owned();
             std::thread::Builder::new().name("recording".into()).spawn(move || {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-                let r = write(sink, rx, &notify).and_then(|any| if any { finish(&path, false) } else { let _ = std::fs::remove_file(part(&path)); bail!("No video arrived, so nothing was recorded.") });
+                let r = write(sink, rx, &notify).and_then(|any| {
+                    if any {
+                        finish(&path, false)
+                    } else {
+                        let _ = std::fs::remove_file(part(&path));
+                        bail!("No video arrived, so nothing was recorded.")
+                    }
+                });
                 notify(RecordEvent::Done(r));
             })?;
             Ok(Self { tx, frames, size, clock: Clock::default(), frame: SECOND / fps as i64, _manager: m })
@@ -130,20 +177,34 @@ fn write(s: Sink, rx: Receiver<Job>, notify: &Notify) -> Result<bool> {
     let (mut told, mut any, mut broken) = (0, false, None);
     for j in rx {
         unsafe {
-            if let Err(e) = s.w.WriteSample(s.stream, &j.sample) { broken = Some(e); break }
+            if let Err(e) = s.w.WriteSample(s.stream, &j.sample) {
+                broken = Some(e);
+                break;
+            }
             any = true;
             let secs = (j.sample.GetSampleTime()? / SECOND) as u64;
-            if secs != told { told = secs; notify(RecordEvent::Seconds(secs)); }
+            if secs != told {
+                told = secs;
+                notify(RecordEvent::Seconds(secs));
+            }
         }
     }
     let end = unsafe { s.w.Finalize() };
-    if !any { return Ok(false) }
+    if !any {
+        return Ok(false);
+    }
     // What was written before the problem is still good, so the file is finished either way.
-    if let Some(e) = broken { eprintln!("recording broke off: {e}"); } else { end?; }
+    if let Some(e) = broken {
+        eprintln!("recording broke off: {e}");
+    } else {
+        end?;
+    }
     Ok(true)
 }
 
-pub(crate) fn move_to(a: &Path, b: &Path) -> windows_core::Result<()> { unsafe { MoveFileExW(&HSTRING::from(a), &HSTRING::from(b), MOVEFILE_WRITE_THROUGH) } }
+pub(crate) fn move_to(a: &Path, b: &Path) -> windows_core::Result<()> {
+    unsafe { MoveFileExW(&HSTRING::from(a), &HSTRING::from(b), MOVEFILE_WRITE_THROUGH) }
+}
 
 pub(crate) fn repack(from: &Path, to: &Path, damaged: bool) -> Result<()> {
     unsafe {
@@ -160,11 +221,18 @@ pub(crate) fn repack(from: &Path, to: &Path, damaged: bool) -> Result<()> {
             let (mut flags, mut at, mut x) = (0, 0, None);
             let read = r.ReadSample(v, 0, None, Some(&mut flags), Some(&mut at), Some(&mut x));
             // A file cut off in the middle ends at the last picture that is whole.
-            if damaged && n > 0 && (read.is_err() || flags & MF_SOURCE_READERF_ERROR.0 as u32 != 0) { break }
+            if damaged && n > 0 && (read.is_err() || flags & MF_SOURCE_READERF_ERROR.0 as u32 != 0) {
+                break;
+            }
             read?;
             ensure!(flags & MF_SOURCE_READERF_ERROR.0 as u32 == 0, "the recording can't be read back");
-            if let Some(x) = x { w.WriteSample(s, &x)?; n += 1; }
-            if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 { break }
+            if let Some(x) = x {
+                w.WriteSample(s, &x)?;
+                n += 1;
+            }
+            if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+                break;
+            }
         }
         ensure!(n > 0, "the recording is empty");
         Ok(w.Finalize()?)
@@ -172,37 +240,47 @@ pub(crate) fn repack(from: &Path, to: &Path, damaged: bool) -> Result<()> {
 }
 
 /// Whether the file has at least its description, so something in it can be saved.
-pub(crate) fn readable(f: &Path) -> bool { unsafe { MFCreateSourceReaderFromURL(&HSTRING::from(f), None) }.is_ok() }
+pub(crate) fn readable(f: &Path) -> bool {
+    unsafe { MFCreateSourceReaderFromURL(&HSTRING::from(f), None) }.is_ok()
+}
 
 /// Bytes this user may still write there.
-pub fn free(folder: &Path) -> Option<u64> { let mut n = 0; unsafe { GetDiskFreeSpaceExW(&HSTRING::from(folder), Some(&mut n), None, None) }.ok()?; Some(n) }
+pub fn free(folder: &Path) -> Option<u64> {
+    let mut n = 0;
+    unsafe { GetDiskFreeSpaceExW(&HSTRING::from(folder), Some(&mut n), None, None) }.ok()?;
+    Some(n)
+}
 
 /// Saves BGRA rows as a PNG.
 pub fn save_png(path: &Path, w: u32, h: u32, bgra: &[u8]) -> Result<()> {
     // Opaque, so no program shows it see-through.
     let rgb: Vec<u8> = bgra.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
     let name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
-    std::thread::scope(|s| s.spawn(|| unsafe {
-        CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
-        let r = (|| -> Result<()> {
-            let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
-            let s = f.CreateStream()?;
-            s.InitializeFromFilename(PCWSTR(name.as_ptr()), GENERIC_WRITE.0)?;
-            let e = f.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
-            e.Initialize(&s, WICBitmapEncoderNoCache)?;
-            let mut frame = None;
-            e.CreateNewFrame(&mut frame, null_mut())?;
-            let frame = frame.unwrap();
-            frame.Initialize(None)?;
-            frame.SetSize(w, h)?;
-            let mut format = GUID_WICPixelFormat24bppBGR;
-            frame.SetPixelFormat(&mut format)?;
-            ensure!(format == GUID_WICPixelFormat24bppBGR, "unexpected picture format");
-            frame.WritePixels(h, w * 3, &rgb)?;
-            frame.Commit()?;
-            Ok(e.Commit()?)
-        })();
-        CoUninitialize();
-        r
-    }).join().unwrap())
+    std::thread::scope(|s| {
+        s.spawn(|| unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
+            let r = (|| -> Result<()> {
+                let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+                let s = f.CreateStream()?;
+                s.InitializeFromFilename(PCWSTR(name.as_ptr()), GENERIC_WRITE.0)?;
+                let e = f.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
+                e.Initialize(&s, WICBitmapEncoderNoCache)?;
+                let mut frame = None;
+                e.CreateNewFrame(&mut frame, null_mut())?;
+                let frame = frame.unwrap();
+                frame.Initialize(None)?;
+                frame.SetSize(w, h)?;
+                let mut format = GUID_WICPixelFormat24bppBGR;
+                frame.SetPixelFormat(&mut format)?;
+                ensure!(format == GUID_WICPixelFormat24bppBGR, "unexpected picture format");
+                frame.WritePixels(h, w * 3, &rgb)?;
+                frame.Commit()?;
+                Ok(e.Commit()?)
+            })();
+            CoUninitialize();
+            r
+        })
+        .join()
+        .unwrap()
+    })
 }

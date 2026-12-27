@@ -15,23 +15,44 @@ use std::sync::{Arc, Mutex};
 use tauri::{ipc::Response, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tokio::sync::mpsc::UnboundedSender;
 
-struct Desk { tx: UnboundedSender<control::Input>, engine: Arc<Engine>, latest: Arc<Mutex<UiState>>, store: store::Store }
+struct Desk {
+    tx: UnboundedSender<control::Input>,
+    engine: Arc<Engine>,
+    latest: Arc<Mutex<UiState>>,
+    store: store::Store,
+}
 type Res<T = ()> = Result<T, String>;
-fn text(e: anyhow::Error) -> String { format!("{e:#}") }
+fn text(e: anyhow::Error) -> String {
+    format!("{e:#}")
+}
 
 #[tauri::command]
-fn state(d: State<Desk>) -> UiState { d.latest.lock().unwrap().clone() }
+fn state(d: State<Desk>) -> UiState {
+    d.latest.lock().unwrap().clone()
+}
 #[tauri::command]
-fn command(d: State<Desk>, c: Command) { let _ = d.tx.send(control::Input::Ui(c)); }
+fn command(d: State<Desk>, c: Command) {
+    let _ = d.tx.send(control::Input::Ui(c));
+}
 /// Panel, preset and picture choices belong to the interface. The app only keeps them.
 #[tauri::command]
-fn prefs(d: State<Desk>) -> serde_json::Value { d.store.load("interface.json").unwrap_or_default() }
+fn prefs(d: State<Desk>) -> serde_json::Value {
+    d.store.load("interface.json").unwrap_or_default()
+}
 #[tauri::command(async)]
-fn save_prefs(d: State<Desk>, prefs: serde_json::Value) -> Res { d.store.save("interface.json", &prefs).map_err(text) }
+fn save_prefs(d: State<Desk>, prefs: serde_json::Value) -> Res {
+    d.store.save("interface.json", &prefs).map_err(text)
+}
 #[tauri::command(async)]
-fn look(d: State<Desk>, look: Look) -> Res { d.engine.set_look(look).map_err(text)?; let _ = d.tx.send(control::Input::Look); Ok(()) }
+fn look(d: State<Desk>, look: Look) -> Res {
+    d.engine.set_look(look).map_err(text)?;
+    let _ = d.tx.send(control::Input::Look);
+    Ok(())
+}
 #[tauri::command(async)]
-fn place(d: State<Desk>, place: Place) -> Res { d.engine.place(place).map_err(text) }
+fn place(d: State<Desk>, place: Place) -> Res {
+    d.engine.place(place).map_err(text)
+}
 /// Two little-endian sizes, then RGBA rows. Empty while there is no picture.
 #[tauri::command(async)]
 fn thumb(d: State<Desk>) -> Result<Response, String> {
@@ -46,12 +67,17 @@ fn thumb(d: State<Desk>) -> Result<Response, String> {
 fn admin_step() {
     let step = std::env::args().nth(1);
     if let Some(r) = match step.as_deref() {
-        Some("--webcam-install") => Some(iris_media::webcam::setup(true, APP_NAME)), Some("--webcam-remove") => Some(iris_media::webcam::setup(false, APP_NAME)),
+        Some("--webcam-install") => Some(iris_media::webcam::setup(true, APP_NAME)),
+        Some("--webcam-remove") => Some(iris_media::webcam::setup(false, APP_NAME)),
         Some("--firewall-allow") => Some(system::firewall_allow()),
         // The uninstaller asks for admin rights once, for everything the app ever used them for.
-        Some("--uninstall") => Some(system::firewall_forget().and(iris_media::webcam::setup(false, APP_NAME))), _ => None,
+        Some("--uninstall") => Some(system::firewall_forget().and(iris_media::webcam::setup(false, APP_NAME))),
+        _ => None,
     } {
-        let code = r.map_or_else(|e| e.root_cause().downcast_ref::<std::io::Error>().and_then(|e| e.raw_os_error()).unwrap_or(1), |_| 0);
+        let code = r.map_or_else(
+            |e| e.root_cause().downcast_ref::<std::io::Error>().and_then(|e| e.raw_os_error()).unwrap_or(1),
+            |_| 0,
+        );
         std::process::exit(code);
     }
 }
@@ -59,24 +85,47 @@ fn admin_step() {
 fn main() {
     #[cfg(windows)]
     admin_step();
-    iris_media::init().expect(if cfg!(windows) { "Windows media components are missing" } else { "GStreamer is missing" });
+    iris_media::init().expect(if cfg!(windows) {
+        "Windows media components are missing"
+    } else {
+        "GStreamer is missing"
+    });
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let mut b = tauri::Builder::default().plugin(tauri_plugin_updater::Builder::new().build());
     // A separate data folder means a test run, which may sit beside the real app.
     if std::env::var_os("IRIS_DATA").is_none() {
         b = b.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.set_focus(); }
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
         }));
     }
     b.invoke_handler(tauri::generate_handler![state, command, prefs, save_prefs, look, place, thumb])
         .setup(|app| {
             let test = std::env::var_os("IRIS_DATA");
-            let dir = match &test { Some(d) => d.into(), None => app.path().app_local_data_dir()? };
+            let dir = match &test {
+                Some(d) => d.into(),
+                None => app.path().app_local_data_dir()?,
+            };
             let store = store::Store::open(dir)?;
-            let mut w = WebviewWindowBuilder::new(app, "main", WebviewUrl::default()).title(APP_NAME).inner_size(1180.0, 760.0).min_inner_size(640.0, 460.0)
-                .decorations(false).shadow(true).transparent(true).visible(false).focused(test.is_none());
-            if let Some(d) = &test { w = w.data_directory(std::path::Path::new(d).join("webview")); }
-            if let Ok(a) = std::env::var("IRIS_WEBVIEW_ARGS") { if test.is_some() { w = w.additional_browser_args(&a); } }
+            let mut w = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+                .title(APP_NAME)
+                .inner_size(1180.0, 760.0)
+                .min_inner_size(640.0, 460.0)
+                .decorations(false)
+                .shadow(true)
+                .transparent(true)
+                .visible(false)
+                .focused(test.is_none());
+            if let Some(d) = &test {
+                w = w.data_directory(std::path::Path::new(d).join("webview"));
+            }
+            if let Ok(a) = std::env::var("IRIS_WEBVIEW_ARGS") {
+                if test.is_some() {
+                    w = w.additional_browser_args(&a);
+                }
+            }
             let w = w.build()?;
             let engine = Arc::new(system::engine(&w)?);
             let latest = Arc::new(Mutex::new(UiState::default()));
@@ -85,10 +134,20 @@ fn main() {
             Ok(())
         })
         // Shown once the page has drawn, so the window never flashes empty.
-        .on_page_load(|w, p| if p.event() == tauri::webview::PageLoadEvent::Finished { let _ = w.window().show(); })
+        .on_page_load(|w, p| {
+            if p.event() == tauri::webview::PageLoadEvent::Finished {
+                let _ = w.window().show();
+            }
+        })
         // A recording is finished before the app goes away.
-        .on_window_event(|w, e| if let tauri::WindowEvent::CloseRequested { api, .. } = e {
-            if let Some(d) = w.try_state::<Desk>() { if d.tx.send(control::Input::Close).is_ok() { api.prevent_close(); } }
+        .on_window_event(|w, e| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                if let Some(d) = w.try_state::<Desk>() {
+                    if d.tx.send(control::Input::Close).is_ok() {
+                        api.prevent_close();
+                    }
+                }
+            }
         })
         .run(tauri::generate_context!())
         .expect("the app could not start");

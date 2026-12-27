@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "format": "prettier --write \"../../{apps,checks,scripts}/**/*.{ts,tsx,js,mjs,css}\" --ignore-path ../../.gitignore",
+    "format:check": "prettier --check \"../../{apps,checks,scripts}/**/*.{ts,tsx,js,mjs,css}\" --ignore-path ../../.gitignore",
     "app": "tauri dev",
     "app:build": "tauri build --no-bundle",
     "app:installer": "tauri build --config src-tauri/installer.json",
@@ -22,6 +24,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.4.0",
+    "prettier": "3.10.3",
     "typescript": "^7.1.0",
     "vite": "^8.4.0"
   }
