@@ -15,7 +15,7 @@ serde_json = "1"
 ts-rs = { version = "12", features = ["no-serde-warnings"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
-windows = "0.62"
+windows = "0.101"
 # Every crate writes its errors with it. The app decides where they go.
 log = { version = "0.4", features = ["std"] }
 iris-camera = { path = "crates/iris-camera" }
