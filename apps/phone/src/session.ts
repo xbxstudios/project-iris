@@ -1,0 +1,141 @@
+/* One use of the camera, from Start to Stop. */
+import {
+  applyControls,
+  closeCamera,
+  note,
+  openCamera,
+  report,
+  set,
+  setWant,
+  track,
+  type Want,
+  want,
+  zoomTo,
+} from './camera'
+import { connectOnce, disconnect, resume, sendTrack, tune } from './connection'
+import { draw } from './controls'
+import { $, card, dot, reload, standalone } from './page'
+import { sheet } from './sheet'
+
+export let running = false
+let lock: WakeLockSentinel | null = null
+
+async function awake() {
+  try {
+    if (!lock || lock.released) lock = await navigator.wakeLock.request('screen')
+  } catch {}
+}
+function release() {
+  disconnect()
+  closeCamera()
+  lock?.release?.().catch(() => {})
+  lock = null
+}
+/** Nothing goes on from here, except with the button. */
+export function ended(title: string, text: string, button?: string) {
+  running = false
+  release()
+  $('way').hidden = true
+  dot('', 'Not connected')
+  card(title, text, button, reload)
+}
+
+const nameOf = (e: unknown) => (e as DOMException).name,
+  denied = (e: unknown) => nameOf(e) === 'NotAllowedError'
+function cameraError(e: unknown) {
+  if (denied(e)) {
+    set('denied')
+    card(
+      'The camera is blocked',
+      standalone
+        ? 'Close the app and open it again, then choose Allow. If it does not ask, check Settings, Apps, Safari, Camera.'
+        : 'Open the page menu in the address bar, choose Website Settings and set Camera to Allow. Then try again.',
+      'Try again',
+      begin,
+    )
+  } else {
+    set('failed', nameOf(e))
+    card("The camera didn't start", 'Close other apps that use the camera, then try again.', 'Try again', begin)
+  }
+}
+
+/** Applies a request from the PC or from this page. Requests run one after another; only the newest waiting one counts. */
+let busy = false,
+  later: [Want, boolean?] | null = null
+const differs = (a: Want | undefined, b: Want, keys: (keyof Want)[]) => keys.some(k => a?.[k] !== b[k])
+export async function change(next: Want, here?: boolean): Promise<void> {
+  if (busy) {
+    later = [next, here]
+    return
+  }
+  const old = want
+  setWant(next)
+  if (!running) return
+  const reopen =
+    !track ||
+    track.readyState === 'ended' ||
+    (next.lens && next.lens !== track.getSettings().deviceId) ||
+    differs(old, next, ['width', 'height', 'fps'])
+  if (!reopen && next.zoom != null && !differs(old, next, ['mode', 'maxKbps', 'torch', 'whiteBalanceLocked']))
+    return zoomTo(next.zoom, here)
+  busy = true
+  try {
+    if (reopen) {
+      await openCamera()
+      await sendTrack()
+    } else {
+      await applyControls()
+      draw()
+    }
+    if (reopen || differs(old, next, ['mode', 'maxKbps'])) await tune()
+    note('live')
+    report(here)
+  } catch (e) {
+    cameraError(e)
+  } finally {
+    busy = false
+    if (later) {
+      const n = later
+      later = null
+      await change(...n)
+    }
+  }
+}
+
+export async function begin() {
+  $('go').disabled = true
+  running = true
+  note('starting', null)
+  try {
+    await openCamera()
+    note('live')
+  } catch (e) {
+    // Tells the PC why there is no picture. If it isn't connected yet, the first report after that does.
+    cameraError(e)
+  }
+  awake()
+  connectOnce()
+}
+$('stop').onclick = () => {
+  sheet(false)
+  set('stopped')
+  running = false
+  setTimeout(release, 150)
+  dot('', 'Stopped')
+  card('Camera stopped', 'Your PC shows a placeholder until you start again.', 'Start camera', begin)
+}
+addEventListener('visibilitychange', async () => {
+  if (!running) return
+  if (document.visibilityState === 'hidden') return set('paused')
+  awake()
+  try {
+    if (!track || track.readyState === 'ended' || track.muted) await openCamera()
+    note('live')
+  } catch (e) {
+    return cameraError(e)
+  }
+  await resume()
+})
+addEventListener('pagehide', () => {
+  if (running) set('paused')
+})
