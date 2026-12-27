@@ -25,14 +25,17 @@ For whoever changes the code: where things are, how to check a change, and what 
 
 ## Checks
 
+Run these in the repository's folder unless a line names another. The `pnpm` ones also work in `apps/desktop`, except `check`, `test` and `app:start`.
+
 | Command | What it does |
 | --- | --- |
-| `cargo fmt --all` and `pnpm format` in `apps/desktop` | Formats Rust, and the TypeScript, JavaScript and CSS in `apps`, `checks` and `scripts`. With `--check` and `pnpm format:check` they only look. |
-| `pnpm lint` in `apps/desktop` | Looks for mistakes in the same web files. Warnings fail too. |
-| `pnpm types` in `apps/desktop` | Writes `src/types.ts` and the phone page's `protocol.ts` again. Needed after changing a Rust type that the interface or the phone uses, otherwise `cargo test` fails. |
+| `cargo fmt --all` and `pnpm format` | Formats Rust, and the TypeScript, JavaScript and CSS in `apps`, `checks` and `scripts`. With `--check` and `pnpm format:check` they only look. |
+| `pnpm lint` | Looks for mistakes in the same web files. Warnings fail too. |
+| `pnpm check` | The quick checks in one go: version, formatting, `pnpm lint` and `pnpm build`. Changes no code. |
+| `pnpm types` | Writes `apps/desktop/src/types.ts` and the phone page's `protocol.ts` again. Needed after changing a Rust type that the interface or the phone uses, otherwise `cargo test` fails. |
 | `pnpm phone` in `apps/desktop` | Puts the phone page's script into one file, `apps/phone/dist/phone.js`. `pnpm build` does it too, after a type check. |
-| `cargo test --workspace --features tauri/custom-protocol` | All Rust tests, recording with the real encoder included |
-| `bash checks/all.sh` | Interface and phone page in headless Edge, also with the longest names and texts (`?long`), with pictures in `checks/out`. Needs `pnpm dev` in `apps/desktop`. |
+| `pnpm test` | `pnpm build`, then all Rust tests, recording with the real encoder included: `cargo test --workspace --features tauri/custom-protocol` |
+| `bash checks/all.sh` | Interface and phone page in headless Edge, also with the longest names and texts (`?long`), with pictures in `checks/out`. Needs `pnpm dev` running. |
 | `node checks/onboarding.mjs` | Part of `all.sh`: the first start on both ways, screen by screen |
 | `node checks/e2e.mjs more.mjs` | The real app with a simulated phone: pairing, lenses, modes, reconnecting, removing |
 | `node checks/e2e.mjs rec.mjs` | The same for recording: pausing, a crash, closing while recording |

@@ -5,6 +5,16 @@
   "type": "module",
   "packageManager": "pnpm@12.23.0",
   "scripts": {
+    "dev": "pnpm -C apps/desktop dev",
+    "build": "pnpm -C apps/desktop build",
+    "app": "pnpm -C apps/desktop app",
+    "app:build": "pnpm -C apps/desktop app:build",
+    "app:start": "node scripts/start.mjs",
+    "app:installer": "pnpm -C apps/desktop app:installer",
+    "app:package": "pnpm -C apps/desktop app:package",
+    "types": "pnpm -C apps/desktop types",
+    "check": "node scripts/version.mjs && cargo fmt --all --check && pnpm format:check && pnpm lint && pnpm build",
+    "test": "pnpm build && cargo test --workspace --features tauri/custom-protocol",
     "format": "vp fmt \"{apps,checks,scripts}/**/*.{ts,tsx,js,mjs,css}\"",
     "format:check": "vp fmt --check \"{apps,checks,scripts}/**/*.{ts,tsx,js,mjs,css}\"",
     "lint": "vp lint --deny-warnings apps checks scripts"

@@ -8,15 +8,18 @@ Thanks for helping. Iris is small and still before its first release, so small, 
 
 ## Set up
 
-Install what the [quick start](README.md#1-build-iris) lists. Then, in `apps/desktop`:
+Install what the [quick start](README.md#1-build-iris) lists. Then, in the repository's folder:
 
 | Command | What it does |
 | --- | --- |
 | `pnpm install` | Gets the packages |
 | `pnpm dev` | The interface alone, in a browser, with a simulated phone. `http://localhost:5173/?s=approval` opens a state from [`fake.ts`](apps/desktop/src/fake.ts). |
 | `pnpm app` | The whole app, for development |
+| `pnpm app:build`, `pnpm app:start` | Builds the finished app, and opens it |
 | `pnpm build` | Type check and build of the interface and the phone page |
 | `pnpm format`, `pnpm lint` | Formats the web code and looks for mistakes in it |
+| `pnpm check` | The quick checks: version, formatting, mistakes, types and the build of the pages. Changes no code. |
+| `pnpm test` | `pnpm build`, then all Rust tests |
 
 The web tools come from [Vite+](https://viteplus.dev), which `pnpm install` brings along. Its `vp` command doesn't have to be installed.
 
@@ -28,14 +31,12 @@ The web tools come from [Vite+](https://viteplus.dev), which `pnpm install` brin
 
 ```sh
 cargo fmt --all
-cargo test --workspace --features tauri/custom-protocol
-cd apps/desktop
 pnpm format
-pnpm lint
-pnpm build
+pnpm check
+pnpm test
 ```
 
-- **Changed a Rust type that the interface or the phone uses?** Run `pnpm types` in `apps/desktop`.
+- **Changed a Rust type that the interface or the phone uses?** Run `pnpm types`.
 - **Changed a file in `crates/iris-media/src/windows` or `linux`?** The other folder usually needs the same change.
 - **Changed what people see?** Add a picture, and run the interface checks. [Checks](docs/DEVELOPMENT.md#checks) lists them all and what they need.
 - **Couldn't test something?** Say so, and add it to [Still to test](docs/TESTING.md). Never claim that something works on hardware you haven't tried.
