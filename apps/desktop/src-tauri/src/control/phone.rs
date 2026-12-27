@@ -48,6 +48,18 @@ pub(super) fn change(
     w.torch = torch.unwrap_or(w.torch);
     w.white_balance_locked = white_balance_locked.unwrap_or(w.white_balance_locked);
 }
+/// A scene can ask for more zoom than this phone's lens has. The phone goes as far as it can, so the PC shows that.
+/// Tells whether anything changed.
+fn limit(w: &mut CameraRequest, r: &CameraReport) -> bool {
+    let (Some(zoom), Some(range)) = (w.zoom, r.zoom_range) else { return false };
+    // The range belongs to the lens in the report, which can still be the one before.
+    if r.status != CameraStatus::Live || r.lens != w.lens {
+        return false;
+    }
+    let fits = zoom.min(range.max).max(range.min);
+    w.zoom = Some(fits);
+    fits != zoom
+}
 /// The phone has its own lens, zoom and torch controls, so the PC follows them. Tells whether anything was taken over.
 fn follow(w: &mut CameraRequest, r: &CameraReport) -> bool {
     let news = r.status == CameraStatus::Live && r.lens.is_some() && (r.chosen_here || r.lens != w.lens);
@@ -164,7 +176,9 @@ impl Control {
                         }
                     }
                     ClientMsg::Camera(r) => {
-                        if follow(&mut self.set.want, &r) {
+                        // Both have to run, so no `||` between the calls.
+                        let (followed, limited) = (follow(&mut self.set.want, &r), limit(&mut self.set.want, &r));
+                        if followed || limited {
                             self.server.set_want(self.set.want.clone());
                             self.dirty = true;
                         }
@@ -269,6 +283,29 @@ mod tests {
             CameraReport { lens: None, chosen_here: true, ..report },
         ] {
             assert!(!follow(&mut w, &r), "{r:?}");
+        }
+    }
+    #[test]
+    fn a_zoom_the_lens_does_not_have_ends_at_its_limit() {
+        let report = CameraReport {
+            status: CameraStatus::Live,
+            lens: Some("wide".into()),
+            zoom_range: Some(Range { min: 1.0, max: 1.5, step: 0.1 }),
+            ..Default::default()
+        };
+        let mut w = want();
+        assert!(limit(&mut w, &report));
+        assert_eq!(w, CameraRequest { zoom: Some(1.5), ..want() });
+        assert!(!limit(&mut w, &report));
+        // The range of another lens, of a camera that isn't running, or none at all says nothing.
+        for r in [
+            CameraReport { lens: Some("tele".into()), ..report.clone() },
+            CameraReport { status: CameraStatus::Paused, ..report.clone() },
+            CameraReport { zoom_range: None, ..report },
+        ] {
+            let mut w = want();
+            assert!(!limit(&mut w, &r), "{r:?}");
+            assert_eq!(w, want());
         }
     }
     #[test]

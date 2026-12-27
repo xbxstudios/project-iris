@@ -7,6 +7,7 @@ import { calm, Icon, Radios, vars, type IconName } from './controls'
 import { BUILT_IN, PLAIN, type Preset } from './look'
 import { message, Steps } from './messages'
 import { FirstPicture, useOnboarding } from './onboarding'
+import { ScenesPanel, send, type Scene } from './scenes'
 import { Settings } from './settings'
 import {
   CameraPanel,
@@ -26,13 +27,22 @@ const PANELS = {
   Quality: QualityPanel,
   Image: ImagePanel,
   Presets: PresetsPanel,
+  Scenes: ScenesPanel,
   Webcam: WebcamPanel,
   Phones: PhonesPanel,
 }
 type Tab = keyof typeof PANELS
 const TABS = Object.keys(PANELS) as Tab[]
-type Prefs = { open: boolean; tab: Tab; look: Look; own: Preset[]; welcomed: boolean }
-const FIRST: Prefs = { open: true, tab: 'Camera', look: PLAIN, own: [], welcomed: false }
+type Prefs = {
+  open: boolean
+  tab: Tab
+  look: Look
+  own: Preset[]
+  scenes: Scene[]
+  scene: string | null
+  welcomed: boolean
+}
+const FIRST: Prefs = { open: true, tab: 'Camera', look: PLAIN, own: [], scenes: [], scene: null, welcomed: false }
 
 const STATUS: Record<Phase, [string, string]> = {
   live: ['ok', 'connected'],
@@ -190,7 +200,7 @@ type MainProps = {
   setToast(f: { t: string; on: boolean } | ((o: { t: string; on: boolean }) => { t: string; on: boolean })): void
 }
 function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
-  const { tab, look, own } = prefs,
+  const { tab, look, own, scenes, scene } = prefs,
     live = s.phase === 'live' || s.phase === 'weak',
     held = s.phase === 'reconnecting' || s.phase === 'background' || s.phase === 'stopped'
   const [settings, setSettings] = useState(false)
@@ -242,10 +252,20 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
   const rail = useRef<HTMLElement>(null),
     body = useRef<HTMLDivElement>(null),
     shown = useRef(tab)
+  const useScene = (x: Scene) => {
+    change({ look: x.look, scene: x.id })
+    say(send(x, s))
+  }
   const pick = (t: Tab) => change(open && tab === t ? { open: false } : { open: true, tab: t })
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (settings || solo || s.askClose) return
+      const plain =
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.metaKey &&
+        !e.repeat &&
+        !(e.target as Element).closest?.('input:not([type=range]),dialog')
       if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key) && live) {
         const x = presets[+e.key - 1]
         if (x) {
@@ -253,14 +273,10 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
           setLook(tone(x))
           say(x.name)
         }
-      } else if (
-        /^[rs]$/i.test(e.key) &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        !e.metaKey &&
-        !e.repeat &&
-        !(e.target as Element).closest?.('input:not([type=range]),dialog')
-      ) {
+      } else if (plain && /^[1-9]$/.test(e.key)) {
+        const x = scenes[+e.key - 1]
+        if (x && live) useScene(x)
+      } else if (plain && /^[rs]$/i.test(e.key)) {
         const r = s.capture.recording
         if (e.key.toLowerCase() === 's') {
           if (live) api.send({ do: 'snapshot' })
@@ -296,9 +312,18 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
       setLook,
       presets,
       setPresets: p => change({ own: p.filter(x => x.own) }),
+      scenes,
+      scene,
+      setScenes: (scenes, scene) => change({ scenes, scene }),
+      useScene,
       thumb,
       say,
     }
+
+  const keyed: Partial<Record<Tab, { title: string; key: string; of: { name: string }[] }>> = {
+    Presets: { title: 'Preset shortcuts', key: 'Alt ', of: presets },
+    Scenes: { title: 'Scene shortcuts', key: '', of: scenes },
+  }
 
   // The buttons show the magnification people know from the Camera app. Each lens counts its own zoom from 1.
   const z = s.camera?.zoomRange,
@@ -382,13 +407,16 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
               <Icon name={x as IconName} />
               <span>{x}</span>
             </button>
-            {x === 'Presets' && usable(x) && !(open && tab === x) && (
+            {!!keyed[x]?.of.length && usable(x) && !(open && tab === x) && (
               <div className="tip" role="tooltip">
-                <h3>Preset shortcuts</h3>
-                {presets.slice(0, 9).map((q, i) => (
-                  <div key={q.name}>
+                <h3>{keyed[x].title}</h3>
+                {keyed[x].of.slice(0, 9).map((q, i) => (
+                  <div key={i}>
                     <span>{q.name}</span>
-                    <kbd>Alt {i + 1}</kbd>
+                    <kbd>
+                      {keyed[x]!.key}
+                      {i + 1}
+                    </kbd>
                   </div>
                 ))}
               </div>

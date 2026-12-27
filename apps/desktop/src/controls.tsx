@@ -6,6 +6,7 @@ import {
   IconFiles2Outline18,
   IconGear2Outline18,
   IconKeyboardOutline18,
+  IconLayers3Outline18,
   IconHeartOutline18,
   IconImageOutline18,
   IconFolderOpenOutline18,
@@ -44,6 +45,7 @@ const ICONS = {
   Quality: IconGauge3Outline18,
   Image: IconSlidersOutline18,
   Presets: IconWandSparkleOutline18,
+  Scenes: IconLayers3Outline18,
   Webcam: IconVideoOutline18,
   Phones: IconLaptopMobileOutline18,
   Mirror,
@@ -180,6 +182,48 @@ export function Slider({ label, value, min, max, step, reset, format, onChange }
       <span>{label}</span>
       <output>{format(value)}</output>
     </div>
+  )
+}
+
+/** A name that can be changed in place. Enter keeps the new one, Escape the old one. `fresh` starts with it selected. */
+export function NameField({
+  label,
+  name,
+  fresh,
+  onChange,
+}: {
+  label: string
+  name: string
+  fresh?: boolean
+  onChange(name: string): void
+}) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (fresh) ref.current?.select()
+  }, [fresh])
+  return (
+    <input
+      ref={ref}
+      className="rename"
+      title={name}
+      defaultValue={name}
+      key={name}
+      maxLength={40}
+      aria-label={label}
+      onBlur={e => {
+        const n = e.target.value.trim()
+        if (n && n !== name) onChange(n)
+        else e.target.value = name
+      }}
+      onKeyDown={e => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          e.currentTarget.value = name
+          e.currentTarget.blur()
+        }
+      }}
+    />
   )
 }
 
