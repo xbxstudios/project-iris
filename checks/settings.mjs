@@ -49,6 +49,13 @@ await b.shot(D + '/out/st-Feed.png')
 await b.ev(sw('OBS feed') + '.click()')
 await b.sleep(100)
 ok('feed is off again', await b.ev("!document.querySelector('.feed')"))
+await b.ev(
+  "[...document.querySelectorAll('.set-row')].find(x=>x.textContent.startsWith('Log')).querySelector('button').click()",
+)
+ok(
+  'the log opens',
+  (await calls()).some(c => c.do === 'open' && c.what === 'log'),
+)
 await page('Connection')
 await b.sleep(250)
 await b.shot(D + '/out/st-Connection.png')

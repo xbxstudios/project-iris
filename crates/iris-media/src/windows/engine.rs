@@ -490,6 +490,8 @@ impl Engine {
             )
             .context("no usable graphics card")?;
             let (dev, ctx) = (d.unwrap(), c.unwrap());
+            let card = dev.cast::<IDXGIDevice>()?.GetAdapter()?.GetDesc()?.Description;
+            log::info!("graphics card: {}", String::from_utf16_lossy(&card).trim_end_matches('\0'));
             // The decoder uses this device from the network thread.
             let _ = ctx.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true);
             let (mut vs, mut adjust, mut show, mut sampler, mut consts) = (None, None, None, None, None);
@@ -575,10 +577,10 @@ impl Engine {
         i.compose()?;
         // A broken recording must not take the live picture with it. Its thread reports the end.
         if let Err(e) = i.record(time) {
-            eprintln!("recording: {e:#}");
+            log::error!("recording: {e:#}");
         }
         if let Err(e) = i.stream(time) {
-            eprintln!("feed: {e:#}");
+            log::error!("OBS feed: {e:#}");
         }
         Ok(())
     }
@@ -610,7 +612,9 @@ impl Engine {
         if i.feed.live != live {
             i.feed.live = live;
             if live {
-                let _ = i.webcam();
+                if let Err(e) = i.webcam() {
+                    log::error!("webcam: {e:#}");
+                }
             }
         }
     }
