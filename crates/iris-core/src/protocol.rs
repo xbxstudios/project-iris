@@ -11,9 +11,14 @@ pub const VERSION: u32 = 1;
 #[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ClientMsg {
     /// Must be the first message.
-    Hello { protocol: u32, client: ClientInfo },
+    Hello {
+        protocol: u32,
+        client: ClientInfo,
+    },
     /// WebRTC offer with all candidates included.
-    Offer { sdp: String },
+    Offer {
+        sdp: String,
+    },
     Camera(CameraReport),
     #[serde(other)]
     Unknown,
@@ -22,27 +27,49 @@ pub enum ClientMsg {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ServerMsg {
-    Welcome { protocol: u32, app: String, want: CameraRequest },
-    Answer { sdp: String },
+    Welcome {
+        protocol: u32,
+        app: String,
+        want: CameraRequest,
+    },
+    Answer {
+        sdp: String,
+    },
     /// The PC asks for these settings. The phone applies what it can and reports the result.
     Want(CameraRequest),
-    Error { code: ErrorCode, message: String },
-    Bye { reason: ByeReason },
+    Error {
+        code: ErrorCode,
+        message: String,
+    },
+    Bye {
+        reason: ByeReason,
+    },
     #[serde(other)]
     Unknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum ErrorCode { UnsupportedProtocol, BadMessage, MediaFailed }
+pub enum ErrorCode {
+    UnsupportedProtocol,
+    BadMessage,
+    MediaFailed,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum ByeReason { Revoked, Replaced, Closing }
+pub enum ByeReason {
+    Revoked,
+    Replaced,
+    Closing,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-pub struct ClientInfo { pub kind: String, pub version: String }
+pub struct ClientInfo {
+    pub kind: String,
+    pub version: String,
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -108,11 +135,21 @@ pub enum LensKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Range { pub min: f64, pub max: f64, #[serde(default)] pub step: f64 }
+pub struct Range {
+    pub min: f64,
+    pub max: f64,
+    #[serde(default)]
+    pub step: f64,
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Mode { #[default] Call, Studio, Remote }
+pub enum Mode {
+    #[default]
+    Call,
+    Studio,
+    Remote,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -131,7 +168,9 @@ pub struct CameraRequest {
 }
 
 impl Default for CameraRequest {
-    fn default() -> Self { Self::for_mode(Mode::Call) }
+    fn default() -> Self {
+        Self::for_mode(Mode::Call)
+    }
 }
 
 impl CameraRequest {
@@ -141,7 +180,18 @@ impl CameraRequest {
             Mode::Studio => (3840, 2160, 10_000, 35_000),
             Mode::Remote => (1280, 720, 1_500, 5_000),
         };
-        Self { mode, width, height, fps: 30, lens: None, zoom: None, torch: false, white_balance_locked: false, start_kbps, max_kbps }
+        Self {
+            mode,
+            width,
+            height,
+            fps: 30,
+            lens: None,
+            zoom: None,
+            torch: false,
+            white_balance_locked: false,
+            start_kbps,
+            max_kbps,
+        }
     }
 
     /// Switches mode and keeps what the user chose about the camera itself.
@@ -157,14 +207,22 @@ mod tests {
 
     #[test]
     fn wire_format_is_stable() {
-        let hello: ClientMsg = serde_json::from_str(r#"{"t":"hello","protocol":1,"client":{"kind":"web","version":"1","later":true}}"#).unwrap();
+        let hello: ClientMsg =
+            serde_json::from_str(r#"{"t":"hello","protocol":1,"client":{"kind":"web","version":"1","later":true}}"#)
+                .unwrap();
         assert!(matches!(hello, ClientMsg::Hello { protocol: 1, .. }));
         let cam: ClientMsg = serde_json::from_str(r#"{"t":"camera","status":"live","zoomRange":{"min":0.5,"max":10},"whiteBalanceLock":true,"lenses":[{"id":"a","label":"Ultra wide","kind":"ultraWide","factor":0.5},{"id":"b","label":"Old"},{"id":"c","label":"New","kind":"periscope"}]}"#).unwrap();
         let ClientMsg::Camera(c) = cam else { panic!() };
         assert_eq!((c.status, c.zoom_range.unwrap().max, c.white_balance_lock), (CameraStatus::Live, 10.0, true));
-        assert_eq!(c.lenses.iter().map(|l| (l.kind, l.factor)).collect::<Vec<_>>(), [(LensKind::UltraWide, Some(0.5)), (LensKind::Other, None), (LensKind::Other, None)]);
+        assert_eq!(
+            c.lenses.iter().map(|l| (l.kind, l.factor)).collect::<Vec<_>>(),
+            [(LensKind::UltraWide, Some(0.5)), (LensKind::Other, None), (LensKind::Other, None)]
+        );
         let v = serde_json::to_value(ServerMsg::Want(CameraRequest::default())).unwrap();
-        assert_eq!((v["t"].as_str(), v["startKbps"].as_u64(), v["mode"].as_str()), (Some("want"), Some(6000), Some("call")));
+        assert_eq!(
+            (v["t"].as_str(), v["startKbps"].as_u64(), v["mode"].as_str()),
+            (Some("want"), Some(6000), Some("call"))
+        );
         assert_eq!(serde_json::to_value(ServerMsg::Bye { reason: ByeReason::Revoked }).unwrap()["reason"], "revoked");
     }
 

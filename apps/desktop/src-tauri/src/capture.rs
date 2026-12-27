@@ -12,7 +12,14 @@ const LOW_SECS: u64 = 600;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Recording { #[default] Off, On, /** Waits for the phone. */ Paused, Saving }
+pub enum Recording {
+    #[default]
+    Off,
+    On,
+    /** Waits for the phone. */
+    Paused,
+    Saving,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,7 +37,9 @@ pub struct Capture {
 
 pub fn folder(chosen: &Option<PathBuf>, fallback: &Path) -> PathBuf {
     // Test runs keep their files to themselves.
-    if std::env::var_os("IRIS_DATA").is_some() && chosen.is_none() { return fallback.join("captures") }
+    if std::env::var_os("IRIS_DATA").is_some() && chosen.is_none() {
+        return fallback.join("captures");
+    }
     chosen.clone().or_else(|| system::videos().map(|v| v.join(APP_NAME))).unwrap_or_else(|| fallback.join("captures"))
 }
 /// A name nobody has used yet, also not for a recording that is still being written.
@@ -46,7 +55,9 @@ pub fn room(folder: &Path, picture: (u32, u32), fps: u32) -> Option<u64> {
     let at = folder.ancestors().find(|p| p.exists())?;
     Some(record::free(at)?.saturating_sub(FULL) * 8 / record::bitrate(picture, fps) as u64)
 }
-pub fn low(room: Option<u64>) -> bool { room.is_some_and(|r| r < LOW_SECS) }
+pub fn low(room: Option<u64>) -> bool {
+    room.is_some_and(|r| r < LOW_SECS)
+}
 
 #[cfg(test)]
 mod tests {

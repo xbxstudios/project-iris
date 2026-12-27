@@ -6,7 +6,13 @@ use std::{net::Ipv4Addr, process::Command};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
-pub enum Status { NotInstalled, SignedOut, Stopped, NoHttps { name: String }, Ready { name: String, ip: Ipv4Addr } }
+pub enum Status {
+    NotInstalled,
+    SignedOut,
+    Stopped,
+    NoHttps { name: String },
+    Ready { name: String, ip: Ipv4Addr },
+}
 
 fn call(exe: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
     let mut c = Command::new(exe);
@@ -63,7 +69,13 @@ mod tests {
         let me = json!({"DNSName": "pc.example.ts.net.", "TailscaleIPs": ["fd7a::1", "100.101.2.3"]});
         assert_eq!(parse(&json!({"BackendState": "NeedsLogin"})), Status::SignedOut);
         assert_eq!(parse(&json!({"BackendState": "Stopped"})), Status::Stopped);
-        assert_eq!(parse(&json!({"BackendState": "Running", "Self": me, "CertDomains": null})), Status::NoHttps { name: "pc.example.ts.net".into() });
-        assert_eq!(parse(&json!({"BackendState": "Running", "Self": me, "CertDomains": ["pc.example.ts.net"]})), Status::Ready { name: "pc.example.ts.net".into(), ip: "100.101.2.3".parse().unwrap() });
+        assert_eq!(
+            parse(&json!({"BackendState": "Running", "Self": me, "CertDomains": null})),
+            Status::NoHttps { name: "pc.example.ts.net".into() }
+        );
+        assert_eq!(
+            parse(&json!({"BackendState": "Running", "Self": me, "CertDomains": ["pc.example.ts.net"]})),
+            Status::Ready { name: "pc.example.ts.net".into(), ip: "100.101.2.3".parse().unwrap() }
+        );
     }
 }
