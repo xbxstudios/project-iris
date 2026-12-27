@@ -4,7 +4,7 @@ Thanks for helping. Iris is small and still before its first release, so small, 
 
 - **Found a bug or have an idea?** [Open an issue](https://github.com/xbxstudios/project-iris/issues/new/choose). For security problems, see [SECURITY.md](SECURITY.md).
 - **Have a Windows PC, an iPhone or a Linux PC with a graphics card?** Pick something from [Still to test](docs/TESTING.md) and tell us how it went. That helps most right now.
-- **Planning something bigger?** Open an issue first. Some things are left out on purpose, see [the handoff](docs/HANDOFF.md#what-the-owner-wants).
+- **Planning something bigger?** Open an issue first. Some things are left out on purpose, see [What Iris should be](AGENTS.md#what-iris-should-be).
 
 ## Set up
 
@@ -19,7 +19,7 @@ Install what the [quick start](README.md#1-build-iris) lists. Then, in `apps/des
 
 **Run `pnpm build` once before any `cargo` command**, because the app contains the built pages.
 
-[How it works](README.md#how-it-works) shows which folder holds what. [Good to know](docs/HANDOFF.md#good-to-know) collects the surprises.
+[How it works](README.md#how-it-works) shows which folder holds what. [Development](docs/DEVELOPMENT.md) goes into detail and collects the surprises.
 
 ## Before you open a pull request
 
@@ -33,7 +33,7 @@ pnpm build
 
 - **Changed a Rust type that the interface or the phone uses?** Run `pnpm types` in `apps/desktop`.
 - **Changed a file in `crates/iris-media/src/windows` or `linux`?** The other folder usually needs the same change.
-- **Changed what people see?** Add a picture, and run the interface checks. [Checks](docs/HANDOFF.md#checks) lists them all and what they need.
+- **Changed what people see?** Add a picture, and run the interface checks. [Checks](docs/DEVELOPMENT.md#checks) lists them all and what they need.
 - **Couldn't test something?** Say so, and add it to [Still to test](docs/TESTING.md). Never claim that something works on hardware you haven't tried.
 
 Checks don't start by themselves on GitHub yet, so what you ran on your PC counts.

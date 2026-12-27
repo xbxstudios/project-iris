@@ -31,6 +31,15 @@ Off until you want releases, so pushes cost nothing. After the list under [Befor
 1. Turn Actions on for the repository, under **Settings**, **Actions**, **General**. Under **Workflow permissions** there, allow GitHub Actions to create pull requests. The organization may have to allow it first.
 2. Under **Settings**, **Secrets and variables**, **Actions**, **Variables**, add `RELEASES_ENABLED` with the value `true`.
 
+## Try the workflows first
+
+**Checks** and the release flow have never run on GitHub in their current form, because Actions is turned off to save minutes. The owner decides when to turn it on. Until then, only [actionlint](https://github.com/rhysd/actionlint) has checked the files, and release-please's own code was seen raising the version in `Cargo.toml` and `Cargo.lock`.
+
+1. **Run Checks with its exact `cargo test` command on the PC**, for the time and to see that all tests pass with unoptimized dependencies. If the video tests get too slow, give only the packages they need `opt-level=2`.
+2. **Run Checks twice on GitHub**, by hand. Before, a run without a cache took 22 minutes. The second run shows what the cache saves. Look whether `aws-lc-sys` is compiled again there: it was once, despite the cache, and took about 3 minutes. The cause is unknown, `CARGO_LOG=cargo::core::compiler::fingerprint=info` names it.
+3. **The Linux job** in Checks has never run either. A failure there also stops a release, although only Windows gets one.
+4. **Try the release flow** once the list under [Before the first release](#before-the-first-release) is done and the owner agrees: `RELEASES_ENABLED`, the release pull request (does it say 0.1.0?), the draft, the installer, `latest.json`, and an update from an installed version.
+
 ## Installer on your own PC
 
 In PowerShell:
@@ -50,7 +59,7 @@ Releases contain only the Windows installer, so the app does not look for update
 1. **Make releases readable.** GitHub shows a private repository's downloads only to people who are signed in, so apps can't update from it. Make this repository public, or publish releases in a separate public one and change `endpoints` in `tauri.conf.json` and the addresses in `release.yml`.
 2. **Back up the signing key.** It is `%USERPROFILE%\.tauri\iris.key` and has a password. Keep both in a password manager. Without them, no installed app can ever be updated again, and the password can't be recovered. Whoever has both can sign updates.
 3. **Give the key to GitHub.** Under **Settings**, **Environments**, create `release`, allow only the branch `main`, and add the key file's content as the secret `TAURI_SIGNING_PRIVATE_KEY`. Add the password as `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-4. **Settle the icon license**, see [the handoff](HANDOFF.md#waiting-for-the-owner).
+4. **Settle the icon license.** The free package links to [Nucleo's license](https://nucleoapp.com/license), which allows up to 100 icons in public source files. Iris uses about 20. It also says that whoever chooses or imports icons needs a license of their own, and doesn't say whether the free package counts as one. Ask Nucleo first.
 5. **Turn on private reports** for security problems, because [SECURITY.md](../SECURITY.md) points there: **Settings**, **Advanced Security**, **Private vulnerability reporting**. GitHub offers it for public repositories.
 
 ## What is not signed

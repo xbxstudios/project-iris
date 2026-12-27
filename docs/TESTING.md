@@ -8,7 +8,7 @@ Automated tests use a simulated phone. State on 27 December 2026: the newest cod
 
 ## First on Windows
 
-The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated types, the Windows video code in its own folder, the log file, the phone page's build step and the tray icon were only compiled for Windows or not tried there at all. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
+The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated types, the Windows video code in its own folder, the log file, the phone page's build step and the tray icon were only compiled for Windows or not tried there at all. Run these before the points below, see [Checks](DEVELOPMENT.md#checks) for what they need:
 
 - [ ] `cargo test --workspace --features tauri/custom-protocol` passes. `cargo test -p iris-media` is the part that matters most: video, webcam, recording and the feed's encoder, which has never run.
 - [ ] `pnpm types` in `apps/desktop` leaves `src/types.ts` and `../phone/src/protocol.ts` unchanged.
@@ -61,7 +61,7 @@ Tried with simulated phones only, in Chromium and in the real app on Linux. How 
 
 ## Iris' own webcam driver
 
-Never run on Windows. If a step fails, `Program Files\Iris\driver-log.txt` says why.
+Never run on Windows. Once everything here passes, [issue #1](https://github.com/xbxstudios/project-iris/issues/1) can be closed. If a step fails, `Program Files\Iris\driver-log.txt` says why.
 
 - [ ] First with **Windows 11** chosen: **Set up webcam**, **Update webcam** and **Remove webcam** work as before, because their code changed.
 - [ ] **Webcam**, **Iris driver**, **Switch to the driver** works with Secure Boot on and without test mode. Windows asks for permission once and shows no other question.
@@ -132,7 +132,7 @@ The page's script was split into files and is now put together by a build step. 
 
 ## Releases
 
-The workflows have never run on GitHub, because Actions is turned off. Their steps are in the [handoff](HANDOFF.md#workflows-must-be-tested-first).
+The workflows have never run on GitHub, because Actions is turned off. [Try the workflows first](RELEASING.md#try-the-workflows-first) has the steps.
 
 - [ ] **Checks** passes on GitHub, for Windows and Linux.
 - [ ] The first release is built and signed, and an installed version updates to the next one.
