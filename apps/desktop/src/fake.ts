@@ -59,7 +59,7 @@ const base: State = {
   useTailscale: true,
   useLocal: true,
   prefer: 'local',
-  tailscale: { state: 'ready', name: 'my-pc.example.ts.net', ip: '100.64.0.20' },
+  tailscale: { state: 'ready', name: 'my-pc.example.ts.net', ip: '100.64.0.20', phone: false },
   lan: '192.168.1.20',
   canCloseCode: false,
   webcam: {
@@ -92,11 +92,30 @@ const code: State['code'] = {
   expires: 0,
 }
 const off = { camera: null, stats: null, connected: null, picture: null }
+const noHttps = (phone: boolean): State['tailscale'] => ({ state: 'noHttps', name: 'my-pc.example.ts.net', phone })
+const cert: State['steps'] = {
+  url: 'http://192.168.1.20:8480/start/0123456789abcdef0123456789abcdef#0123456789abcdef0123456789abcdef',
+  qr,
+  byHand: qr,
+  name: 'Iris Local CA 1A2B3C',
+  opened: false,
+}
+/** Nobody was here before, so the interface shows the onboarding. */
+const first: Partial<State> = { ...off, devices: [], useTailscale: false, useLocal: false, prefer: null }
+const away: Partial<State> = { ...first, useTailscale: true, prefer: 'tailscale' },
+  home: Partial<State> = { ...first, useLocal: true, prefer: 'local' }
 const variants: Record<string, Partial<State>> = {
-  firstRun: { ...off, devices: [], useTailscale: false, useLocal: false, prefer: null, tailscale: null },
+  firstRun: { ...first, tailscale: { state: 'notInstalled' }, webcam: { ...base.webcam, status: 'missing' } },
+  setTailscale: { ...away, tailscale: { state: 'notInstalled' } },
+  setPhone: { ...away, tailscale: noHttps(false) },
+  setHttps: { ...away, tailscale: noHttps(true) },
+  setScan: { ...home, steps: cert },
+  setTrust: { ...home, steps: { ...cert, opened: true } },
+  setNumber: { ...home, approval: { id: 'x', name: 'iPhone', digits: '4821' } },
+  setCamera: { ...home, connected: 'a' },
   waiting: { ...off, code },
-  waitingTailscale: { ...off, prefer: 'tailscale', tailscale: { state: 'noHttps', name: 'my-pc.example.ts.net' } },
-  steps: { ...off, steps: { url: 'http://192.168.1.20:8480/ca/0123456789abcdef', qr, name: 'Iris Local CA 1A2B3C' } },
+  waitingTailscale: { ...off, prefer: 'tailscale', tailscale: noHttps(false) },
+  steps: { ...off, steps: cert },
   approval: { ...off, approval: { id: 'x', name: 'iPhone', digits: '4821' } },
   connecting: off,
   weak: { stats: { ...base.stats!, fps: 14, kbps: 900, lossPercent: 9, rttMs: 210 } },
@@ -138,7 +157,12 @@ const long: Partial<State> = {
     path: 'tailscale',
   },
   lan: 'fd7a:115c:a1e0:ab12:4843:cd96:6258:b240',
-  tailscale: { state: 'ready', name: 'desktop-wohnzimmer-arbeitsplatz-2.tailnet-name-1234.ts.net', ip: '100.64.0.20' },
+  tailscale: {
+    state: 'ready',
+    name: 'desktop-wohnzimmer-arbeitsplatz-2.tailnet-name-1234.ts.net',
+    ip: '100.64.0.20',
+    phone: false,
+  },
   webcam: {
     status: 'ready',
     inUse: true,
@@ -158,11 +182,22 @@ const long: Partial<State> = {
 }
 let s: State,
   tell: (s: State) => void = () => {}
+const PHASE: Record<string, Phase> = {
+  steps: 'waiting',
+  waitingTailscale: 'waiting',
+  setTailscale: 'waiting',
+  setPhone: 'waiting',
+  setHttps: 'waiting',
+  setScan: 'waiting',
+  setTrust: 'waiting',
+  setNumber: 'approval',
+  setCamera: 'connecting',
+}
 const named = (n: string): State => ({
   ...base,
   ...(q.has('long') && long),
   ...variants[n],
-  phase: (n === 'steps' || n === 'waitingTailscale' ? 'waiting' : n) as Phase,
+  phase: PHASE[n] ?? (n as Phase),
 })
 s = named(q.get('s') ?? 'live')
 const set = (p: Partial<State>) => {
@@ -180,6 +215,7 @@ Object.assign(window, {
     },
     calls,
     look: () => look,
+    state: () => s,
   },
 })
 export const fake: Api = {
@@ -246,6 +282,12 @@ export const fake: Api = {
       })
     if (c.do === 'size') set({ want: { ...s.want, width: c.width, height: c.height, fps: c.fps } })
     if (c.do === 'showCode') set({ phase: 'waiting', code: { ...code!, via: c.via ?? 'local' }, canCloseCode: true })
+    // The person clicks on this PC. What the phone does comes from the checks, or from fake.go in the console.
+    const go = (n: string) => ((s = { ...named(n), webcam: s.webcam }), tell(s))
+    if (c.do === 'use' && s.phase === 'firstRun') go(c.via === 'local' ? 'setScan' : 'setTailscale')
+    if (c.do === 'startOver') go('firstRun')
+    if (c.do === 'decide' && !s.devices.length) go(c.allow ? 'setCamera' : 'setScan')
+    if (c.do === 'certificateSteps' && !c.open) set({ steps: null, code })
     if (c.do === 'hideCode') ((s = named('live')), tell(s))
     if (c.do === 'revoke') set({ devices: s.devices.filter(d => d.id !== c.id) })
     if (c.do === 'rename') set({ devices: s.devices.map(d => (d.id === c.id ? { ...d, name: c.name } : d)) })

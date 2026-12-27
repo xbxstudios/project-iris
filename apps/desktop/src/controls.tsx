@@ -68,6 +68,17 @@ export const Icon = ({ name, big }: { name: IconName; big?: boolean }) => {
   const I = ICONS[name]
   return <I className={big ? 'i big' : 'i'} strokeWidth={big ? 1.25 : 1.5} aria-hidden="true" />
 }
+export const Btn = ({ main, onClick, children }: { main?: boolean; onClick(): void; children: ReactNode }) => (
+  <button className={'soft' + (main ? ' main' : '')} onClick={onClick}>
+    {children}
+  </button>
+)
+export const Qr = ({ svg, label }: { svg: string; label: string }) => (
+  <div className="qr" role="img" aria-label={label} dangerouslySetInnerHTML={{ __html: svg }} />
+)
+/** No movement: the keyboard was used last, or the person asked for less of it. */
+export const calm = () =>
+  'instant' in document.documentElement.dataset || matchMedia('(prefers-reduced-motion:reduce)').matches
 export const vars = (v: Record<string, string | number>) => v as CSSProperties
 
 export const Group = ({ title, value, children }: { title?: string; value?: string; children: ReactNode }) => (

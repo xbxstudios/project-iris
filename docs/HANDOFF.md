@@ -85,6 +85,7 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 | `pnpm types` in `apps/desktop` | Writes `src/types.ts` again. Needed after changing a Rust type the interface uses, otherwise `cargo test` fails. |
 | `cargo test --workspace --features tauri/custom-protocol` | All Rust tests, recording with the real encoder included |
 | `bash checks/all.sh` | Interface and phone page in headless Edge, also with the longest names and texts (`?long`), with pictures in `checks/out`. Needs `pnpm dev` in `apps/desktop`. |
+| `node checks/onboarding.mjs` | Part of `all.sh`: the first start on both ways, screen by screen |
 | `node checks/e2e.mjs more.mjs` | The real app with a simulated phone: pairing, lenses, modes, reconnecting, removing |
 | `node checks/e2e.mjs rec.mjs` | The same for recording: pausing, a crash, closing while recording |
 | `node checks/e2e.mjs feed.mjs` | The same for the OBS feed: picture, speed, phone gone, off and on again |
@@ -106,6 +107,9 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **Webcam name:** Windows adds "(Windows Virtual Camera)". Only an admin can set the plain name, and Windows forgets it when its camera service restarts. Hence the task "Iris webcam name".
 - **OBS feed:** the encoder is driven directly, because Windows' MP4 writer holds pictures back until the next full one. It runs only while somebody watches, and opens anew when the picture's size changes.
 - **Zoom:** send only the zoom. Sending torch or white balance with it makes Safari rebuild the camera, which is slow.
+- **Onboarding:** `onboarding.tsx`, shown until the first picture and never to someone with a paired phone. `?s=firstRun` starts it, `?s=setPhone` and the other `set…` states open one screen. `welcomed` in the saved preferences ends it.
+- **One code at home:** its address is `http://…:8480/start/<setup token>#<pairing token>`. The page (`apps/phone/setup.js`) asks the secure address until the iPhone trusts it, then goes there. Browsers never send what is behind the `#`.
+- **Tailscale's state** is asked for before the user chose anything, because that publishes nothing. The certificate, which publishes the PC's name, only after.
 - **Home Screen app:** iOS keeps its cookies apart from Safari's, so pairing passes over through a single-use link.
 - **Recording times** come from the camera, not from arrival. Opening the encoder takes about 0.4 s and must not hold the engine's lock.
 - **Closing a WebSocket:** say goodbye, send Close, then read until the phone closes. Otherwise Windows can drop the last message.

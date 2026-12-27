@@ -8,6 +8,8 @@ const states = [
   'waiting',
   'waitingTailscale',
   'steps',
+  'setTailscale',
+  'setTrust',
   'approval',
   'connecting',
   'reconnecting',

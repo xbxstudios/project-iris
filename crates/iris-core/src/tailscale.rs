@@ -12,8 +12,16 @@ pub enum Status {
     NotInstalled,
     SignedOut,
     Stopped,
-    NoHttps { name: String },
-    Ready { name: String, ip: Ipv4Addr },
+    /// `phone`: an iPhone of the same account is online.
+    NoHttps {
+        name: String,
+        phone: bool,
+    },
+    Ready {
+        name: String,
+        ip: Ipv4Addr,
+        phone: bool,
+    },
 }
 
 fn call(exe: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
@@ -47,9 +55,12 @@ fn parse(v: &Value) -> Status {
     }
     let me = v["Self"]["DNSName"].as_str().unwrap_or_default().trim_end_matches('.').to_string();
     let ip = v["Self"]["TailscaleIPs"].as_array().into_iter().flatten().find_map(|x| x.as_str()?.parse().ok());
+    // iPads count as iOS too.
+    let mut peers = v["Peer"].as_object().into_iter().flatten().map(|(_, p)| p);
+    let phone = peers.any(|p| p["OS"] == "iOS" && p["Online"] == true);
     match (v["CertDomains"][0].as_str(), ip) {
-        (Some(name), Some(ip)) => Status::Ready { name: name.into(), ip },
-        _ => Status::NoHttps { name: me },
+        (Some(name), Some(ip)) => Status::Ready { name: name.into(), ip, phone },
+        _ => Status::NoHttps { name: me, phone },
     }
 }
 
@@ -73,11 +84,22 @@ mod tests {
         assert_eq!(parse(&json!({"BackendState": "Stopped"})), Status::Stopped);
         assert_eq!(
             parse(&json!({"BackendState": "Running", "Self": me, "CertDomains": null})),
-            Status::NoHttps { name: "pc.example.ts.net".into() }
+            Status::NoHttps { name: "pc.example.ts.net".into(), phone: false }
         );
         assert_eq!(
             parse(&json!({"BackendState": "Running", "Self": me, "CertDomains": ["pc.example.ts.net"]})),
-            Status::Ready { name: "pc.example.ts.net".into(), ip: "100.101.2.3".parse().unwrap() }
+            Status::Ready { name: "pc.example.ts.net".into(), ip: "100.101.2.3".parse().unwrap(), phone: false }
         );
+    }
+    #[test]
+    fn finds_an_iphone_that_is_online() {
+        let phone = |peers: Value| {
+            let s = parse(&json!({"BackendState": "Running", "Self": {"DNSName": "pc."}, "Peer": peers}));
+            matches!(s, Status::NoHttps { phone: true, .. })
+        };
+        let peer = |os: &str, online: bool| json!({"HostName": "x", "OS": os, "Online": online});
+        assert!(phone(json!({"nodekey:1": peer("windows", true), "nodekey:2": peer("iOS", true)})));
+        assert!(!phone(json!({"nodekey:1": peer("windows", true), "nodekey:2": peer("iOS", false)})));
+        assert!(!phone(json!({})) && !phone(Value::Null));
     }
 }

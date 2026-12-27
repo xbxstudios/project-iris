@@ -21,9 +21,14 @@ pub struct Code {
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Steps {
+    /// One code for the certificate and for pairing. The phone's page explains the way.
     pub(super) url: String,
     pub(super) qr: String,
+    /// Only the certificate, for doing it by hand.
+    pub(super) by_hand: String,
     pub(super) name: String,
+    /// A phone opened one of them.
+    pub(super) opened: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]

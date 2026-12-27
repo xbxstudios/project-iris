@@ -1,6 +1,12 @@
 //! The connected phone: its messages, its video and what its camera is asked for.
 use super::{Control, Input};
-use iris_core::{pairing::Device, phase::*, protocol::*, server::Event};
+use iris_core::{
+    pairing::{Device, SETUP_SECS},
+    phase::*,
+    protocol::*,
+    server::Event,
+    unix_now,
+};
 use iris_media::{receive, Session, SessionEvent, Stats};
 use std::{net::IpAddr, time::Instant};
 use tokio::sync::mpsc::UnboundedSender;
@@ -84,7 +90,15 @@ impl Control {
     }
     pub(super) fn phone(&mut self, e: Event) {
         match e {
-            Event::PairRequested(_) => {}
+            Event::SetupOpened => {
+                if let Some(s) = self.steps.as_mut().filter(|s| !s.opened) {
+                    s.opened = true;
+                    self.access.extend_token(unix_now());
+                    self.steps_until = unix_now() + SETUP_SECS;
+                }
+            }
+            // The code is used up, so the steps need a new one if this comes to nothing.
+            Event::PairRequested(_) => self.steps_until = 0,
             Event::PairDone(_) => self.show_code = false,
             Event::Connected { conn, device, out } => {
                 if let Some(old) = self.conn.take() {

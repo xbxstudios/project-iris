@@ -68,6 +68,7 @@ export type Command =
   | { do: 'use'; via: Via }
   | { do: 'showCode'; via?: Via }
   | { do: 'hideCode' }
+  | { do: 'startOver' }
   | { do: 'certificateSteps'; open: boolean }
   | { do: 'decide'; id: string; allow: boolean }
   | { do: 'rename'; id: string; name: string }
@@ -130,7 +131,7 @@ export type Look = {
 
 export type Mode = 'call' | 'studio' | 'remote'
 
-export type Page = 'source' | 'releases' | 'data'
+export type Page = 'source' | 'releases' | 'data' | 'tailscaleDownload' | 'tailscaleDns'
 
 export type Phase =
   | 'firstRun'
@@ -215,14 +216,29 @@ export type Stats = {
   path: string
 }
 
-export type Steps = { url: string; qr: string; name: string }
+export type Steps = {
+  /**
+   * One code for the certificate and for pairing. The phone's page explains the way.
+   */
+  url: string
+  qr: string
+  /**
+   * Only the certificate, for doing it by hand.
+   */
+  byHand: string
+  name: string
+  /**
+   * A phone opened one of them.
+   */
+  opened: boolean
+}
 
 export type Tailscale =
   | { state: 'notInstalled' }
   | { state: 'signedOut' }
   | { state: 'stopped' }
-  | { state: 'noHttps'; name: string }
-  | { state: 'ready'; name: string; ip: string }
+  | { state: 'noHttps'; name: string; phone: boolean }
+  | { state: 'ready'; name: string; ip: string; phone: boolean }
 
 export type Update =
   | { is: 'off' }
