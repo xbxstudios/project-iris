@@ -1,4 +1,5 @@
 //! What is remembered between two starts.
+use crate::capture::Choice;
 use iris_core::protocol::CameraRequest;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -32,6 +33,7 @@ pub(super) struct Settings {
     /** Whether closing the window leaves the app running. Nothing until the user was asked. */
     pub(super) keep_running: Option<bool>,
     pub(super) folder: Option<PathBuf>,
+    pub(super) capture: Choice,
     pub(super) feed: bool,
     /** Part of the feed's address. */
     pub(super) feed_key: Option<String>,
@@ -135,12 +137,14 @@ mod tests {
                 .unwrap();
         assert!(s.local && !s.tailscale && s.certificate_done && s.manual_updates && !s.feed);
         assert_eq!((s.prefer, s.folder, s.feed_key), (Some(Via::Local), None, None));
+        assert_eq!(s.capture, Choice::default());
         let now = serde_json::to_value(Settings::default()).unwrap();
         let mut names: Vec<_> = now.as_object().unwrap().keys().map(String::as_str).collect();
         names.sort();
         assert_eq!(
             names,
             [
+                "capture",
                 "certificateDone",
                 "feed",
                 "feedKey",

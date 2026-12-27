@@ -105,6 +105,9 @@ So far only tried on Ubuntu 24.04 with X11, a simulated phone and no graphics ca
 - [ ] A recording from the iPhone opens in the Windows player and in your video editor.
 - [ ] 4K in Studio mode records smoothly, and the live picture stays smooth.
 - [ ] Locking the phone while recording pauses it, and unlocking goes on.
+- [ ] **Small**, **Standard** and **High** open in the Windows player and look right, and a minute needs about what the settings say. Try Intel, AMD and NVIDIA. So far only encoders without a graphics card were tried.
+- [ ] From a 4K picture, **1080p** and **720p** give a sharp file of that size, and the live picture stays 4K.
+- [ ] A **JPEG** snapshot has the right colors.
 - [ ] A nearly full disk warns, then stops and saves.
 - [ ] **Change** in the settings picks another folder.
 

@@ -1,8 +1,8 @@
 //! Recording and snapshots of the finished picture on Linux. GStreamer encodes on threads of its own, with the graphics
 //! card's encoder if it works. While recording, the file is a fragmented MP4, which stays readable if the app or the PC
 //! stops. Afterwards it is repacked, without encoding again, into the plain MP4 every editor opens.
-pub use crate::recording::{bitrate, rescue, RecordEvent};
 use crate::recording::{finish, part, Clock, Notify, SECOND};
+pub use crate::recording::{rescue, Largest, Plan, Quality, RecordEvent};
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use gstreamer::{self as gst, prelude::*, ClockTime};
 use gstreamer_app::AppSrc;
@@ -27,9 +27,9 @@ const PATIENCE: Duration = Duration::from_secs(30);
 
 /// Best first, with their settings. Those for hardware exist only where the hardware does. `live` means that every picture
 /// has to come out before the next one goes in.
-fn encoders((w, h): (u32, u32), fps: u32, live: bool) -> Vec<(&'static str, String)> {
+fn encoders((w, h): (u32, u32), fps: u32, bits: u32, live: bool) -> Vec<(&'static str, String)> {
     // A fragment starts at a full picture, so the distance between those is also what a crash can cost.
-    let (bits, keys) = (bitrate((w, h), fps), if live { fps } else { fps * 2 });
+    let keys = if live { fps } else { fps * 2 };
     let kbit = bits / 1000;
     let speed = if live || w * h > 1920 * 1200 { "ultrafast" } else { "veryfast" };
     let mut v = vec![
@@ -111,8 +111,8 @@ fn works(name: &str, options: &str, size: (u32, u32), fps: u32) -> bool {
 }
 
 /// The first encoder that really works for this size, with its settings.
-pub(crate) fn encoder(size: (u32, u32), fps: u32, live: bool) -> Result<String> {
-    let (name, options) = encoders(size, fps, live).into_iter().find(|(n, o)| works(n, o, size, fps)).context("No H.264 encoder works for this size. Install the package gstreamer1.0-plugins-ugly (gstreamer1-plugin-openh264 on Fedora, gst-plugins-ugly on Arch).")?;
+pub(crate) fn encoder(size: (u32, u32), fps: u32, bits: u32, live: bool) -> Result<String> {
+    let (name, options) = encoders(size, fps, bits, live).into_iter().find(|(n, o)| works(n, o, size, fps)).context("No H.264 encoder works for this size. Install the package gstreamer1.0-plugins-ugly (gstreamer1-plugin-openh264 on Fedora, gst-plugins-ugly on Arch).")?;
     Ok(format!("{name} {options}"))
 }
 
@@ -133,10 +133,10 @@ impl Drop for Recording {
 }
 
 impl Recording {
-    pub fn start(path: &Path, size: (u32, u32), fps: u32, notify: Notify) -> Result<Self> {
-        let size = (size.0 & !1, size.1 & !1);
+    pub fn start(path: &Path, picture: (u32, u32), plan: Plan, notify: Notify) -> Result<Self> {
+        let (size, fps, bits) = (plan.size(picture), plan.fps, plan.bitrate(picture));
         ensure!(size.0 >= 64 && size.1 >= 64, "the picture is too small to record");
-        let encoder = encoder(size, fps, false)?;
+        let encoder = encoder(size, fps, bits, false)?;
         let l = Line::new(&format!("{} ! {encoder} ! h264parse name=parse ! mp4mux fragment-duration=1000 ! filesink name=file buffer-mode=unbuffered", source(size, fps)))?;
         l.part("file")?.set_property("location", part(path));
         let src = l.source()?;
@@ -284,6 +284,19 @@ pub fn free(folder: &Path) -> Option<u64> {
     (unsafe { libc::statvfs64(p.as_ptr(), &mut s) } == 0).then(|| s.f_bavail as u64 * s.f_frsize as u64)
 }
 
+/// Saves BGRA rows as a JPEG, which is much smaller than a PNG.
+pub fn save_jpeg(path: &Path, w: u32, h: u32, bgra: &[u8]) -> Result<()> {
+    let l = Line::new(&format!("appsrc name=in format=time max-bytes=0 caps=video/x-raw,format=BGRx,width={w},height={h},framerate=1/1 ! videoconvert ! jpegenc quality=92 ! filesink name=file"))?;
+    l.part("file")?.set_property("location", path);
+    let s = l.source()?;
+    l.play()?;
+    let mut b = gst::Buffer::from_mut_slice(bgra.to_vec());
+    b.get_mut().unwrap().set_pts(ClockTime::ZERO);
+    s.push_buffer(b)?;
+    s.end_of_stream()?;
+    ensure!(l.ended(PATIENCE)?, "the picture could not be written");
+    Ok(())
+}
 /// Saves BGRA rows as a PNG.
 pub fn save_png(path: &Path, w: u32, h: u32, bgra: &[u8]) -> Result<()> {
     // Opaque, so no program shows it see-through.

@@ -1,7 +1,9 @@
 //! The parts of recording that are the same on every system: times, names, and completing files.
 use crate::record::{free, move_to, readable, repack};
 use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use ts_rs::TS;
 
 pub(crate) const SECOND: i64 = 10_000_000;
 /// A longer silence means the camera paused. The recording leaves it out.
@@ -18,8 +20,65 @@ pub enum RecordEvent {
 pub(crate) type Notify = Box<dyn Fn(RecordEvent) + Send>;
 
 /// Bits per second. Generous, because the picture was compressed once already.
-pub fn bitrate((w, h): (u32, u32), fps: u32) -> u32 {
+pub(crate) fn bitrate((w, h): (u32, u32), fps: u32) -> u32 {
     ((w as u64 * h as u64 * fps as u64 / 5) as u32).clamp(8_000_000, 80_000_000)
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum Quality {
+    Small,
+    #[default]
+    Standard,
+    High,
+}
+/// The most lines a recording gets. A smaller picture stays as it is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum Largest {
+    /** The size of the live picture. */
+    #[default]
+    Full,
+    P1080,
+    P720,
+}
+
+/// How a recording is made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Plan {
+    pub fps: u32,
+    pub quality: Quality,
+    pub largest: Largest,
+}
+impl Plan {
+    /// What everybody gets who chose nothing.
+    pub fn new(fps: u32) -> Self {
+        Self { fps, quality: Quality::default(), largest: Largest::default() }
+    }
+    /// The file's size for this picture. The short side counts, so an upright picture keeps as much detail as a wide one.
+    pub fn size(&self, (w, h): (u32, u32)) -> (u32, u32) {
+        let short = w.min(h);
+        let most = match self.largest {
+            Largest::Full => short,
+            Largest::P1080 => 1080,
+            Largest::P720 => 720,
+        };
+        if short <= most {
+            return (w & !1, h & !1);
+        }
+        // Encoders need even sizes.
+        let scale = |v: u32| (v as f64 * most as f64 / short as f64 / 2.0).round() as u32 * 2;
+        (scale(w), scale(h))
+    }
+    /// Bits per second for this picture.
+    pub fn bitrate(&self, picture: (u32, u32)) -> u32 {
+        let standard = bitrate(self.size(picture), self.fps);
+        match self.quality {
+            Quality::Small => standard / 2,
+            Quality::Standard => standard,
+            Quality::High => (standard * 2).min(120_000_000),
+        }
+    }
 }
 
 /// Turns the camera's own times into recording times. They are steadier than arrival over Wi-Fi, but start anew with every
@@ -93,6 +152,25 @@ mod tests {
         assert_eq!(c.at(25_666 * ms, f), 666 * ms + f, "a short hitch stays");
         assert_eq!(c.at(100 * ms, f), 666 * ms + 2 * f, "a new connection counts from its own start");
         assert_eq!(c.at(100 * ms, f), 666 * ms + 3 * f);
+    }
+    #[test]
+    fn a_recording_can_be_smaller_but_never_larger() {
+        let size = |largest, picture| Plan { largest, ..Plan::new(30) }.size(picture);
+        assert_eq!(size(Largest::Full, (3840, 2160)), (3840, 2160));
+        assert_eq!(size(Largest::Full, (1081, 607)), (1080, 606));
+        assert_eq!(size(Largest::P1080, (3840, 2160)), (1920, 1080));
+        assert_eq!(size(Largest::P1080, (2160, 3840)), (1080, 1920));
+        assert_eq!(size(Largest::P1080, (2160, 2160)), (1080, 1080));
+        assert_eq!(size(Largest::P1080, (1280, 720)), (1280, 720));
+        assert_eq!(size(Largest::P720, (1920, 1080)), (1280, 720));
+        assert_eq!(size(Largest::P720, (1917, 1080)), (1278, 720));
+    }
+    #[test]
+    fn quality_changes_the_bitrate_and_the_smaller_size_counts() {
+        let bits = |quality, largest| Plan { fps: 60, quality, largest }.bitrate((3840, 2160)) / 1_000_000;
+        assert_eq!([Quality::Small, Quality::Standard, Quality::High].map(|q| bits(q, Largest::Full)), [40, 80, 120]);
+        assert_eq!([Quality::Small, Quality::Standard, Quality::High].map(|q| bits(q, Largest::P1080)), [12, 24, 49]);
+        assert_eq!(Plan::new(30).bitrate((1920, 1080)), bitrate((1920, 1080), 30), "nothing chosen, nothing changed");
     }
     #[test]
     fn bitrate_grows_with_the_picture() {

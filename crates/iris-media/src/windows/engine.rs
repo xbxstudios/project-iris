@@ -4,7 +4,7 @@ use crate::{
     decode::{Decoder, Frame},
     glide::{Glide, Place, Rect, CURVE, GLIDE, STEP},
     look::{Color, Look, Params, View, GLOW},
-    record::{RecordEvent, Recording},
+    record::{Plan, RecordEvent, Recording},
     stream::{Output, Streaming},
     webcam::Feed,
 };
@@ -724,13 +724,18 @@ impl Engine {
     }
 
     /// Records the finished picture from the next frame on. `notify` runs on the recording's own thread.
-    pub fn start_recording(&self, path: &Path, fps: u32, notify: impl Fn(RecordEvent) + Send + 'static) -> Result<()> {
+    pub fn start_recording(
+        &self,
+        path: &Path,
+        plan: Plan,
+        notify: impl Fn(RecordEvent) + Send + 'static,
+    ) -> Result<()> {
         let (dev, size) = {
             let i = self.0.lock().unwrap();
             (i.dev.clone(), i.canvas.as_ref().map(|c| c.size).context("There is no picture to record.")?)
         };
         // Opening the encoder takes a while. The live picture goes on meanwhile.
-        let r = Recording::start(&dev, path, size, fps, Box::new(notify))?;
+        let r = Recording::start(&dev, path, size, plan, Box::new(notify))?;
         self.0.lock().unwrap().recording = Some(r);
         Ok(())
     }
@@ -1065,7 +1070,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("iris-rec-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (e, file, (tx, rx)) = (Engine::new(None).unwrap(), dir.join("Iris a.mp4"), mpsc::channel());
-        assert!(e.start_recording(&file, 30, |_| {}).is_err(), "nothing to record yet");
+        assert!(e.start_recording(&file, Plan::new(30), |_| {}).is_err(), "nothing to record yet");
         let run = |n: usize| {
             for _ in 0..n {
                 feed_sized(&e, 640, 360, RED, GREY);
@@ -1073,7 +1078,7 @@ mod tests {
             }
         };
         run(1);
-        e.start_recording(&file, 30, move |x| {
+        e.start_recording(&file, Plan::new(30), move |x| {
             let _ = tx.send(x);
         })
         .unwrap();
@@ -1124,7 +1129,40 @@ mod tests {
         let (w, h, px) = e.snapshot().unwrap().unwrap();
         crate::record::save_png(&dir.join("s.png"), w, h, &px).unwrap();
         assert!(std::fs::read(dir.join("s.png")).unwrap().starts_with(b"\x89PNG"));
+        crate::record::save_jpeg(&dir.join("s.jpg"), w, h, &px).unwrap();
+        assert!(std::fs::read(dir.join("s.jpg")).unwrap().starts_with(b"\xff\xd8\xff"));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_recording_can_be_smaller_than_the_picture() {
+        use crate::record::{Largest, Quality, RecordEvent};
+        use std::{sync::mpsc, time::Duration};
+        crate::init().unwrap();
+        let (e, file, (tx, rx)) = (
+            Engine::new(None).unwrap(),
+            std::env::temp_dir().join(format!("iris-small-{}.mp4", std::process::id())),
+            mpsc::channel(),
+        );
+        feed_sized(&e, 1920, 1080, RED, GREY);
+        let plan = Plan { fps: 30, quality: Quality::High, largest: Largest::P720 };
+        e.start_recording(&file, plan, move |x| {
+            let _ = tx.send(x);
+        })
+        .unwrap();
+        for _ in 0..20 {
+            feed_sized(&e, 1920, 1080, RED, GREY);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        e.stop_recording();
+        while !matches!(rx.recv_timeout(Duration::from_secs(20)).unwrap(), RecordEvent::Done(r) if r.is_ok()) {}
+        assert_eq!(e.size(), Some((1920, 1080)), "the live picture keeps its size");
+        let (size, all) = play(&file, &[(0.02, 0.02), (0.98, 0.98)]);
+        std::fs::remove_file(file).unwrap();
+        assert_eq!(size, (1280, 720));
+        for (seen, want) in all.last().unwrap().1.iter().zip([RED, GREY]) {
+            assert!(seen.iter().zip(want).all(|(x, y)| x.abs_diff(y) <= 4), "{seen:?} is not {want:?}");
+        }
     }
 
     #[test]
@@ -1139,7 +1177,7 @@ mod tests {
         );
         feed_sized(&e, 640, 360, RED, GREY);
         SOFTWARE.set(true);
-        e.start_recording(&file, 30, move |x| {
+        e.start_recording(&file, Plan::new(30), move |x| {
             let _ = tx.send(x);
         })
         .unwrap();
@@ -1171,7 +1209,7 @@ mod tests {
         );
         feed_sized(&e, 640, 360, RED, GREY);
         SOFTWARE.set(true);
-        e.start_recording(&file, 30, move |x| {
+        e.start_recording(&file, Plan::new(30), move |x| {
             let _ = tx.send(x);
         })
         .unwrap();
@@ -1287,7 +1325,7 @@ mod tests {
         );
         let t4 = [paint(&e, 3840, 2160, RED, GREY), paint(&e, 3840, 2160, GREY, RED)];
         show(&e, &t4[0], 3840, 2160);
-        e.start_recording(&file, 30, move |x| {
+        e.start_recording(&file, Plan::new(30), move |x| {
             let _ = tx.send(x);
         })
         .unwrap();

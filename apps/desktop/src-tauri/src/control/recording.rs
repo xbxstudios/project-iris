@@ -1,7 +1,7 @@
 //! Recordings and snapshots: starting, pausing with the phone, and stopping before the disk is full.
 use super::{Control, Input};
 use crate::{
-    capture::{self, Recording},
+    capture::{self, Choice, Recording, SnapshotKind},
     system,
 };
 use anyhow::{Context, Result};
@@ -56,12 +56,21 @@ impl Control {
     fn fps(&self) -> u32 {
         file_fps(self.conn.as_ref().and_then(|c| c.stats.as_ref()).map(|s| s.fps))
     }
+    /// Refused while a recording runs, because it keeps what it started with.
+    pub(super) fn choose_capture(&mut self, choice: Choice) {
+        if self.capture.recording == Recording::Off {
+            self.set.capture = choice;
+            self.save();
+            self.watch_space();
+        }
+    }
     pub(super) fn start_recording(&mut self) {
         if !may_start(self.capture.recording, self.closing, self.phase()) {
             return;
         }
         self.problem = None;
-        let (folder, fps, tx, engine) = (self.folder(), self.fps(), self.tx.clone(), self.engine.clone());
+        let (folder, plan, tx, engine) =
+            (self.folder(), self.set.capture.plan(self.fps()), self.tx.clone(), self.engine.clone());
         (self.capture.recording, self.capture.seconds, self.starting) = (Recording::On, 0, true);
         std::thread::spawn(move || {
             let done = tx.clone();
@@ -70,7 +79,7 @@ impl Control {
                 if record::free(&folder).is_some_and(|f| f < 2 * capture::FULL) {
                     anyhow::bail!("The disk is full.")
                 }
-                engine.start_recording(&capture::free_name(&folder, &system::stamp(), "mp4"), fps, move |e| {
+                engine.start_recording(&capture::free_name(&folder, &system::stamp(), "mp4"), plan, move |e| {
                     let _ = tx.send(Input::Record(e));
                 })
             })()));
@@ -118,7 +127,11 @@ impl Control {
     }
     pub(super) fn watch_space(&mut self) {
         let folder = self.folder();
-        self.capture.room = self.engine.size().and_then(|p| capture::room(&folder, p, self.fps()));
+        let (picture, plan) = (self.engine.size(), self.set.capture.plan(self.fps()));
+        self.capture.choice = self.set.capture;
+        self.capture.size = picture.map(|p| plan.size(p));
+        self.capture.minute = picture.map(|p| capture::minute(p, plan));
+        self.capture.room = picture.and_then(|p| capture::room(&folder, p, plan));
         self.capture.low = capture::low(self.capture.room);
         self.capture.folder = folder.to_string_lossy().into_owned();
         if running(self.capture.recording) && record::free(&folder).is_some_and(|f| f < capture::FULL) {
@@ -149,13 +162,18 @@ impl Control {
     }
     pub(super) fn snapshot(&mut self) {
         self.problem = None;
-        let (engine, folder, tx) = (self.engine.clone(), self.folder(), self.tx.clone());
+        let (engine, folder, tx, kind) =
+            (self.engine.clone(), self.folder(), self.tx.clone(), self.set.capture.snapshots);
         std::thread::spawn(move || {
             let _ = tx.send(Input::Snapshot((|| {
                 let (w, h, px) = engine.snapshot()?.context("There is no picture.")?;
                 std::fs::create_dir_all(&folder)?;
-                let p = capture::free_name(&folder, &system::stamp(), "png");
-                record::save_png(&p, w, h, &px)?;
+                let (end, save): (_, fn(&_, _, _, &_) -> _) = match kind {
+                    SnapshotKind::Png => ("png", record::save_png),
+                    SnapshotKind::Jpeg => ("jpg", record::save_jpeg),
+                };
+                let p = capture::free_name(&folder, &system::stamp(), end);
+                save(&p, w, h, &px)?;
                 Ok(p)
             })()));
         });

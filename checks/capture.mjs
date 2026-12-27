@@ -91,6 +91,35 @@ await b.sleep(250)
 await b.shot(D + '/out/rc-settings.png')
 await b.ev("[...document.querySelectorAll('.set-row button')].find(x=>x.textContent==='Change').click()")
 ok('folder can be chosen', (await calls('chooseFolder')).length === 1)
+const seg = (l, t) =>
+    `[...document.querySelectorAll('[aria-label="${l}"] button')].find(x=>x.textContent.startsWith('${t}'))`,
+  row = t => b.ev(`[...document.querySelectorAll('.set-row')].find(x=>x.textContent.startsWith('${t}')).textContent`),
+  space = await row('Space left')
+ok(
+  'quality says what a minute needs',
+  /Small47 MBStandard93 MBHigh190 MB/.test(await row('Quality')),
+  await row('Quality'),
+)
+await b.ev(seg('Quality', 'High') + '.click()')
+await b.ev(seg('Size', '720p') + '.click()')
+await b.ev(seg('Snapshots', 'JPEG') + '.click()')
+await b.sleep(80)
+ok(
+  'choices are sent together',
+  JSON.stringify((await calls('captureChoice')).at(-1).choice) ===
+    '{"quality":"high","largest":"p720","snapshots":"jpeg"}',
+)
+ok('the size follows', /Now 1280 × 720/.test(await row('Size')), await row('Size'))
+ok('so does the space left', (await row('Space left')) !== space)
+await b.shot(D + '/out/rc-choices.png')
+await b.ev("fake.set({capture:{...fake.state().capture,recording:'on'}})")
+await b.sleep(80)
+ok(
+  'nothing changes during a recording',
+  await b.ev("[...document.querySelectorAll('.page .seg button')].every(x=>x.disabled&&x.title)"),
+)
+await b.shot(D + '/out/rc-locked.png')
+await b.ev("fake.set({capture:{...fake.state().capture,recording:'off'}})")
 await b.key('r')
 await b.sleep(50)
 ok('no recording from inside Settings', !(await calls('record')).length)

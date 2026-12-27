@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type State } from './api'
+import { api, type CaptureChoice, type State } from './api'
 import { lasts } from './capture'
-import { Icon, Row, Sure, type IconName } from './controls'
+import { Icon, Radios, Row, Sure, type IconName } from './controls'
 import icon from './icon.png'
 import { Address } from './messages'
 import { Shortcuts, type ShortcutProps } from './shortcuts'
@@ -183,8 +183,23 @@ function Connection({ s, close }: { s: State; close(): void }) {
     </>
   )
 }
+/** Rounded to what helps to compare: 47 MB, 370 MB, 1.2 GB. */
+const bytes = (n: number) =>
+  n < 1e8 ? `${Math.round(n / 1e6)} MB` : n < 1e9 ? `${Math.round(n / 1e7) * 10} MB` : `${(n / 1e9).toFixed(1)} GB`
 function Recording({ s }: { s: State }) {
-  const c = s.capture
+  const c = s.capture,
+    off = c.recording !== 'off' ? 'Stop the recording first' : undefined,
+    change = (x: Partial<CaptureChoice>) => api.send({ do: 'captureChoice', choice: { ...c.choice, ...x } }),
+    quality = (value: CaptureChoice['quality'], name: string) => ({
+      value,
+      off,
+      label: (
+        <>
+          {name}
+          {c.minute && <small>{bytes(c.minute[value])}</small>}
+        </>
+      ),
+    })
   return (
     <>
       <div className="card">
@@ -196,12 +211,7 @@ function Recording({ s }: { s: State }) {
             </span>
           }
         >
-          <button
-            className="soft"
-            disabled={c.recording !== 'off'}
-            title={c.recording !== 'off' ? 'Stop the recording first' : undefined}
-            onClick={() => api.send({ do: 'chooseFolder' })}
-          >
+          <button className="soft" disabled={!!off} title={off} onClick={() => api.send({ do: 'chooseFolder' })}>
             Change
           </button>
         </Row>
@@ -228,6 +238,42 @@ function Recording({ s }: { s: State }) {
             </span>
           </Row>
         )}
+      </div>
+      <div className="card">
+        <Row title="Quality" note={c.minute ? 'Space for a minute' : undefined}>
+          <Radios
+            kind="seg two"
+            label="Quality"
+            options={[quality('small', 'Small'), quality('standard', 'Standard'), quality('high', 'High')]}
+            value={c.choice.quality}
+            onChange={quality => change({ quality })}
+          />
+        </Row>
+        <Row title="Size" note={c.size ? `Now ${c.size[0]} × ${c.size[1]}` : undefined}>
+          <Radios<CaptureChoice['largest']>
+            kind="seg"
+            label="Size"
+            options={[
+              { value: 'full', label: 'Full', off },
+              { value: 'p1080', label: '1080p', off },
+              { value: 'p720', label: '720p', off },
+            ]}
+            value={c.choice.largest}
+            onChange={largest => change({ largest })}
+          />
+        </Row>
+        <Row title="Snapshots" note={c.choice.snapshots === 'png' ? 'Every detail' : 'Smaller files'}>
+          <Radios<CaptureChoice['snapshots']>
+            kind="seg"
+            label="Snapshots"
+            options={[
+              { value: 'png', label: 'PNG', off },
+              { value: 'jpeg', label: 'JPEG', off },
+            ]}
+            value={c.choice.snapshots}
+            onChange={snapshots => change({ snapshots })}
+          />
+        </Row>
       </div>
       <p className="note">Recordings have no sound. Use OBS if you need it.</p>
     </>
