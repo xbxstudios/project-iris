@@ -8,8 +8,9 @@ Automated tests use a simulated phone. State on 27 December 2026: the newest cod
 
 ## First on Windows
 
-The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated types, the Windows video code in its own folder, the log file, the phone page's build step and the tray icon were only compiled for Windows or not tried there at all. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
+The onboarding, the OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`), the generated types, the Windows video code in its own folder, the log file, the phone page's build step, the tray icon and the change to Vite+ were only compiled for Windows or not tried there at all. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
 
+- [ ] In a folder that was built before the change to Vite+, `pnpm install` and `pnpm app:build` in `apps/desktop` work, and `pnpm app` opens the app.
 - [ ] `cargo test --workspace --features tauri/custom-protocol` passes. `cargo test -p iris-media` is the part that matters most: video, webcam, recording and the feed's encoder, which has never run.
 - [ ] `pnpm types` in `apps/desktop` leaves `src/types.ts` and `../phone/src/protocol.ts` unchanged.
 - [ ] `node checks/e2e.mjs more.mjs`, `rec.mjs` and `feed.mjs` pass with a debug build.

@@ -179,7 +179,7 @@ await b.sleep(400)
 const a = await b.ev('asked')
 ok(
   '30 fast zoom steps become few requests',
-  a.length <= 3 && a.at(-1) === '{"zoom":3.9}' && a.every(x => /^{"zoom"/.test(x)),
+  a.length <= 3 && a.at(-1) === '{"zoom":3.9}' && a.every(x => x.startsWith('{"zoom"')),
   a.join(' '),
 )
 ok('PC zoom is not reported as a phone choice', await b.ev('sent.every(m=>!m.chosenHere)'))
