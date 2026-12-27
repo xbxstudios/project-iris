@@ -1,6 +1,7 @@
 # Builds the installer for a tag that release-please created, signs it for the updater, uploads it to the draft release
 # and publishes that. By hand, from main, it finishes or rebuilds an existing tag. See docs/RELEASING.md.
-name: Release
+name: Publish release
+run-name: Publish ${{ inputs.tag }}
 on:
   workflow_call:
     inputs:
@@ -20,6 +21,7 @@ concurrency:
 jobs:
   # Before anything expensive starts, and before the tag reaches a build that can read the signing key.
   verify:
+    name: Check the tag
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -39,11 +41,13 @@ jobs:
           [ "$status" = ahead ] || [ "$status" = identical ] || fail "$TAG isn't on main ($status)"
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft >/dev/null || fail "$TAG has no release"
   checks:
+    name: Checks
     needs: verify
     uses: ./.github/workflows/checks.yml
     with:
       ref: refs/tags/${{ inputs.tag }}
   installer:
+    name: Build, sign and publish
     needs: checks
     # The signing key is a secret of this environment, so other workflows and branches can't read it.
     environment: release
@@ -57,7 +61,8 @@ jobs:
     env:
       TAG: ${{ inputs.tag }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
@@ -67,13 +72,16 @@ jobs:
         run: |
           node scripts/version.mjs --tag "$TAG"
           if [ "$HAS_KEY" != true ]; then echo "::error::The signing key or its password is missing in the environment release (docs/RELEASING.md)"; exit 1; fi
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
       # No cache here: a release is built from its tag alone.
-      - run: pnpm install --frozen-lockfile
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
         working-directory: apps/desktop
       - name: Build and sign the installer
         run: pnpm app:installer

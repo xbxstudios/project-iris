@@ -20,7 +20,7 @@ An open source alternative to Camo: a phone, iPhone or Android, as a high-qualit
 - Tell people that the PC's name appears in public certificate logs when they use Tailscale.
 - Never claim that something works on hardware you have not tested.
 - Keep the app runnable after each step, with automated tests for protocol, pairing and security, and short manual tests for iPhone and Android.
-- GitHub Actions is turned off, and nothing may be released yet. Ask the owner before changing either.
+- Merging the release pull request publishes a version to everyone. Ask the owner first.
 - Ask the owner before installing anything with `npx skills`, and show the command.
 
 ## Commits and pull requests

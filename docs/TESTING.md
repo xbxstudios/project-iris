@@ -180,7 +180,8 @@ Never tried on any. The steps and texts come from documentation, and the tests o
 
 ## Releases
 
-The workflows have never run on GitHub, because Actions is turned off. [Try the workflows first](RELEASING.md#try-the-workflows-first) has the steps.
+[What Checks can't see](RELEASING.md#what-checks-cant-see) has to be tried on a PC.
 
 - [ ] **Checks** passes on GitHub, for Windows and Linux.
+- [ ] A recording is smooth and in order on a PC without a hardware encoder.
 - [ ] The first release is built and signed, and an installed version updates to the next one.

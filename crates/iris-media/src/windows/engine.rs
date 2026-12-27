@@ -878,6 +878,16 @@ mod tests {
     fn near(a: [i32; 3], b: [i32; 3]) {
         assert!(a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 3), "{a:?} is not {b:?}")
     }
+    /// GitHub's machines have none. Windows then draws by itself, slowly, and can't decode into textures.
+    fn has_graphics_card(e: &Engine) -> bool {
+        const MICROSOFT: u32 = 0x1414;
+        let dev = e.0.lock().unwrap().dev.clone();
+        let card = unsafe { dev.cast::<IDXGIDevice>().unwrap().GetAdapter().unwrap().GetDesc().unwrap() };
+        if card.VendorId == MICROSOFT {
+            println!("no graphics card: speed and decoding are not checked");
+        }
+        card.VendorId != MICROSOFT
+    }
     const RED: [u8; 3] = [63, 102, 240]; // BT.709 limited range
     const GREY: [u8; 3] = [126, 128, 128];
 
@@ -1149,6 +1159,36 @@ mod tests {
         );
     }
 
+    #[test]
+    fn pictures_that_arrive_unevenly_stay_in_order() {
+        use crate::record::{RecordEvent, SOFTWARE};
+        use std::{sync::mpsc, time::Duration};
+        crate::init().unwrap();
+        let (e, file, (tx, rx)) = (
+            Engine::new(None).unwrap(),
+            std::env::temp_dir().join(format!("iris-uneven-{}.mp4", std::process::id())),
+            mpsc::channel(),
+        );
+        feed_sized(&e, 640, 360, RED, GREY);
+        SOFTWARE.set(true);
+        e.start_recording(&file, 30, move |x| {
+            let _ = tx.send(x);
+        })
+        .unwrap();
+        for wait in [
+            5, 120, 5, 60, 300, 300, 5, 33, 300, 15, 33, 1, 1, 15, 5, 120, 33, 33, 33, 120, 5, 1, 1, 300, 15, 5, 5, 5,
+            300, 60, 15, 300, 120, 15, 5, 33,
+        ] {
+            feed_sized(&e, 640, 360, RED, GREY);
+            std::thread::sleep(Duration::from_millis(wait));
+        }
+        e.stop_recording();
+        while !matches!(rx.recv_timeout(Duration::from_secs(20)).unwrap(), RecordEvent::Done(r) if r.is_ok()) {}
+        let times: Vec<_> = play(&file, &[]).1.into_iter().map(|p| p.0).collect();
+        std::fs::remove_file(file).unwrap();
+        assert!(times.len() >= 30 && times.windows(2).all(|w| w[1] >= w[0]), "{times:?}");
+    }
+
     /// Decodes the feed the way the page does, and looks at the result.
     fn watch_the_feed() {
         use std::{
@@ -1157,7 +1197,8 @@ mod tests {
         };
         crate::init().unwrap();
         let (e, page, (tx, rx)) = (Engine::new(None).unwrap(), Engine::new(None).unwrap(), mpsc::channel());
-        let mut decoder = page.decoder().unwrap();
+        let card = has_graphics_card(&page);
+        let mut decoder = card.then(|| page.decoder().unwrap());
         let output = |tx: mpsc::Sender<_>| -> Output {
             Arc::new(move |key, time, data: &[u8]| {
                 let _ = tx.send((key, time, data.to_vec()));
@@ -1176,7 +1217,10 @@ mod tests {
                     slowest = slowest.max(t.elapsed());
                     keys.push(key);
                     times.push(time);
-                    decoder.feed(&data, |f| page.frame(&f, 0, time)).unwrap();
+                    assert!(!data.is_empty());
+                    if let Some(d) = &mut decoder {
+                        d.feed(&data, |f| page.frame(&f, 0, time)).unwrap();
+                    }
                 }
             }
             (keys, slowest)
@@ -1197,9 +1241,11 @@ mod tests {
             slowest.as_secs_f32() * 1e3,
             keys.iter().filter(|k| **k).count()
         );
-        assert!(keys.len() >= 22, "every picture comes out before the next one goes in: {}", keys.len());
-        near(rgb(&page, 0.2, 0.5), [255, 0, 0]);
-        near(rgb(&page, 0.8, 0.5), [128, 128, 128]);
+        if card {
+            assert!(keys.len() >= 22, "every picture comes out before the next one goes in: {}", keys.len());
+            near(rgb(&page, 0.2, 0.5), [255, 0, 0]);
+            near(rgb(&page, 0.8, 0.5), [128, 128, 128]);
+        }
         e.refresh_stream();
         assert!(run(40).0.contains(&true), "a new viewer gets a full picture");
         // A new shape gets an encoder of its own, so there are no bars.
@@ -1210,8 +1256,10 @@ mod tests {
                 break;
             }
         }
-        assert_eq!(page.size(), Some((360, 360)));
-        near(rgb(&page, 0.8, 0.5), [255, 0, 0]);
+        if card {
+            assert_eq!(page.size(), Some((360, 360)));
+            near(rgb(&page, 0.8, 0.5), [255, 0, 0]);
+        }
         e.set_stream(None);
         run(3);
         assert!(run(10).0.is_empty(), "nothing is encoded when nobody watches");
@@ -1259,6 +1307,6 @@ mod tests {
         let (size, all) = play(&file, &[]);
         std::fs::remove_file(file).unwrap();
         println!("{} in the file", all.len());
-        assert!(size == (3840, 2160) && all.len() >= 80, "{} of 90", all.len());
+        assert!(size == (3840, 2160) && all.len() >= if has_graphics_card(&e) { 80 } else { 1 }, "{} of 90", all.len());
     }
 }

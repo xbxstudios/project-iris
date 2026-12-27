@@ -1,6 +1,7 @@
 # All automated checks, on Windows and Linux like the app. Release runs them before it builds. By hand: Actions, Checks, Run workflow.
-# Nothing starts them by itself: Windows minutes count double in a private repository.
+# Nothing starts them by itself.
 name: Checks
+run-name: Checks on ${{ inputs.ref || github.ref_name }}
 on:
   workflow_call:
     inputs:
@@ -16,67 +17,93 @@ concurrency:
   group: checks-${{ inputs.ref || github.ref }}
   cancel-in-progress: ${{ inputs.ref == '' }}
 jobs:
-  checks:
+  windows:
+    name: Windows
     runs-on: windows-latest
     timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: 0
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       # The quick checks come first, so a mistake there costs a minute. Type check included.
-      - run: node scripts/version.mjs
-      - run: pnpm install --frozen-lockfile && pnpm build
-        shell: bash
+      - name: Check the version numbers
+        run: node scripts/version.mjs
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+        working-directory: apps/desktop
+      - name: Build the interface
+        run: pnpm build
         working-directory: apps/desktop
       # Rust comes with the runner. What compiled is kept even when a test fails.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Restore compiled libraries
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
       # Dependencies unoptimized and without debug data: far less to compile, and the tests are short.
-      - name: cargo test
+      - name: Compile and test the app
         shell: bash
         run: >-
           cargo --config 'profile.dev.package."*".opt-level=0' --config 'profile.dev.debug=false'
           test --workspace --locked --features tauri/custom-protocol
 
-  # The same on Linux. It costs half as much per minute there.
+  # The same on Linux.
   linux:
+    name: Linux
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: 0
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       # Formatting and linting find the same on both systems, so they run only here.
-      - run: cargo fmt --all --check
+      - name: Check the Rust formatting
+        run: cargo fmt --all --check
       # The app contains the built interface, so it comes first.
-      - run: pnpm install --frozen-lockfile && pnpm format:check && pnpm lint && pnpm build
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+        working-directory: apps/desktop
+      - name: Check the interface's formatting
+        run: pnpm format:check
+        working-directory: apps/desktop
+      - name: Look for mistakes in the interface
+        run: pnpm lint
+        working-directory: apps/desktop
+      - name: Build the interface
+        run: pnpm build
         working-directory: apps/desktop
       # The list from docs/wiki/Install.md. The drivers draw without a graphics card.
-      - name: Install libraries
+      - name: Install system libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libdbus-1-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-{base,good,bad,ugly} gstreamer1.0-libav mesa-vulkan-drivers
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Restore compiled libraries
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
       # Also fails when the interface's types (src/types.ts) are older than the Rust ones.
       # Dependencies stay optimized here: without a graphics card the video tests are slow enough.
-      - run: cargo --config 'profile.dev.debug=false' test --workspace --locked --features tauri/custom-protocol
+      - name: Compile and test the app
+        run: cargo --config 'profile.dev.debug=false' test --workspace --locked --features tauri/custom-protocol

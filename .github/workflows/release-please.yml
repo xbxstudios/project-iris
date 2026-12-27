@@ -1,7 +1,7 @@
 # Keeps a release pull request open with the next version and CHANGELOG.md, made from the Conventional Commits on main.
 # Merging it tags the version, creates the release as a draft and calls release.yml, which builds, signs and publishes it.
-# Off, and free, until the repository variable RELEASES_ENABLED is `true`. See docs/RELEASING.md.
-name: Release Please
+# Off until the repository variable RELEASES_ENABLED is `true`. See docs/RELEASING.md.
+name: Prepare release
 on:
   push:
     branches: [main]
@@ -14,6 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release-please:
+    name: Update the release pull request
     if: vars.RELEASES_ENABLED == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -24,12 +25,14 @@ jobs:
       release_created: ${{ steps.rp.outputs.release_created }}
       tag_name: ${{ steps.rp.outputs.tag_name }}
     steps:
-      - id: rp
+      - name: Update the pull request, or tag a merged release
+        id: rp
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
   release:
+    name: Publish
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
     permissions:
