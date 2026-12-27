@@ -3,7 +3,7 @@
 26 December 2026. Status: waiting for approval.
 
 Test setup: i7-10700, RTX 2060 SUPER, Windows 11 26H2 (build 26300), wired PC. iPhone 14 Pro Max, Safari 27.4, 5 GHz Wi-Fi 6.
-The spike code was throwaway and is no longer on `main`. [Commit 044e469](https://github.com/xbxstudios/project-iris/tree/044e4695d31eb78d28a8bb1a20aaafd2ccdaf252/spikes) still has it.
+The spike code was throwaway and is no longer on `main`. [Commit 7d6fbd5](https://github.com/xbxstudios/project-iris/tree/7d6fbd50c59379eb304cca7c65edaaadc71fb977/spikes) still has it.
 
 ## Recommendation
 
