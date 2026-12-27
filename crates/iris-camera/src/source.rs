@@ -36,10 +36,42 @@ struct State {
     tokens: VecDeque<Option<IUnknown>>,
     period: u64,
     epoch: u32,
+    /// What `alloc` hands out, and whether it is set up for that.
+    kind: IMFMediaType,
+    ready: bool,
+    /// For the app's log. Kept here until there is a link to it.
+    notes: Vec<Note>,
     quit: bool,
     source: Option<IMFMediaSource>,
 }
 unsafe impl Send for State {}
+impl State {
+    fn note(&mut self, step: Step, value: u32) {
+        self.notes.push(Note::now(step, value));
+    }
+    /// Pictures can be asked for from now on. Without a type it goes on with the one it had.
+    fn run(&mut self, t: Option<IMFMediaType>) -> Result<()> {
+        if let Some(t) = t {
+            let r = unsafe { t.GetUINT64(&MF_MT_FRAME_RATE)? };
+            self.period = 1000 * (r & 0xffff_ffff) / (r >> 32).max(1);
+            (self.kind, self.ready) = (t, false);
+        }
+        if !self.ready {
+            let a = self.alloc.as_ref().ok_or(Error::from(MF_E_NOT_INITIALIZED))?;
+            unsafe { a.InitializeSampleAllocator(10, &self.kind)? };
+            self.ready = true;
+        }
+        self.state = MF_STREAM_STATE_RUNNING;
+        self.note(Step::Started, (1000 / self.period.max(1)) as u32);
+        Ok(())
+    }
+    fn halt(&mut self) {
+        self.tokens.clear();
+        self.state = MF_STREAM_STATE_STOPPED;
+        self.epoch += 1;
+        self.note(Step::Stopped, 0);
+    }
+}
 struct Core {
     st: Mutex<State>,
     cv: Condvar,
@@ -105,6 +137,9 @@ impl Stream {
                 tokens: Default::default(),
                 period: 33,
                 epoch: 0,
+                kind: types[0].clone().unwrap(),
+                ready: false,
+                notes: vec![Note::now(Step::Opened, 0)],
                 quit: false,
                 source: None,
             };
@@ -122,15 +157,10 @@ impl Stream {
     fn q(&self) -> Result<IMFMediaEventQueue> {
         self.core.st.lock().unwrap().queue.clone().ok_or_else(down)
     }
-    fn start(&self, t: Option<&IMFMediaType>) -> Result<()> {
+    fn start(&self, t: IMFMediaType) -> Result<()> {
         unsafe {
             let mut s = self.core.st.lock().unwrap();
-            if let Some(t) = t {
-                let r = t.GetUINT64(&MF_MT_FRAME_RATE)?;
-                s.period = 1000 * (r & 0xffff_ffff) / (r >> 32).max(1);
-                s.alloc.as_ref().ok_or(Error::from(MF_E_NOT_INITIALIZED))?.InitializeSampleAllocator(10, t)?;
-            }
-            s.state = MF_STREAM_STATE_RUNNING;
+            s.run(Some(t))?;
             self.core.cv.notify_all();
             s.queue.as_ref().ok_or_else(down)?.QueueEventParamVar(
                 MEStreamStarted.0 as u32,
@@ -143,9 +173,8 @@ impl Stream {
     fn stop(&self) -> Result<()> {
         unsafe {
             let mut s = self.core.st.lock().unwrap();
-            s.tokens.clear();
-            s.state = MF_STREAM_STATE_STOPPED;
-            s.epoch += 1;
+            s.halt();
+            s.ready = false;
             if let Some(a) = &s.alloc {
                 let _ = a.UninitializeSampleAllocator();
             }
@@ -154,12 +183,15 @@ impl Stream {
                 &GUID::zeroed(),
                 S_OK,
                 null(),
-            )
+            )?;
+            self.core.cv.notify_all();
+            Ok(())
         }
     }
     fn shutdown(&self) {
         let mut s = self.core.st.lock().unwrap();
         (s.quit, s.source, s.alloc) = (true, None, None);
+        s.note(Step::Closed, 0);
         s.tokens.clear();
         if let Some(q) = s.queue.take() {
             unsafe {
@@ -173,25 +205,40 @@ impl Stream {
 /// Answers one request at a time, paced to the chosen frame rate.
 fn work(c: &Core) {
     let (mut link, mut last, mut seen) = (None::<Link>, Instant::now(), 0);
+    // The start whose first pictures were noted: any picture, and one from the phone.
+    let (mut any, mut real) = (None, None);
     loop {
         let (token, period, epoch) = {
             let mut s = c.st.lock().unwrap();
             loop {
+                let running = s.state == MF_STREAM_STATE_RUNNING;
+                // Not earlier: Windows also loads this code into the app itself, which may not create the memory.
+                // Not later either: the app needs a moment to send the first picture.
+                if running && link.is_none() {
+                    link = Link::create().ok();
+                }
+                if let Some(l) = &link {
+                    s.notes.drain(..).for_each(|n| l.note(n));
+                }
                 if s.quit {
                     return;
                 }
-                if s.state == MF_STREAM_STATE_RUNNING {
+                if running {
+                    // An open camera is in use, also before the first picture. The app must not recreate it now.
+                    if let Some(l) = &link {
+                        l.reading();
+                    }
                     if let Some(t) = s.tokens.pop_front() {
                         break (t, s.period, s.epoch);
                     }
                 }
-                s = c.cv.wait(s).unwrap();
+                s = if running {
+                    c.cv.wait_timeout(s, Duration::from_millis(250)).unwrap().0
+                } else {
+                    c.cv.wait(s).unwrap()
+                };
             }
         };
-        // Not earlier: Windows also loads this code into the app itself, which may not create the memory.
-        if link.is_none() {
-            link = Link::create().ok();
-        }
         let ms = Duration::from_millis;
         std::thread::sleep(ms(period * 3 / 4).saturating_sub(last.elapsed()));
         if let Some(l) = &link {
@@ -206,18 +253,31 @@ fn work(c: &Core) {
             std::thread::sleep(ms(period).saturating_sub(last.elapsed()));
         }
         last = Instant::now();
-        let s = c.st.lock().unwrap();
+        let mut s = c.st.lock().unwrap();
         if s.quit {
-            return;
+            continue;
         }
         // The app left meanwhile. Reporting an error now would break the stream for the next one.
         if s.epoch != epoch || s.state != MF_STREAM_STATE_RUNNING {
             continue;
         }
-        let from = link.as_ref().and_then(|l| l.newest()).unwrap_or(c.empty.as_ptr());
-        if let (Err(e), Some(q)) = (deliver(&s, from, token), &s.queue) {
-            unsafe {
-                let _ = q.QueueEventParamVar(MEError.0 as u32, &GUID::zeroed(), e.code(), null());
+        let phone = link.as_ref().and_then(|l| l.newest());
+        match deliver(&s, phone.unwrap_or(c.empty.as_ptr()), token) {
+            Ok(()) => {
+                if any.replace(epoch) != Some(epoch) {
+                    s.note(Step::First, 0);
+                }
+                if phone.is_some() && real.replace(epoch) != Some(epoch) {
+                    s.note(Step::Phone, 0);
+                }
+            }
+            Err(e) => {
+                s.note(Step::Failed, e.code().0 as u32);
+                if let Some(q) = &s.queue {
+                    unsafe {
+                        let _ = q.QueueEventParamVar(MEError.0 as u32, &GUID::zeroed(), e.code(), null());
+                    }
+                }
             }
         }
     }
@@ -304,24 +364,31 @@ impl IMFMediaStream_Impl for Stream_Impl {
         if s.queue.is_none() {
             return Err(down());
         }
+        // Kept for later, it would leave the other side waiting for a picture that does not come.
+        if s.state != MF_STREAM_STATE_RUNNING {
+            return err(MF_E_INVALIDREQUEST);
+        }
         s.tokens.push_back(t.as_ref().cloned());
         self.core.cv.notify_all();
         Ok(())
     }
 }
 impl IMFMediaStream2_Impl for Stream_Impl {
+    /// Like Microsoft's sample: no events, and the memory for pictures stays, so the stream can go on at once.
     fn SetStreamState(&self, v: MF_STREAM_STATE) -> Result<()> {
-        let cur = self.core.st.lock().unwrap().state;
+        let mut s = self.core.st.lock().unwrap();
         match v {
-            _ if v == cur => Ok(()),
-            MF_STREAM_STATE_RUNNING => self.start(None),
-            MF_STREAM_STATE_STOPPED => self.stop(),
-            MF_STREAM_STATE_PAUSED if cur == MF_STREAM_STATE_RUNNING => {
-                self.core.st.lock().unwrap().state = v;
-                Ok(())
+            _ if v == s.state => return Ok(()),
+            MF_STREAM_STATE_RUNNING => s.run(None)?,
+            MF_STREAM_STATE_STOPPED => s.halt(),
+            MF_STREAM_STATE_PAUSED if s.state == MF_STREAM_STATE_RUNNING => {
+                s.state = v;
+                s.note(Step::Paused, 0);
             }
-            _ => err(MF_E_INVALID_STATE_TRANSITION),
+            _ => return err(MF_E_INVALID_STATE_TRANSITION),
         }
+        self.core.cv.notify_all();
+        Ok(())
     }
     fn GetStreamState(&self) -> Result<MF_STREAM_STATE> {
         Ok(self.core.st.lock().unwrap().state)
@@ -397,7 +464,7 @@ impl IMFMediaSource_Impl for Source_Impl {
                     S_OK,
                     &u,
                 )?;
-                self.stream.start(Some(&d.unwrap().GetMediaTypeHandler()?.GetCurrentMediaType()?))?;
+                self.stream.start(d.unwrap().GetMediaTypeHandler()?.GetCurrentMediaType()?)?;
             } else if was {
                 self.stream.stop()?;
             }
@@ -465,5 +532,55 @@ impl IMFSampleAllocatorControl_Impl for Source_Impl {
             *u = MFSampleAllocatorUsage_UsesProvidedAllocator;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without the camera service, which would hand over the allocator and ask for pictures.
+    fn stream() -> ComObject<Stream> {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            MFStartup(MF_VERSION, 0).unwrap();
+            let s = Stream::create().unwrap();
+            let mut a = null_mut();
+            MFCreateVideoSampleAllocatorEx(&IMFVideoSampleAllocator::IID, &mut a).unwrap();
+            s.core.st.lock().unwrap().alloc = Some(IMFVideoSampleAllocator::from_raw(a));
+            s
+        }
+    }
+    fn next(s: &IMFMediaStream2) -> u32 {
+        unsafe { s.GetEvent(MEDIA_EVENT_GENERATOR_GET_EVENT_FLAGS(0)).unwrap().GetType().unwrap() }
+    }
+    #[test]
+    fn a_stream_goes_on_after_it_was_stopped_or_paused() {
+        let _alone = ALONE.lock();
+        LOCAL.store(true, SeqCst);
+        let o = stream();
+        let s: IMFMediaStream2 = o.to_interface();
+        let picture = MEMediaSample.0 as u32;
+        unsafe {
+            assert!(s.RequestSample(None).is_err(), "not started yet");
+            o.start(media_type(30).unwrap()).unwrap();
+            assert_eq!(next(&s), MEStreamStarted.0 as u32);
+            s.RequestSample(None).unwrap();
+            assert_eq!(next(&s), picture);
+            for v in [MF_STREAM_STATE_STOPPED, MF_STREAM_STATE_PAUSED] {
+                s.SetStreamState(v).unwrap();
+                assert!(s.RequestSample(None).is_err());
+                s.SetStreamState(MF_STREAM_STATE_RUNNING).unwrap();
+                s.RequestSample(None).unwrap();
+                assert_eq!(next(&s), picture, "no other event and no error");
+            }
+            // A full stop gives the memory back, and going on takes it again.
+            o.stop().unwrap();
+            assert_eq!(next(&s), MEStreamStopped.0 as u32);
+            s.SetStreamState(MF_STREAM_STATE_RUNNING).unwrap();
+            s.RequestSample(None).unwrap();
+            assert_eq!(next(&s), picture);
+        }
+        o.shutdown();
     }
 }

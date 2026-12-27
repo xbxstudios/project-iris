@@ -19,6 +19,9 @@ const NAME: &str = "Iris.Webcam.1";
 /// Tests run without a service, so they stay inside their own session.
 #[doc(hidden)]
 pub static LOCAL: AtomicBool = AtomicBool::new(false);
+/// The memory has one name, so only one test at a time may use it.
+#[cfg(test)]
+pub(crate) static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[repr(C)]
 struct Ctl {
@@ -26,6 +29,40 @@ struct Ctl {
     reader: AtomicU64,
     seq: AtomicU64,
     latest: AtomicU32,
+    // Added later. An older camera leaves these at zero, so the layout kept its number.
+    noted: AtomicU64,
+    notes: [[AtomicU64; 2]; NOTES],
+}
+const NOTES: usize = 64;
+
+/// What happens to the camera while an app opens it. The app logs it, because the camera has no log of its own.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Opened = 1,
+    /// With the frame rate.
+    Started,
+    /// The first picture of any kind, usually the placeholder.
+    First,
+    /// The first picture from the phone.
+    Phone,
+    Paused,
+    Stopped,
+    Closed,
+    /// With the error code.
+    Failed,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Note {
+    /// Milliseconds since Windows started.
+    pub at: u64,
+    pub step: Step,
+    pub value: u32,
+}
+impl Note {
+    pub(crate) fn now(step: Step, value: u32) -> Self {
+        Note { at: unsafe { GetTickCount64() }, step, value }
+    }
 }
 
 pub struct Link {
@@ -125,6 +162,34 @@ impl Link {
         Ok(())
     }
 
+    /// The notes after number `from`, which moves on. Each is given out once.
+    pub fn notes(&self, from: &mut u64) -> Vec<Note> {
+        use Step::*;
+        let (c, mut all) = (self.ctl(), vec![]);
+        let end = c.noted.load(Acquire);
+        *from = (*from).max(end.saturating_sub(NOTES as u64));
+        while *from < end {
+            let [head, value] = &c.notes[*from as usize % NOTES];
+            let h = head.swap(0, AcqRel);
+            // Still being written.
+            if h == 0 {
+                break;
+            }
+            *from += 1;
+            let steps = [Opened, Started, First, Phone, Paused, Stopped, Closed, Failed];
+            if let Some(step) = steps.into_iter().find(|s| *s as u64 == h & 0xff) {
+                all.push(Note { at: h >> 8, step, value: value.load(Relaxed) as u32 });
+            }
+        }
+        all
+    }
+    pub(crate) fn note(&self, n: Note) {
+        let c = self.ctl();
+        let [head, value] = &c.notes[c.noted.fetch_add(1, AcqRel) as usize % NOTES];
+        value.store(n.value as u64, Relaxed);
+        head.store(n.at << 8 | n.step as u64, Release);
+    }
+
     pub(crate) fn seq(&self) -> u64 {
         self.ctl().seq.load(Acquire)
     }
@@ -158,11 +223,18 @@ mod tests {
     use super::*;
     #[test]
     fn a_written_frame_is_the_newest_until_the_app_goes_quiet() {
+        let _alone = ALONE.lock();
         LOCAL.store(true, Relaxed);
         assert!(Link::attach().is_err(), "nothing to attach to before the camera is opened");
         let cam = Link::create().unwrap();
         let app = Link::attach().unwrap();
         assert!(cam.newest().is_none() && !app.wanted());
+        let (mut from, note) = (0, |value| Note { at: 7, step: Step::Failed, value });
+        (0..3).for_each(|v| cam.note(note(v)));
+        assert_eq!(app.notes(&mut from), [0, 1, 2].map(note));
+        assert!(app.notes(&mut from).is_empty(), "each only once");
+        (0..100).for_each(|v| cam.note(note(v)));
+        assert_eq!(app.notes(&mut from), (36..100).map(note).collect::<Vec<_>>(), "the newest ones stay");
         cam.reading();
         assert!(app.wanted());
         for v in 1..=5u8 {

@@ -1,6 +1,10 @@
 //! The app's side of the virtual webcam: turns the finished picture into a 1080p NV12 frame and keeps the camera registered.
 use anyhow::{anyhow, bail, Context, Result};
-use iris_camera::{link::Link, name::camera, BUILD, CLSID_TEXT};
+use iris_camera::{
+    link::{Link, Note, Step},
+    name::camera,
+    BUILD, CLSID_TEXT,
+};
 use serde::Serialize;
 use std::{
     os::windows::ffi::OsStrExt,
@@ -25,6 +29,9 @@ pub(crate) struct Feed {
     link: Option<Link>,
     tried: Option<Instant>,
     pub live: bool,
+    /// How many of the camera's notes are in the log, and when the last one was.
+    noted: u64,
+    last: Option<u64>,
 }
 impl Feed {
     /// The place to write to, but only while somebody is watching.
@@ -35,6 +42,12 @@ impl Feed {
         }
         self.link.as_ref().filter(|l| l.wanted())
     }
+    /// Writes into the log what the camera did since the last call.
+    pub fn log(&mut self) {
+        for n in self.link.as_ref().map(|l| l.notes(&mut self.noted)).unwrap_or_default() {
+            log::info!("webcam: {}", told(&n, self.last.replace(n.at)));
+        }
+    }
     /// Called regularly, so a short gap in the video does not flash the placeholder.
     pub fn hold(&mut self) {
         if self.live {
@@ -43,6 +56,21 @@ impl Feed {
             }
         }
     }
+}
+
+/// The time since the step before shows where an app had to wait.
+fn told(n: &Note, before: Option<u64>) -> String {
+    let what = match n.step {
+        Step::Opened => "opened by Windows".into(),
+        Step::Started => format!("started at {} fps", n.value),
+        Step::First => "first picture handed out".into(),
+        Step::Phone => "first picture from the phone handed out".into(),
+        Step::Paused => "paused".into(),
+        Step::Stopped => "stopped".into(),
+        Step::Closed => "closed".into(),
+        Step::Failed => format!("no picture, error {:#010x}", n.value),
+    };
+    before.map_or(what.clone(), |b| format!("{what} (+{} ms)", n.at.saturating_sub(b)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -157,6 +185,11 @@ pub fn ensure(name: &str) -> Result<String> {
     if now.as_deref() == Some(name) {
         return Ok(name.into());
     }
+    // An app may have opened it since the caller looked. The long name is better than a picture that stops.
+    if let (Some(n), true) = (&now, Link::attach().is_ok_and(|l| l.wanted())) {
+        return Ok(n.clone());
+    }
+    log::info!("webcam: listed as {now:?}, so it is made again");
     if system("schtasks.exe")?.args(["/run", "/tn", &task(name)]).output().is_ok_and(|o| o.status.success()) {
         for _ in 0..25 {
             std::thread::sleep(Duration::from_millis(200));
@@ -347,6 +380,13 @@ mod tests {
         discard(&f).unwrap();
         let _ = run.wait();
         let _ = std::fs::remove_dir_all(d);
+    }
+    #[test]
+    fn the_log_says_how_long_each_step_took() {
+        let n = |step, value| Note { at: 1250, step, value };
+        assert_eq!(told(&n(Step::Started, 30), None), "started at 30 fps");
+        assert_eq!(told(&n(Step::First, 0), Some(1000)), "first picture handed out (+250 ms)");
+        assert_eq!(told(&n(Step::Failed, 0xc00d36b0), Some(1250)), "no picture, error 0xc00d36b0 (+0 ms)");
     }
     #[test]
     fn the_task_runs_only_protected_files() {
