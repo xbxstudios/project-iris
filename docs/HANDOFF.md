@@ -41,17 +41,18 @@ Rules from the owner that still hold:
 
 ## Not built yet
 
-1. **A 60-minute session** without a crash, growing memory or growing delay.
-2. **Measured latency, resolution and frame rate per mode**, written into the docs.
+Nothing from the first plan. The 60-minute session and the measurements per mode are on the test list.
 
 ## Not tested on real devices
 
-The owner was away from the PC, so everything below is only covered by simulated phones or by reading Windows' state. The list to tick off is [TESTING.md](TESTING.md).
+**The full list is [Still to test](TESTING.md).** The owner works through it once the product is polished, so it doesn't block other work. Keep it complete: add what your change leaves untested.
+
+What is good to know before starting:
 
 - **Waiting for a Windows permission prompt:** **Allow phones** (firewall), **Update webcam**, the plain name "Iris" and whether it survives a restart, uninstalling with a webcam installed. Dismissing the network question left block rules for the debug build, so the app will probably open on "Windows is blocking your phone".
 - **Discord, OBS, Zoom, Teams** with the current webcam. The one installed on this PC is older than the code, so the app will ask to update it.
 - **iPhone:** faster zoom, the new page, swiping the lens sheet away, Home Screen app, recording a real stream. The list of paired phones was empty, so the phone has to pair again.
-- **OBS feed:** its encoder has never run. It was written away from the PC and only compiled for Windows. The server's tests ran under Wine, and the page played H.264 made by ffmpeg in Edge. First run `cargo test -p iris-media the_feed`, then `node checks/e2e.mjs feed.mjs`, then try it in OBS.
+- **OBS feed:** its encoder has never run. It was written away from the PC and only compiled for Windows. The server's tests ran under Wine, and the page played H.264 made by ffmpeg in Edge.
 - **Recording:** the folder window, and stopping on a full disk.
 
 **Linux** was written in a container without a graphics card. There, on Ubuntu 24.04 with X11, all tests and the real app with a simulated phone ran, everything drawn and encoded by the processor. The webcam, ufw and firewalld ran on a real kernel in a virtual machine. Never tried: a real iPhone, a graphics card with its hardware decoder and encoder, Wayland, the password window, the folder window, other distributions, and the webcam in Chrome, Discord, OBS, Zoom or Teams. After the split into two systems, the Windows code was only compiled, not run.

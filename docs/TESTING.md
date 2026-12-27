@@ -1,9 +1,23 @@
-# Manual tests
+# Still to test
 
-Automated tests use a simulated phone. These need the real devices. Tick them off per release.
+**Everything here is open.** The owner tests it once the product is polished, before the first release. Until then, don't claim that any of it works, and add what your change leaves untested. Tick a point off only after trying it on the real device, and start over for each release.
+
+Automated tests use a simulated phone. State on 27 December 2026: the newest code has never run on Windows, with a real iPhone or on a Linux PC with a graphics card.
+
+## First on Windows
+
+The OBS feed, the split for Linux, the formatting and the interface polish were only compiled for Windows. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
+
+- [ ] `cargo test --workspace --features tauri/custom-protocol` passes. `cargo test -p iris-media` is the part that matters most: video, webcam, recording and the feed's encoder, which has never run.
+- [ ] `node checks/e2e.mjs more.mjs`, `rec.mjs` and `feed.mjs` pass with a debug build.
+- [ ] `bash checks/all.sh` passes.
+- [ ] `bash checks/update.sh` installs, updates and removes a test copy.
 
 ## On the PC
 
+- [ ] The preview is smooth, also at 4K, and stays in place while the window changes size and panels open.
+- [ ] Every adjustment, crop and preset looks the same in the preview, the webcam and a recording.
+- [ ] Iris offers **Update webcam** once, because the camera's source files changed, and not again afterwards.
 - [ ] **Allow phones** unblocks the firewall, and a phone can pair afterwards.
 - [ ] **Update webcam** works while another app has the camera open.
 - [ ] The camera is listed as "Iris", without an addition, also after restarting Windows.
@@ -12,10 +26,14 @@ Automated tests use a simulated phone. These need the real devices. Tick them of
 
 ## On Linux
 
-- [ ] The package installs, and Iris starts from the menu, on Wayland and on X11.
+So far only tried on Ubuntu 24.04 with X11, a simulated phone and no graphics card.
+
+- [ ] The package installs, and Iris starts from the menu, on Wayland and on X11. Try another distribution too.
+- [ ] A real iPhone pairs and shows its picture.
+- [ ] `node checks/e2e.mjs feed.mjs` and `more.mjs` pass, also the two checks for speed. They failed without a graphics card.
 - [ ] The preview is smooth on a real graphics card, also at 4K, and stays in place while the window changes size.
 - [ ] A 4K recording uses the hardware encoder and stays smooth. Try Intel or AMD, and NVIDIA.
-- [ ] **Set up webcam** asks for the password. The camera works in Chrome, Firefox, Discord and OBS, also after a restart.
+- [ ] **Set up webcam** asks for the password. The camera works in Chrome, Firefox, Discord, OBS, Zoom and Teams, also after a restart.
 - [ ] **Allow phones** asks for the password, and a phone can pair afterwards.
 - [ ] **Change** in the recording settings picks another folder, and showing a recording selects it in the file manager.
 - [ ] **Open Iris when you sign in** works.
@@ -23,6 +41,7 @@ Automated tests use a simulated phone. These need the real devices. Tick them of
 
 ## Recording
 
+- [ ] A snapshot has the full size and the right colors.
 - [ ] A recording from the iPhone opens in the Windows player and in your video editor.
 - [ ] 4K in Studio mode records smoothly, and the live picture stays smooth.
 - [ ] Locking the phone while recording pauses it, and unlocking goes on.
@@ -34,7 +53,7 @@ Automated tests use a simulated phone. These need the real devices. Tick them of
 - [ ] A Browser source with the copied address shows the picture, in the right colors and without bars.
 - [ ] The delay is no worse than with the webcam, in Call and in Studio mode at 4K.
 - [ ] Changing the crop changes the shape in OBS within a second.
-- [ ] Locking the phone makes the source see-through, and unlocking brings it back.
+- [ ] Locking the phone makes the source see-through, and unlocking brings it back. No last picture stays on screen.
 - [ ] Restarting Iris, and restarting OBS, brings the picture back by itself.
 - [ ] Recording while the feed is watched keeps both smooth.
 
@@ -48,6 +67,15 @@ Automated tests use a simulated phone. These need the real devices. Tick them of
 - [ ] With another language set on the iPhone, the lens names fit.
 - [ ] **Add to Home Screen** gives an app that connects without pairing again.
 
-## Long run
+## Long run and measurements
 
 - [ ] 60 minutes of video without a crash, growing memory or growing delay.
+- [ ] Delay, resolution and frame rate are measured in Call, Studio and Remote mode, and written into the docs.
+- [ ] Remote mode over mobile data stays usable.
+
+## Releases
+
+The workflows have never run on GitHub, because Actions is turned off. Their steps are in the [handoff](HANDOFF.md#workflows-must-be-tested-first).
+
+- [ ] **Checks** passes on GitHub, for Windows and Linux.
+- [ ] The first release is built and signed, and an installed version updates to the next one.
