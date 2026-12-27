@@ -3,6 +3,8 @@
 interface Navigator {
   /** Only in Safari: true in a Home Screen app. */
   readonly standalone?: boolean
+  /** Only in Chromium. */
+  readonly userAgentData?: { getHighEntropyValues(names: string[]): Promise<{ model?: string }> }
 }
 interface MediaTrackCapabilities {
   zoom?: { min: number; max: number; step?: number }

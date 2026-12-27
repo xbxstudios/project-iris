@@ -1,8 +1,9 @@
 // The way from the first start to the first picture. Every screen grows out of the tile before it.
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { api, type State, type Via } from './api'
-import { Btn, calm, Icon, Qr } from './controls'
-import tailscaleApp from './tailscale-app.svg?raw'
+import { Btn, calm, Icon, Qr, usePhoneKind } from './controls'
+import appStore from './tailscale-app.svg?raw'
+import playStore from './tailscale-play.svg?raw'
 
 const LOG = 'Makes this PC’s name public in certificate logs.'
 const curve = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n)
@@ -50,7 +51,7 @@ const Tick = () => (
   </svg>
 )
 
-/** PC and iPhone, at home or apart. The lines draw themselves once, then a signal runs along the link. */
+/** PC and phone, at home or apart. The lines draw themselves once, then a signal runs along the link. */
 const Drawing = ({ via }: { via: Via }) => {
   const [house, screen, foot, link] =
       via === 'local'
@@ -110,13 +111,13 @@ function Doors({ s }: { s: State }) {
   const here = s.tailscale && s.tailscale.state !== 'notInstalled'
   return (
     <div className="wide">
-      <h2>Where will you use your iPhone?</h2>
+      <h2>Where will you use your phone?</h2>
       <div className="doors">
         <button onClick={go('local')}>
           <Drawing via="local" />
           <b>At home</b>
           <em>Home network</em>
-          <small>No account. You trust this PC once on the iPhone.</small>
+          <small>No account. You trust this PC once on the phone.</small>
         </button>
         <button onClick={go('tailscale')}>
           <Drawing via="tailscale" />
@@ -131,7 +132,8 @@ function Doors({ s }: { s: State }) {
 
 /** What Tailscale still needs. This PC's Tailscale reports each step, so they tick themselves off. */
 export function Guide({ s, skipped, skip, foot }: { s: State; skipped: boolean; skip(): void; foot: ReactNode }) {
-  const [asked, setAsked] = useState(false)
+  const [asked, setAsked] = useState(false),
+    [android, kinds] = usePhoneKind()
   const t = s.tailscale,
     state = t?.state ?? 'stopped',
     on = guide(s, skipped),
@@ -173,12 +175,13 @@ export function Guide({ s, skipped, skip, foot }: { s: State; skipped: boolean; 
       </>,
     ],
     [
-      'Your iPhone',
+      'Your phone',
       skipped ? '' : 'Connected',
       <>
         <p>
           Scan to get the app. Tap <b>Get Started</b>, then log in with the same account.
         </p>
+        {kinds}
         <Btn onClick={skip}>It’s connected</Btn>
       </>,
     ],
@@ -187,7 +190,8 @@ export function Guide({ s, skipped, skip, foot }: { s: State; skipped: boolean; 
       'On',
       <>
         <p>
-          Under DNS, turn on <b>MagicDNS</b> and <b>HTTPS Certificates</b>. Safari needs a secure page for the camera.
+          Under DNS, turn on <b>MagicDNS</b> and <b>HTTPS Certificates</b>. The phone needs a secure page for the
+          camera.
         </p>
         <Btn main onClick={() => api.send({ do: 'open', what: 'tailscaleDns' })}>
           Open Tailscale settings
@@ -200,7 +204,14 @@ export function Guide({ s, skipped, skip, foot }: { s: State; skipped: boolean; 
   return (
     <div className="guide">
       <Tile id={now === 1 ? 'app' : 'link'} kind={now === 1 ? 'white' : ''}>
-        {now === 1 ? <Qr svg={tailscaleApp} label="Tailscale in the App Store" /> : <LinkUp on={on} busy={busy} />}
+        {now === 1 ? (
+          <Qr
+            svg={android ? playStore : appStore}
+            label={android ? 'Tailscale in the Play Store' : 'Tailscale in the App Store'}
+          />
+        ) : (
+          <LinkUp on={on} busy={busy} />
+        )}
       </Tile>
       <div className="side">
         <h2>{now !== -1 ? 'Set up Tailscale' : s.code ? 'Tailscale is ready' : 'Getting the certificate'}</h2>
@@ -227,7 +238,7 @@ export function Guide({ s, skipped, skip, foot }: { s: State; skipped: boolean; 
     </div>
   )
 }
-/** This PC, the iPhone, the secure address. */
+/** This PC, the phone, the secure address. */
 function guide({ tailscale: t }: State, skipped: boolean) {
   const here = t?.state === 'noHttps' || t?.state === 'ready'
   return [here, skipped || (here && t.phone), t?.state === 'ready']
@@ -238,7 +249,7 @@ const Scan = ({ s, qr }: { s: State; qr: string }) => (
     <Tile id="code" kind="white">
       <Qr svg={qr} label="Pairing QR code" />
     </Tile>
-    <h2>Scan with your iPhone</h2>
+    <h2>Scan with your phone</h2>
     <p>{s.prefer === 'local' ? 'It guides you from there.' : 'Keep Tailscale on there.'}</p>
     {!s.devices.length && (
       <button className="quiet" onClick={startOver}>
@@ -248,14 +259,14 @@ const Scan = ({ s, qr }: { s: State; qr: string }) => (
     )}
   </div>
 )
-/** The iPhone leads now. The PC only knows which part it is at. */
+/** The phone leads now. The PC only knows which part it is at. */
 function Wait({ at, of, children }: { at: number; of: number; children?: ReactNode }) {
   return (
     <div>
       <Tile id="echo" kind="small echo">
         <Icon name="Phones" big />
       </Tile>
-      <h2>Continue on your iPhone</h2>
+      <h2>Continue on your phone</h2>
       <div className="pips" role="img" aria-label={`Step ${at + 1} of ${of}`}>
         {Array.from({ length: of }, (_, i) => (
           <i key={i} className={i < at ? 'full' : i === at ? 'half' : ''} />
@@ -300,7 +311,7 @@ export function useOnboarding(s: State, on: boolean, manual: ReactNode): [string
   useEffect(() => {
     if (!s.steps?.opened) setAgain(false)
   }, [s.steps?.opened])
-  // Once everything was there, an iPhone that naps does not bring the guide back. The ticks stay a moment before the code.
+  // Once everything was there, a phone that naps does not bring the guide back. The ticks stay a moment before the code.
   const missing = s.phase === 'waiting' && away && !(s.code && all[0] && all[2] && (all[1] || passed)),
     [lingers, setLingers] = useState(false)
   useEffect(() => {

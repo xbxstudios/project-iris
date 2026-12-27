@@ -6,7 +6,7 @@
 
 ## Tested
 
-<!-- What you ran, and on which system, iPhone and iOS version. -->
+<!-- What you ran, and on which system, phone and browser. -->
 
 ## Not tested
 

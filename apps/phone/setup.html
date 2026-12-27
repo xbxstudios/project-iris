@@ -14,12 +14,20 @@
   <div class="words" id="words">
     <div class="mark" id="mark"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></svg></div>
     <h1 id="title">Trust your PC once</h1>
-    <p id="text">Then this iPhone opens {{APP}} securely. Tap Continue and choose <b>Allow</b>.</p>
+    <p id="text">Then this <span id="device">iPhone</span> opens {{APP}} securely. <span id="next">Tap Continue and choose <b>Allow</b>.</span></p>
     <ol id="steps" hidden>
       <li><small>Settings, at the top</small><span><b>Profile Downloaded</b> › Install</span></li>
       <li><small>Settings › General › About</small><span><b>Certificate Trust Settings</b> › turn on <b>{{NAME}}</b></span></li>
     </ol>
   </div>
+  <template id="android">
+    <li><small>Search in Settings for</small><span><b>CA certificate</b> › <b>Install anyway</b></span></li>
+    <li><small>In Downloads</small><span>Choose <b>local-ca.cer</b></span></li>
+  </template>
+  <template id="firefox">
+    <li><small>Firefox › Settings › About Firefox</small><span>Tap the logo until it says that the menu is on</span></li>
+    <li><small>Firefox › Settings › Secret Settings</small><span>Turn on <b>Use third party CA certificates</b></span></li>
+  </template>
   <button id="go" class="main">Continue</button>
   <button id="more" class="quiet" hidden></button>
 </main>

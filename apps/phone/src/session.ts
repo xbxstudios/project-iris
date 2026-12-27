@@ -2,6 +2,7 @@
 import {
   applyControls,
   closeCamera,
+  NO_ENCODER,
   note,
   openCamera,
   report,
@@ -14,7 +15,7 @@ import {
 } from './camera'
 import { connectOnce, disconnect, resume, sendTrack, tune } from './connection'
 import { draw } from './controls'
-import { $, card, dot, reload, standalone } from './page'
+import { $, android, card, dot, reload, standalone } from './page'
 import { sheet } from './sheet'
 
 export let running = false
@@ -47,11 +48,19 @@ function cameraError(e: unknown) {
     set('denied')
     card(
       'The camera is blocked',
-      standalone
-        ? 'Close the app and open it again, then choose Allow. If it does not ask, check Settings, Apps, Safari, Camera.'
-        : 'Open the page menu in the address bar, choose Website Settings and set Camera to Allow. Then try again.',
+      android
+        ? 'Tap the icon beside the address, open Permissions and allow the camera. If it isn’t there, look in the phone’s Settings, Apps, under this browser.'
+        : standalone
+          ? 'Close the app and open it again, then choose Allow. If it does not ask, check Settings, Apps, Safari, Camera.'
+          : 'Open the page menu in the address bar, choose Website Settings and set Camera to Allow. Then try again.',
       'Try again',
       begin,
+    )
+  } else if (nameOf(e) === NO_ENCODER) {
+    set('failed', NO_ENCODER)
+    card(
+      "This browser can't send the video",
+      'Scan a new code on your PC and open it in another browser, such as Chrome.',
     )
   } else {
     set('failed', nameOf(e))

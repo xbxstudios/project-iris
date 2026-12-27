@@ -56,7 +56,7 @@ pub enum Command {
     HideCode,
     /// Back to the first question. Only before the first phone is paired.
     StartOver,
-    /// The iPhone trusts the local certificate now, or the user wants to see the steps again.
+    /// The phone trusts the local certificate now, or the user wants to see the steps again.
     CertificateSteps {
         open: bool,
     },

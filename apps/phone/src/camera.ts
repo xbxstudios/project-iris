@@ -1,8 +1,8 @@
 /* The camera: opening it, its controls, and what the PC is told about it. */
-import { say } from './connection'
+import { canSend, say } from './connection'
 import { draw } from './controls'
 import { listLenses } from './lenses'
-import { $ } from './page'
+import { $, apple, wait } from './page'
 import type { CameraRequest, CameraStatus, Lens, Range } from './protocol'
 import { running } from './session'
 
@@ -16,6 +16,12 @@ export let stream: MediaStream | null = null,
   status: CameraStatus = 'starting'
 let detail: string | null = null,
   applied: { zoom?: number; torch?: boolean; wb?: boolean } = {}
+
+/** The name of the error when the browser can't send the only format the PC takes. The PC knows it too. */
+export const NO_ENCODER = 'NoH264'
+/** The camera that can use every rear lens. Android names no such camera, and asked for any rear one it may open a macro
+ *  lens, so there it is the main one. */
+const firstLens = () => lenses.find(l => l.kind === 'auto') ?? (apple ? undefined : lenses.find(l => l.kind === 'wide'))
 
 export const setWant = (next: Want) => {
   want = next
@@ -35,12 +41,23 @@ export function closeCamera() {
 }
 export async function openCamera(): Promise<void> {
   const w = (want ||= { width: 1920, height: 1080, fps: 30 })
+  if (!(await canSend())) throw new DOMException('This browser has no H.264 encoder', NO_ENCODER)
   // iOS allows one camera at a time, so the old one has to be released first.
   stopTracks()
   const size = { width: { ideal: w.width }, height: { ideal: w.height }, frameRate: { ideal: w.fps } }
-  const known = lenses.find(l => l.id === w.lens)
-  const get = (v: MediaTrackConstraints) =>
-    navigator.mediaDevices.getUserMedia({ audio: false, video: { ...v, ...size } })
+  const known = lenses.find(l => l.id === w.lens) ?? (apple ? undefined : firstLens())
+  const get = async (v: MediaTrackConstraints) => {
+    // Firefox would otherwise cut a wide picture out of an upright one.
+    const ask = { audio: false, video: { ...v, ...size, ...(!apple && { resizeMode: { ideal: 'none' } }) } }
+    try {
+      return await navigator.mediaDevices.getUserMedia(ask)
+    } catch (e) {
+      // Android can need a moment to let go of the lens before.
+      if (apple || !['NotReadableError', 'AbortError'].includes((e as DOMException).name)) throw e
+      await wait(500)
+      return navigator.mediaDevices.getUserMedia(ask)
+    }
+  }
   try {
     stream = await get(known ? { deviceId: { exact: known.id } } : { facingMode: { ideal: 'environment' } })
   } catch (e) {
@@ -50,10 +67,11 @@ export async function openCamera(): Promise<void> {
   track = stream.getVideoTracks()[0]
   if (!lenses.length) {
     lenses = listLenses(await navigator.mediaDevices.enumerateDevices())
-    // Prefer the camera that can use every rear lens.
-    const auto = lenses.find(l => l.kind === 'auto')
-    if (auto && !w.lens && track.getSettings().deviceId !== auto.id) {
-      want = { ...w, lens: auto.id }
+    const first = firstLens(),
+      // What another phone or an earlier visit called its lens. Safari then stays on its own choice.
+      unknown = !apple && !lenses.some(l => l.id === w.lens)
+    if (first && (!w.lens || unknown) && track.getSettings().deviceId !== first.id) {
+      want = { ...w, lens: first.id }
       return openCamera()
     }
   }

@@ -2,17 +2,26 @@
 
 ## The first phone
 
-At the first start Iris asks **Where will you use your iPhone?** You can add the other way later under **Settings**, **Connection**.
+At the first start Iris asks **Where will you use your phone?** You can add the other way later under **Settings**, **Connection**.
 
 **At home.** One QR code does everything. The page it opens lets you download the certificate, names the two places in the iPhone's settings, and goes on by itself once the iPhone trusts your PC. If it doesn't notice, press **Continue** there. If the page doesn't help at all, choose **Do it by hand** on the PC: then there is one code for the certificate and, after **Done**, one for pairing.
+
+On Android it takes one step more, because the certificate has to be added by hand. Continue downloads it. Then search in the phone's settings for **CA certificate**, choose **Install anyway** and pick `local-ca.cer` in Downloads. The phone needs a screen lock for this, and warns that such a certificate can let others watch your traffic. The one from Iris can vouch only for private addresses. If the search finds nothing:
+
+| Phone | Where it is |
+| --- | --- |
+| Pixel and similar | Settings, Security & privacy, More security & privacy, Encryption & credentials, Install a certificate, CA certificate |
+| Samsung | Settings, Security and privacy, More security settings, Install from device storage, CA certificate |
+
+Use Chrome or Samsung Internet there. Firefox ignores such certificates until you open its **Settings**, **About Firefox**, tap the logo several times and turn on **Use third party CA certificates** under **Secret Settings**. With **Anywhere**, Firefox needs none of this.
 
 **Anywhere.** Iris guides you through Tailscale and ticks off what is done:
 
 1. **This PC:** install Tailscale and log in.
-2. **Your iPhone:** get the app with the code and log in with the same account. If Iris doesn't notice, press **It's connected**.
+2. **Your phone:** choose iPhone or Android, get the app with the code and log in with the same account. If Iris doesn't notice, press **It's connected**.
 3. **Secure address:** turn on MagicDNS and HTTPS Certificates in Tailscale's settings. This makes your PC's name public in certificate logs.
 
-**Another phone.** At home, open **Settings**, **Connection**, **iPhone certificate**, **Show steps** first, because every iPhone has to trust the PC once.
+**Another phone.** At home, open **Settings**, **Connection**, **Phone certificate**, **Show steps** first, because every phone has to trust the PC once.
 
 ## Webcam
 
@@ -91,13 +100,14 @@ On the paired iPhone, tap **Add to Home Screen** on the start page and follow th
 
 - Adding it any other way does not work. iOS keeps an app's cookies apart from Safari's, so the button makes a single-use link, valid for 30 minutes, that gives the app its own key.
 - The app and Safari count as one phone. Removing the phone on the PC ends both.
+- **Android:** there is no such button, because an icon needs no key of its own there. Open the paired page and choose **Add to Home screen** in the browser's menu.
 - After pairing the phone again, remove the old icon and add it again.
 
 ## No phone can connect
 
 Dismissing the Windows network question makes Windows Firewall block Iris. The app then shows **Windows is blocking your phone**. **Allow phones** replaces the blocking rules with one that lets in only your own network and Tailscale. The button is also under **Settings**, **Connection**.
 
-A phone paired over the home network has to pair again if the PC's address changes, because Safari remembers sites by address. Tailscale does not have this limit.
+A phone paired over the home network has to pair again if the PC's address changes, because browsers remember sites by address. Tailscale does not have this limit.
 
 **On Linux** Iris looks for ufw and firewalld. **Allow phones** asks for your password and opens ports 8443 and 8480, with ufw only for private networks and Tailscale. With firewalld the ports are open in the default zone, and Iris itself listens only on private addresses. For any other firewall, open these ports yourself.
 
@@ -126,7 +136,7 @@ While the GitHub repository is private, no installed app can see its releases. *
 
 1. Uninstall Iris in the Windows settings. If the webcam is set up, Windows asks for permission once, to remove the webcam, its task and the firewall rule.
 2. Tick **Delete the application data** in the uninstaller, or delete `%LOCALAPPDATA%\dev.iris.desktop` yourself. Recordings stay.
-3. If you used the home network, remove the profile on the iPhone under Settings, General, VPN & Device Management.
+3. If you used the home network, remove the profile on the iPhone under Settings, General, VPN & Device Management. On Android, search in the settings for **User credentials** or **User certificates** and remove it there.
 
 **On Linux:** run `sudo apt remove iris`, which also removes the webcam and the ufw rule. Then delete `~/.local/share/dev.iris.desktop`, and `~/.config/autostart/dev.iris.desktop.desktop` if Iris started by itself. With firewalld, close the ports with `sudo firewall-cmd --permanent --remove-port=8443/tcp --remove-port=8480/tcp`.
 

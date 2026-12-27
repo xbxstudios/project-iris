@@ -102,13 +102,13 @@ function Connection({ s, close }: { s: State; close(): void }) {
         />
         <Toggle
           title="Home network"
-          note="Needs a certificate on the iPhone"
+          note="Needs a certificate on the phone"
           on={s.useLocal}
           off={s.useLocal && !s.useTailscale && only}
           onChange={on => api.send({ do: 'connection', via: 'local', on })}
         />
         {s.useLocal && (
-          <Row title="iPhone certificate" note="Once for each new iPhone">
+          <Row title="Phone certificate" note="Once for each new phone">
             <button
               className="soft"
               onClick={() => {

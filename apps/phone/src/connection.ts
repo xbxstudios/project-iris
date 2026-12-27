@@ -8,7 +8,9 @@ import { change, ended, running } from './session'
 let ws: WebSocket | null = null,
   pc: RTCPeerConnection | null = null,
   tries = 0,
-  media = 0
+  media = 0,
+  /** The PC gave up on the picture, which `pc` may only notice much later. */
+  broken = false
 
 export const say = (m: ClientMsg) => {
   if (ws?.readyState === 1) ws.send(JSON.stringify(m))
@@ -29,15 +31,30 @@ export async function tune() {
 export const sendTrack = async () => {
   await pc?.getSenders()[0]?.replaceTrack(track)
 }
+const h264Of = (x: typeof RTCRtpSender | typeof RTCRtpReceiver) =>
+  (x.getCapabilities('video')?.codecs ?? []).filter(k => /h264/i.test(k.mimeType))
+/** Android's encoder belongs to the phone, not to the browser. Some have none, and Chrome may need a moment to find it. */
+export async function canSend() {
+  for (let i = 0; i < 10; i++) {
+    if (h264Of(RTCRtpSender).length) return true
+    await wait(200)
+  }
+  return false
+}
 async function call() {
   const me = ++media
+  broken = false
   pc?.close()
   const c = (pc = new RTCPeerConnection())
   const x = c.addTransceiver(track!, { direction: 'sendonly', streams: [stream!], sendEncodings: [limits()] })
   const all = RTCRtpSender.getCapabilities('video')!.codecs,
     high = (k: RTCRtpCodec) => Number(/=640/.test(k.sdpFmtpLine ?? '')),
-    h264 = all.filter(k => /h264/i.test(k.mimeType)).sort((a, b) => high(b) - high(a))
-  x.setCodecPreferences?.([...h264, ...all.filter(k => /rtx/i.test(k.mimeType))])
+    h264 = h264Of(RTCRtpSender).sort((a, b) => high(b) - high(a))
+  try {
+    x.setCodecPreferences?.([...h264, ...all.filter(k => /rtx/i.test(k.mimeType))])
+  } catch {
+    // Some browsers only take what they can also receive. The PC answers with H.264 in any case.
+  }
   c.onconnectionstatechange = () => {
     if (me === media && c.connectionState === 'failed') retryMedia()
   }
@@ -57,6 +74,7 @@ async function call() {
 }
 let mediaT: ReturnType<typeof setTimeout> | undefined
 const retryMedia = () => {
+  broken = true
   clearTimeout(mediaT)
   mediaT = setTimeout(() => {
     if (running && ws?.readyState === 1 && document.visibilityState === 'visible') call()
@@ -128,7 +146,7 @@ export async function resume() {
     connect()
   } else {
     report()
-    if (!pc || !['connected', 'connecting', 'new'].includes(pc.connectionState)) call()
+    if (broken || !pc || !['connected', 'connecting', 'new'].includes(pc.connectionState)) call()
     else await sendTrack()
   }
 }

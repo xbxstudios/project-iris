@@ -8,6 +8,27 @@ const LABELS: Partial<Record<LensKind, string>> = {
   wide: 'Main',
   telephoto: 'Telephoto',
 }
+/** Android only counts its cameras: "camera2 0, facing back" in Chrome, "Facing back:0" or "Camera 0, Facing back, …" in Firefox. */
+const numberOf = (d: MediaDeviceInfo) => {
+  const n = /(?:camera2? |facing (?:back|front):)(\d+)/i.exec(d.label)?.[1]
+  return n == null ? null : Number(n)
+}
+/** The first camera on each side is the main one. What the others are, no browser says, so they only get a number. */
+function numbered(devices: MediaDeviceInfo[]): Lens[] {
+  const all = devices
+    .map(d => ({ id: d.deviceId, front: /facing front/i.test(d.label), number: numberOf(d)! }))
+    .sort((a, b) => a.number - b.number)
+  return [false, true].flatMap(front =>
+    all
+      .filter(l => l.front === front)
+      .map(({ id }, i): Lens => {
+        const kind = i ? 'other' : front ? 'front' : 'wide'
+        return i
+          ? { id, front, kind, label: `${front ? 'Front' : 'Back'} ${i + 1}`, factor: null }
+          : { id, front, kind, label: LABELS[kind]!, factor: 1 }
+      }),
+  )
+}
 /** Safari only gives names, so kind and magnification come from those. Works for the names iOS uses in English; others stay plain. */
 function classify(d: MediaDeviceInfo): Lens & { rank: number } {
   const n = d.label.toLowerCase(),
@@ -51,7 +72,10 @@ function tele() {
 }
 const ORDER: LensKind[] = ['auto', 'ultraWide', 'wide', 'telephoto', 'other', 'front']
 export function listLenses(devices: MediaDeviceInfo[]): Lens[] {
-  const all = devices.filter(d => d.kind === 'videoinput' && !/desk view/i.test(d.label)).map(classify)
+  const cameras = devices.filter(d => d.kind === 'videoinput')
+  if (cameras.length && cameras.every(d => numberOf(d) != null && /facing (back|front)/i.test(d.label)))
+    return numbered(cameras)
+  const all = cameras.filter(d => !/desk view/i.test(d.label)).map(classify)
   // Phones offer several combined cameras. The one with the most lenses covers the others.
   const best = Math.max(0, ...all.filter(l => l.kind === 'auto').map(l => l.rank))
   return all

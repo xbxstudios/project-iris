@@ -15,7 +15,10 @@ export function draw() {
     f = l?.factor || 1
   const z = c.zoom,
     now = +((zoomNext ?? s.zoom ?? 1) * f).toFixed(2),
-    steps = z ? EFFECT.filter(v => v >= z.min * f - 0.01 && v <= z.max * f) : []
+    steps = z ? EFFECT.filter(v => v >= z.min * f - 0.01 && v <= z.max * f) : [],
+    widest = z ? z.min * f : 1
+  // Many Android phones start between 0.6 and 0.7.
+  if (widest > 0.51 && widest < 0.95) steps.unshift(+widest.toFixed(1))
   const at = steps.filter(v => v <= now + 0.01).at(-1) ?? steps[0]
   $('zooms').hidden = steps.length < 2
   // Buttons stay in place while their text changes. A new one under the finger would lose the tap.

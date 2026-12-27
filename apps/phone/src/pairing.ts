@@ -1,19 +1,27 @@
 /* Pairing: the code in the link is used up once, then the PC decides. Home Screen apps start from a link of their own. */
-import { $, card, dot, more, standalone, wait, way } from './page'
+import { $, android, card, device, dot, more, standalone, wait, way } from './page'
 import { PROTOCOL } from './protocol'
 import { begin, ended } from './session'
 
+/** Chrome and Samsung Internet tell the model when asked. Some makers put a part number there, which says nothing. */
+async function model() {
+  if (!android) return device === 'phone' ? 'Phone' : device
+  const told = await navigator.userAgentData
+    ?.getHighEntropyValues(['model'])
+    .then(x => x.model)
+    .catch(() => '')
+  return told && /[a-z]/.test(told) ? told : 'Android phone'
+}
 export async function pair(token: string) {
   const guided = location.hash === '#guided'
   way(0, guided)
   history.replaceState(null, '', '/') // keeps the used code out of bookmarks and history
   card('Connecting to your PC', 'One moment.')
   dot('warn', 'Pairing')
-  const model = /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'Phone'
   const r = await fetch('/api/v1/pair', {
     method: 'POST',
     headers: { authorization: 'Pair ' + token, 'content-type': 'application/json' },
-    body: JSON.stringify({ protocol: PROTOCOL, name: model }),
+    body: JSON.stringify({ protocol: PROTOCOL, name: await model() }),
   })
   if (!r.ok) return ended('This code no longer works', 'Scan the new code on your PC. Each code works once.')
   const { digits }: { digits: string } = await r.json()
@@ -72,8 +80,8 @@ export function ready() {
 }
 function start(first = false) {
   card(
-    first ? 'Last step: your camera' : 'Use this iPhone as a camera',
-    'Your iPhone will ask for the camera. Video goes straight to your PC and nowhere else.',
+    first ? 'Last step: your camera' : `Use this ${device} as a camera`,
+    `Your ${device} will ask for the camera. Video goes straight to your PC and nowhere else.`,
     'Start camera',
     begin,
   )
