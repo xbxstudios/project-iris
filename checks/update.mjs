@@ -74,13 +74,13 @@ try {
   ok('installs', reg() === '0.1.0', reg())
   ok(
     'files',
-    ['iris-desktop.exe', 'iris_camera.dll'].every(f => fs.existsSync(path.join(dir, f))),
+    ['iris.exe', 'iris_camera.dll'].every(f => fs.existsSync(path.join(dir, f))),
     fs.readdirSync(dir).join(),
   )
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'iris-up-')),
     port = 9950,
     dbg = 9960
-  app = spawn(path.join(dir, 'iris-desktop.exe'), [], {
+  app = spawn(path.join(dir, 'iris.exe'), [], {
     env: {
       ...process.env,
       IRIS_DATA: data,
@@ -148,7 +148,7 @@ try {
     const id = execFileSync('powershell.exe', [
       '-NoProfile',
       '-Command',
-      `(Get-Process iris-desktop -ErrorAction SilentlyContinue | ? Path -like '*${NAME}*').Id`,
+      `(Get-Process iris -ErrorAction SilentlyContinue | ? Path -like '*${NAME}*').Id`,
     ])
       .toString()
       .trim()
