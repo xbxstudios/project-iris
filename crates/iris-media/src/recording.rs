@@ -49,9 +49,12 @@ pub(crate) fn finish(path: &Path, damaged: bool) -> Result<PathBuf> {
     let size = std::fs::metadata(&part).context("the recording is gone")?.len();
     let room = path.parent().and_then(free).is_none_or(|f| f > size + (200 << 20));
     let done = if room { repack(&part, &tmp, damaged) } else { Err(anyhow::anyhow!("no room")) };
-    if done.is_ok() && move_to(&tmp, path).is_ok() {
-        let _ = std::fs::remove_file(&part);
-        return Ok(path.into());
+    match done.and_then(|_| Ok(move_to(&tmp, path)?)) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&part);
+            return Ok(path.into());
+        }
+        Err(e) => log::warn!("the recording stays in its crash-safe form: {e:#}"),
     }
     let _ = std::fs::remove_file(&tmp);
     move_to(&part, path).context("the recording could not be renamed")?;
@@ -73,7 +76,7 @@ pub fn rescue(folder: &Path, prefix: &str) -> Vec<PathBuf> {
             if !readable(&f.path()) {
                 return None;
             }
-            finish(&path, true).ok()
+            finish(&path, true).map_err(|e| log::error!("a recording could not be rescued: {e:#}")).ok()
         })
         .collect()
 }

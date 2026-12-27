@@ -126,7 +126,7 @@ impl Feed {
                 seen.dev.and_then(|d| match open(&d) {
                     Ok(f) => Some((d, f)),
                     Err(e) => {
-                        eprintln!("webcam: {e:#}");
+                        log::error!("webcam: {e:#}");
                         None
                     }
                 }),
@@ -158,7 +158,7 @@ impl Feed {
         self.wrote = Some(Instant::now());
         if let Err(e) = f.write_all(px) {
             if e.kind() != std::io::ErrorKind::WouldBlock {
-                eprintln!("webcam: {e}");
+                log::error!("webcam: {e}");
                 self.out = None;
             }
         }

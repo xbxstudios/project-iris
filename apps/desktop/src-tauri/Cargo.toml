@@ -10,6 +10,8 @@ tauri-build = { version = "2", features = [] }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+log.workspace = true
+dirs = "7"
 ts-rs.workspace = true
 tokio.workspace = true
 rustls.workspace = true
@@ -23,7 +25,6 @@ tauri-plugin-updater = "2.14"
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Shell_Common", "Win32_System_SystemInformation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-dirs = "7"
 gtk = "0.19"
 
 [features]

@@ -132,7 +132,10 @@ fn run(
             }
             Output::Event(e) => {
                 match e {
-                    Event::IceConnectionStateChange(IceConnectionState::Disconnected) => return Ok(()),
+                    Event::IceConnectionStateChange(IceConnectionState::Disconnected) => {
+                        log::warn!("the video connection broke off");
+                        return Ok(());
+                    }
                     Event::PeerStats(p) => {
                         if let Some(c) = p.selected_candidate_pair {
                             st.path = if matches!(c.remote.addr.ip(), IpAddr::V4(v) if v.octets()[0] == 100) {
@@ -173,6 +176,7 @@ fn run(
                             if crate::decode::lost(&e) {
                                 return Err(e);
                             }
+                            log::warn!("a picture could not be decoded: {e:#}");
                             bad = true;
                         }
                         if !skip {
@@ -202,6 +206,7 @@ fn run(
             (w, tick) = (Second::default(), Instant::now());
         }
         if heard.elapsed() > SILENCE {
+            log::warn!("no video arrived for {} seconds", SILENCE.as_secs());
             return Ok(());
         }
         match rx.recv_timeout(until.saturating_duration_since(Instant::now()).min(Duration::from_millis(100))) {

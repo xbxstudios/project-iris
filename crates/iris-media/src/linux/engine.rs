@@ -208,10 +208,10 @@ impl Engine {
         i.compose()?;
         // A broken recording must not take the live picture with it. Its thread reports the end.
         if let Err(e) = i.record(time) {
-            eprintln!("recording: {e:#}");
+            log::error!("recording: {e:#}");
         }
         if let Err(e) = i.stream(time) {
-            eprintln!("feed: {e:#}");
+            log::error!("OBS feed: {e:#}");
         }
         Ok(())
     }

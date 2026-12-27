@@ -66,6 +66,11 @@ function General({ s, say, go }: { s: State; say(t: string): void; go(tab: 'Webc
             Show folder
           </button>
         </Row>
+        <Row title="Log" note="Errors, for bug reports">
+          <button className="soft" onClick={() => api.send({ do: 'open', what: 'log' })}>
+            Show
+          </button>
+        </Row>
       </div>
       <div className="card">
         <Toggle

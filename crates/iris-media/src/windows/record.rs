@@ -195,7 +195,7 @@ fn write(s: Sink, rx: Receiver<Job>, notify: &Notify) -> Result<bool> {
     }
     // What was written before the problem is still good, so the file is finished either way.
     if let Some(e) = broken {
-        eprintln!("recording broke off: {e}");
+        log::error!("recording broke off: {e}");
     } else {
         end?;
     }

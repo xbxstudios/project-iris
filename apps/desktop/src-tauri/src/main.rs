@@ -2,6 +2,7 @@
 //! The desktop app: one window, one controller, and the commands the interface may call.
 mod capture;
 mod control;
+mod log_file;
 mod store;
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
@@ -25,7 +26,9 @@ struct Desk {
 }
 type Res<T = ()> = Result<T, String>;
 fn text(e: anyhow::Error) -> String {
-    format!("{e:#}")
+    let e = format!("{e:#}");
+    log::error!("the interface asked for something: {e}");
+    e
 }
 
 #[tauri::command]
@@ -64,6 +67,11 @@ fn thumb(d: State<Desk>) -> Result<Response, String> {
     }))
 }
 
+/// Known before Tauri starts, so the log can begin first. The same folder as Tauri's `app_local_data_dir`.
+fn data_dir(identifier: &str) -> Option<std::path::PathBuf> {
+    std::env::var_os("IRIS_DATA").map(Into::into).or_else(|| Some(dirs::data_local_dir()?.join(identifier)))
+}
+
 /// Steps that need admin rights run as a second, short-lived copy of this program.
 #[cfg(windows)]
 fn admin_step() {
@@ -87,6 +95,11 @@ fn admin_step() {
 fn main() {
     #[cfg(windows)]
     admin_step();
+    let context = tauri::generate_context!();
+    let data = data_dir(&context.config().identifier);
+    if let Some(d) = &data {
+        log_file::start(d);
+    }
     iris_media::init().expect(if cfg!(windows) {
         "Windows media components are missing"
     } else {
@@ -105,12 +118,11 @@ fn main() {
     }
     b.invoke_handler(tauri::generate_handler![state, command, prefs, save_prefs, look, place, thumb])
         .setup(|app| {
+            // Not earlier: a second start only shows the window of the first and ends.
+            let version = &app.package_info().version;
+            log::info!("{APP_NAME} {version} started on {}", system::version());
             let test = std::env::var_os("IRIS_DATA");
-            let dir = match &test {
-                Some(d) => d.into(),
-                None => app.path().app_local_data_dir()?,
-            };
-            let store = store::Store::open(dir)?;
+            let store = store::Store::open(data.ok_or("there is no folder for the app's data")?)?;
             let mut w = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title(APP_NAME)
                 .inner_size(1180.0, 760.0)
@@ -151,6 +163,12 @@ fn main() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("the app could not start");
+        .build(context)
+        .expect("the app could not start")
+        .run(|_, e| {
+            // Without this line before the next start, the app crashed or was ended from outside.
+            if let tauri::RunEvent::Exit = e {
+                log::info!("{APP_NAME} closed");
+            }
+        });
 }
