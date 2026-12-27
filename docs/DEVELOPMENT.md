@@ -101,6 +101,6 @@ The `e2e` checks need a debug build: `pnpm tauri build --no-bundle --debug` in `
 - **One code at home:** its address is `http://…:8480/start/<setup token>#<pairing token>`. The page (`apps/phone/setup.js`) asks the secure address until the phone trusts it, then goes there. Browsers never send what is behind the `#`.
 - **Pairing link:** it can ask up to five times until the user decides, because scanners open it in a preview with cookies of its own before Safari gets it. So the page keeps the address until it is paired, and the controller keeps the code while a number is on screen.
 - **Tailscale's state** is asked for before the user chose anything, because that publishes nothing. The certificate, which publishes the PC's name, only after.
-- **Home Screen app:** iOS keeps its cookies apart from Safari's, so pairing passes over through a single-use link.
+- **Home Screen app:** iOS keeps its cookies apart from Safari's, so pairing passes over through a single-use link. The page carries the icon itself: people report that iOS loads none from a server with its own certificate, even a trusted one (not confirmed on a device here). Safari takes an icon from inside the page since version 26. Before that only the address works, so at home the icon stays blank there.
 - **Recording times** come from the camera, not from arrival. Opening the encoder takes about 0.4 s and must not hold the engine's lock.
 - **Closing a WebSocket:** say goodbye, send Close, then read until the phone closes. Otherwise Windows can drop the last message.

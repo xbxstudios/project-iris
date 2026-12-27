@@ -117,6 +117,7 @@ The page's script was split into files and is now put together by a build step. 
 - [ ] The lens sheet follows the finger and closes with a swipe down. In landscape it scrolls, and its top strip still drags.
 - [ ] With another language set on the iPhone, the lens names fit.
 - [ ] **Add to Home Screen** gives an app that connects without pairing again.
+- [ ] The Home Screen app shows the Iris icon, connected **At home** and **Anywhere**. Note the iOS version: before iOS 26 it is expected to be missing at home.
 
 ## On an Android phone
 

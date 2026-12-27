@@ -39,7 +39,7 @@ async fn setup(name: &str) -> T {
         certs,
         ca.der.clone(),
         Page {
-            html: "<p>{{APP}} {{NONCE}} home={{HOME}} icon={{ICON}}</p>",
+            html: "<p>{{APP}} {{NONCE}} home={{HOME}} icon={{ICON}} data={{ICON_DATA}}</p>",
             setup: "<p>{{APP}} {{NONCE}} {{NAME}} to={{HTTPS}}</p>",
             worker: "// {{APP}}",
             icon: b"png",
@@ -240,6 +240,8 @@ async fn home_screen_app_joins_the_same_phone_and_leaves_with_it() {
     assert_eq!(c, 303);
     let link: String = r.lines().find_map(|l| l.strip_prefix("location: ")).unwrap().trim().into();
     assert!(t.http("GET", &link, &[("Cookie", &safari)], "").await.1.contains("home=known"));
+    let (_, r) = t.http("GET", "/", &[("Cookie", &safari)], "").await;
+    assert!(r.contains("data=cG5n<"), "every page carries the icon");
     // The new app has no cookie yet. Looking at the link or its icon must not use it up.
     for _ in 0..2 {
         let (c, r) = t.http("GET", &link, &[], "").await;
