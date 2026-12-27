@@ -1,15 +1,39 @@
 # Releasing
 
-A release is an installer, its signature and `latest.json`, which installed apps read to find the update.
+[release-please](https://github.com/googleapis/release-please) keeps a release pull request open with the next version and the changelog. **Merge it, and the release is built, signed and published.** A release is an installer, its signature and `latest.json`, which installed apps read to find the update.
 
-```sh
-node scripts/version.mjs 0.2.0    # the version lives only in Cargo.toml
-git commit -am "Release 0.2.0" && git push
-```
+| Workflow | Starts | Does |
+| --- | --- | --- |
+| [Release Please](../.github/workflows/release-please.yml) | On pushes to `main` | Updates the release pull request. Once it is merged, tags the version, creates a draft release and starts **Release**. |
+| [Release](../.github/workflows/release.yml) | From Release Please, or by hand with an existing tag | Checks the tag, runs **Checks** on it, builds and signs the installer, publishes the draft |
+| [Checks](../.github/workflows/checks.yml) | From Release, or by hand | Version, type check, interface build and all Rust tests |
 
-Then run **Actions**, **Release**, **Run workflow** on `main`. It runs all checks, builds and signs the installer, and publishes the release once everything is uploaded.
+If something fails, the release stays a draft and no app sees it. Run the failed jobs again, or run **Release** by hand with the tag.
 
-To build an installer on your own PC, in PowerShell:
+## Commit messages
+
+The version and the changelog come from the [commit messages](https://www.conventionalcommits.org/en/v1.0.0/) on `main`. When a pull request is squashed, its title is that message.
+
+| Message | Changelog | Version before 1.0 |
+| --- | --- | --- |
+| `feat: record in 4K` | New | 0.1.0 to 0.2.0 |
+| `fix: keep the zoom after reconnecting` | Fixed | 0.1.0 to 0.1.1 |
+| `perf: start the preview faster` | Faster | 0.1.0 to 0.1.1 |
+| `feat!: …` | New, marked as breaking | 0.1.0 to 0.2.0 |
+| `docs:`, `refactor:`, `test:`, `build:`, `ci:`, `chore:` | Left out | No release on their own |
+
+Messages without such a beginning are ignored. The first release is 0.1.0. release-please changes the version in `Cargo.toml` and `Cargo.lock`; `node scripts/version.mjs` checks that they agree. A new crate also has to be added to `release-please-config.json`, and the check says so if it is missing.
+
+## Turning it on
+
+Off until you want releases, so pushes cost nothing. After the list under [Before the first release](#before-the-first-release):
+
+1. Turn Actions on for the repository, under **Settings**, **Actions**, **General**. Under **Workflow permissions** there, allow GitHub Actions to create pull requests. The organization may have to allow it first.
+2. Under **Settings**, **Secrets and variables**, **Actions**, **Variables**, add `RELEASES_ENABLED` with the value `true`.
+
+## Installer on your own PC
+
+In PowerShell:
 
 ```powershell
 $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content ~\.tauri\iris.key -Raw
