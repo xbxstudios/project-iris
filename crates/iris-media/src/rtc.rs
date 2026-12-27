@@ -93,10 +93,10 @@ fn run(mut rtc: Rtc, socks: &[(SocketAddr, Arc<UdpSocket>)], rx: &mpsc::Receiver
                         w.frames += 1;
                         w.bytes += d.data.len();
                         if let Some(o) = d.ext_vals.video_orientation { turned = o as i32; }
-                        let mut bad = !d.contiguous;
+                        let (mut bad, time) = (!d.contiguous, (d.time.as_seconds() * 1e7) as i64);
                         let drawn = dec.feed(&d.data, |f| {
                             (st.width, st.height) = (f.width, f.height);
-                            engine.frame(&f, turned)?;
+                            engine.frame(&f, turned, time)?;
                             if !std::mem::replace(&mut shown, true) { notify(SessionEvent::Picture); }
                             Ok(())
                         });

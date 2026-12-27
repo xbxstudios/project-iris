@@ -2,6 +2,7 @@
 mod decode;
 mod engine;
 mod look;
+pub mod record;
 mod rtc;
 pub mod webcam;
 
