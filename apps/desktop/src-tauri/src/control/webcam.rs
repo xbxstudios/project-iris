@@ -65,10 +65,12 @@ impl Control {
         let named = self.tx.clone();
         self.webcam_job(move || {
             let r = webcam::installed().into();
-            if r == WebcamStatus::Missing {
-                return Ok(Some(r));
+            let name = (r != WebcamStatus::Missing).then(|| webcam::ensure(APP_NAME)).transpose();
+            // Only now, so the name is looked after first. It also waits for a webcam that is set up later.
+            webcam::hold(APP_NAME);
+            if let Some(n) = name? {
+                let _ = named.send(Input::WebcamName(n));
             }
-            let _ = named.send(Input::WebcamName(webcam::ensure(APP_NAME)?));
             Ok(Some(r))
         });
         let (tx, engine) = (self.tx.clone(), self.engine.clone());
@@ -104,6 +106,7 @@ impl Control {
         let w = self.window();
         let named = self.tx.clone();
         self.webcam_job(move || {
+            let _free = webcam::pause();
             let r = webcam::elevate("--webcam-install", w).map_err(reason);
             // Whatever happened, a camera that is still installed comes back.
             if webcam::installed() != Installed::No {
@@ -119,13 +122,16 @@ impl Control {
         (self.webcam.status, self.webcam.problem) = (WebcamStatus::Working, None);
         let w = self.window();
         // Nothing is touched before Windows has the user's yes.
-        self.webcam_job(move || match webcam::elevate("--webcam-remove", w).map_err(reason) {
-            Ok(true) => Ok(Some(WebcamStatus::Missing)),
-            r => {
-                if webcam::installed() != Installed::No {
-                    webcam::ensure(APP_NAME)?;
+        self.webcam_job(move || {
+            let _free = webcam::pause();
+            match webcam::elevate("--webcam-remove", w).map_err(reason) {
+                Ok(true) => Ok(Some(WebcamStatus::Missing)),
+                r => {
+                    if webcam::installed() != Installed::No {
+                        webcam::ensure(APP_NAME)?;
+                    }
+                    r.map(|_| None)
                 }
-                r.map(|_| None)
             }
         });
     }
