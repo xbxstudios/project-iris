@@ -66,7 +66,24 @@ const TOP = 48,
   OPEN = 356,
   ROUND = 10
 
-/** Tells the native video where to go, and moves the controls lying on it along the same curve. */
+// The native video takes as long, see GLIDE in crates/iris-media/src/glide.rs.
+const GLIDE = 400
+/** Lets something come from `dx`, `dy` pixels away. If it is still on its way, it turns around from where it is. */
+function ride(n: Element | null | undefined, dx: number, dy = 0) {
+  if (!n || (!dx && !dy)) return
+  const [x = 0, y = 0] = getComputedStyle(n)
+    .translate.split(' ')
+    .map(v => parseFloat(v) || 0)
+  for (const a of n.getAnimations()) if (a.id === 'ride') a.cancel()
+  const easing = getComputedStyle(document.documentElement).getPropertyValue('--smooth')
+  n.animate([{ translate: `${dx + x}px ${dy + y}px` }, { translate: '0px 0px' }], {
+    duration: GLIDE,
+    easing,
+    id: 'ride',
+  })
+}
+
+/** Tells the native video where to go. The panel, the background and everything on the video move with it as one piece. */
 function usePlacement(open: boolean, solo: boolean, picture: [number, number] | null) {
   const [win, setWin] = useState([innerWidth, innerHeight, devicePixelRatio])
   useEffect(() => {
@@ -99,18 +116,20 @@ function usePlacement(open: boolean, solo: boolean, picture: [number, number] | 
       radius: ROUND * dpr,
       glide,
     })
-    if (!glide) return
-    const easing = getComputedStyle(document.documentElement).getPropertyValue('--smooth')
+    if (!glide) {
+      // Without a glide everything is in its new place at once, also what was still on its way.
+      if (old && old.left !== left) for (const a of document.getAnimations()) if (a.id === 'ride') a.cancel()
+      return
+    }
+    const by = old.left - left
+    for (const n of document.querySelectorAll('.back > *, .stats')) ride(n, by)
+    // The panel stays fastened to the left edge of the stage. A message stays in its middle.
+    if (!solo && old.left !== RIGHT) ride(document.querySelector('.panel'), by)
+    ride(stage.current?.querySelector('.msgs'), by / 2)
     for (const n of stage.current?.querySelectorAll<HTMLElement>('[data-ride]') ?? []) {
       // Each one is fastened to an edge or the middle of the picture, so it follows that point.
       const [ax, ay] = n.dataset.ride!.split(' ').map(Number)
-      n.animate(
-        [
-          { translate: `${old.x + old.w * ax - x - fw * ax}px ${old.y + old.h * ay - y - fh * ay}px` },
-          { translate: '0px 0px' },
-        ],
-        { duration: 520, easing },
-      )
+      ride(n, old.x + old.w * ax - x - fw * ax, old.y + old.h * ay - y - fh * ay)
     }
   }, [left, x, y, fw, fh, dpr])
   return { stage, left, bottom, fit }
@@ -295,10 +314,10 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
     if (shown.current !== tab && open && !calm())
       body.current?.animate(
         [
-          { opacity: 0, transform: `translateY(${dir * 14}px)` },
+          { opacity: 0, transform: `translateY(${dir * 8}px)` },
           { opacity: 1, transform: 'none' },
         ],
-        { duration: 220, easing: 'cubic-bezier(.23,1,.32,1)' },
+        { duration: 180, easing: 'cubic-bezier(.23,1,.32,1)' },
       )
     shown.current = tab
   }, [tab, open])
@@ -436,17 +455,19 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
           </button>
         </div>
       </nav>
-      <aside
-        className="panel"
-        id="panel"
-        aria-label={tab}
-        inert={!open}
-        style={vars({ '--oy': TABS.indexOf(tab) * 56 + 26 + 'px' })}
-      >
-        <div className="panel-body" ref={body}>
-          <Panel {...props} />
-        </div>
-      </aside>
+      <div className="drawer">
+        <aside className="panel" id="panel" aria-label={tab} inert={!open}>
+          <div className="panel-body" ref={body}>
+            <Panel {...props} />
+          </div>
+        </aside>
+      </div>
+
+      {/* Reaches under the panel, so that only its left edge has to move. */}
+      <div className="back" style={{ left: RIGHT, top: TOP, right: RIGHT, bottom }}>
+        <div className="screen" style={{ left: left - RIGHT }} />
+        <div className="veil" style={{ left: left - RIGHT }} />
+      </div>
 
       <section
         className="stage"
@@ -455,8 +476,6 @@ function Main({ s, prefs, setPrefs, toast, setToast }: MainProps) {
         style={{ left, top: TOP, right: RIGHT, bottom }}
         onWheel={wheel}
       >
-        <div className="screen" />
-        <div className="veil" />
         <div className="fit" style={fit}>
           {quick.length > 1 && (
             <div className="seat">
