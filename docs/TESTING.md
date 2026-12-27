@@ -6,9 +6,10 @@ Automated tests use a simulated phone. State on 27 December 2026: the newest cod
 
 ## First on Windows
 
-The OBS feed, the split for Linux, the formatting, the interface polish and the controller split into files (`control/`) were only compiled for Windows. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
+The OBS feed, the split for Linux, the formatting, the interface polish, the controller split into files (`control/`) and the generated interface types were only compiled for Windows. Run these before the points below, see [Checks](HANDOFF.md#checks) for what they need:
 
 - [ ] `cargo test --workspace --features tauri/custom-protocol` passes. `cargo test -p iris-media` is the part that matters most: video, webcam, recording and the feed's encoder, which has never run.
+- [ ] `pnpm types` in `apps/desktop` leaves `src/types.ts` unchanged.
 - [ ] `node checks/e2e.mjs more.mjs`, `rec.mjs` and `feed.mjs` pass with a debug build.
 - [ ] `bash checks/all.sh` passes.
 - [ ] `bash checks/update.sh` installs, updates and removes a test copy.

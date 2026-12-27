@@ -6,13 +6,15 @@ use std::time::{Duration, Instant};
 use tauri::AppHandle;
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 use tokio::sync::mpsc::UnboundedSender;
+use ts_rs::TS;
 
 /// Launch is busy enough, so the first check waits.
 pub const FIRST: Duration = Duration::from_secs(20);
 pub const EVERY: Duration = Duration::from_secs(4 * 3600);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(rename = "UpdateProblem")]
 pub enum Problem {
     /** GitHub can't be reached, or the download broke off. */
     Offline,
@@ -23,8 +25,9 @@ pub enum Problem {
     Other,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(tag = "is", rename_all = "camelCase")]
+#[ts(rename = "Update")]
 pub enum Status {
     /// A development build. An update would replace the installed app, not this one.
     Off,

@@ -1,8 +1,9 @@
 //! Turns what is known about the connection into the one screen the user should see.
 use crate::protocol::CameraStatus;
 use serde::Serialize;
+use ts_rs::TS;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Phase {
     FirstRun,

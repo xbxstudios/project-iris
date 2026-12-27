@@ -34,11 +34,13 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use ts_rs::TS;
 use webcam::{no_webcam, Webcam, WebcamStatus};
 
 /// What the interface can ask for.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, TS)]
 #[serde(tag = "do", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[ts(optional_fields)]
 pub enum Command {
     /// First run, or adding the other way to connect later.
     Use {
@@ -115,8 +117,9 @@ pub enum Command {
     ShowCaptures,
     Retry,
 }
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(rename = "Page")]
 pub enum Place {
     Source,
     Releases,
