@@ -1,8 +1,12 @@
-# Does Iris need its own camera driver?
+# The own camera driver
 
 Evaluation for [issue #1](https://github.com/xbxstudios/project-iris/issues/1), 27 December 2026. It comes from Microsoft's documentation and this code. Nothing here was tried on a PC.
 
-**No. Keep the webcam as it is.** Renaming with admin rights worked on the PC, and the scheduled task "Iris webcam name" does it again when the name is lost, without a driver or a paid certificate. The task itself still has to be tried. Look at this again only if the [checks below](#what-decides-it) fail. Even then a kernel driver is not needed: a small user-mode driver can carry the camera that exists.
+**Decision by the owner, 27 December 2026: Iris gets its own driver, and people choose.** The Windows 11 camera stays the default, because it installs nothing extra. The driver is for a name that never changes. Only one of the two is active at a time.
+
+**Status:** the driver and the choice are written, on the branch `feature/webcam-driver`. They are not merged, because they have never run on Windows and also change how the Windows 11 camera is set up. So this page describes that branch where it speaks of the driver.
+
+It is a user-mode driver, not a kernel driver. It is needed for the name only: renaming the Windows camera with admin rights worked on the PC, and the task "Iris webcam name" does it again when the name is lost, but that task still has to be tried.
 
 ## The options
 
@@ -14,7 +18,7 @@ Evaluation for [issue #1](https://github.com/xbxstudios/project-iris/issues/1), 
 | **User-mode driver** (UMDF) with today's DLL | Yes, fixed in its INF file | Should be all camera apps | Microsoft's portal, EV certificate | Medium. A crash stays outside the kernel. |
 | **Kernel driver** (AVStream) | Yes | Should be all camera apps | Microsoft's portal, EV certificate | High. A new driver in C or C++, and a bug can crash Windows. |
 
-## If a driver is needed after all
+## Which driver
 
 **Type: user mode.** Windows has a documented way for cameras without a kernel driver, the [Custom Media Source](https://learn.microsoft.com/en-us/windows-hardware/drivers/stream/frame-server-custom-media-source). A nearly empty UMDF driver registers the camera, and its INF file names two things: `FriendlyName`, and in `CustomCaptureSourceClsid` the DLL that delivers the picture. That DLL runs in the same Windows camera service as `iris_camera.dll` does now.
 
@@ -23,17 +27,16 @@ What `crates/iris-camera` already has: the interfaces the page asks for, includi
 - Whether Windows accepts the DLL's `IMFActivate` object here. The page calls it optional since Windows 10 1809.
 - Whether old DirectShow apps need YUY2. The page recommends it, Iris only offers NV12.
 
-**Order:** try the software device first, because it needs no driver and no certificate. [`SwDeviceCreate`](https://learn.microsoft.com/windows/win32/api/swdevice/nf-swdevice-swdevicecreate) needs admin rights, and [`SwDeviceInterfaceRegister`](https://learn.microsoft.com/en-us/windows/win32/api/swdevice/nf-swdevice-swdeviceinterfaceregister) can register a camera interface without a driver. That Windows then accepts `CustomCaptureSourceClsid` on it is a guess, no page says so. If it fails, build the user-mode driver in a virtual machine and test install, update and uninstall there.
-
 ## Signing
 
-**Is a self-signed certificate enough for a user-mode driver?** On your own PC, probably. For a release, no.
+**Is a self-signed certificate enough for a user-mode driver?** Probably, if every PC makes its own. One shared certificate for everybody would be dangerous: whoever got its key could sign anything for all those PCs.
 
 - The rules that need `TESTSIGNING` are about [loading kernel drivers](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-). For installing, Windows [checks the signature of the driver package](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/pnp-device-installation-signing-requirements--windows-vista-and-later-).
 - [One open-source UMDF display driver](https://github.com/Duoslow/open-drong-display) installs this way without test mode. It puts its own certificate into the PC's trusted root and trusted publisher stores. Its page doesn't mention Secure Boot, so that has to be tested.
-- Iris must not do this to users. The PC would trust anything signed with that certificate.
+- **What Iris does instead of shipping one certificate:** each PC makes its own while the driver is installed, signs the driver with it, and destroys the key before the installation ends. So no key exists that could sign something else, and nothing secret is in the repository or the download. The PC does keep one more trusted certificate, which goes away with the driver.
+- **It should ask nothing else of a PC:** no test mode and no change to Secure Boot. Not known: Smart App Control and the rules of company PCs may refuse such a driver. No anti-cheat was tried; those that object to test mode have no reason to here.
 
-**For a release:**
+**A signature from Microsoft**, for a driver that installs without any of this:
 
 - Microsoft's page on Custom Media Sources says the driver package [requires WHQL certification](https://learn.microsoft.com/en-us/windows-hardware/drivers/stream/frame-server-custom-media-source), which means passing Microsoft's hardware tests. A certificate from a normal vendor is accepted for driver packages in general, but Windows in S mode and on ARM wants Microsoft's signature.
 - [Attestation signing](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings) skips those tests and covers user-mode drivers, but Microsoft now describes it as "for testing purposes only".
@@ -42,7 +45,7 @@ What `crates/iris-camera` already has: the interfaces the page asks for, includi
 
 None of these pages names Windows 11, except in the sample's file names. Check them again before spending money.
 
-## What decides it
+## Is the plain name of the Windows camera reliable?
 
 On the PC, after **Update webcam**. `cargo run -p iris-media --example webcam -- list` shows the name.
 
@@ -51,4 +54,4 @@ On the PC, after **Update webcam**. `cargo run -p iris-media --example webcam --
 - [ ] Restart the service "Windows Camera Frame Server" with Iris closed. The long name may come back here. Open Iris: it is plain again within about five seconds.
 - [ ] An app that had "Iris" selected still has it selected after each step.
 
-If all pass, close the issue. If only the third step annoys in daily use, look for a way to run the task when that service starts, before thinking about a driver.
+If only the third step annoys in daily use, look for a way to run the task when that service starts.

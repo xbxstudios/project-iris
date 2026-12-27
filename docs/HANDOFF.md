@@ -74,7 +74,7 @@ Only checked on a PC: the files are valid YAML, and release-please's own code ra
 - **Public or private?** Installed apps can't read releases of a private repository. See [RELEASING.md](RELEASING.md) for this, the signing key and its backup. The key is not in the repository and not on GitHub.
 - **Nucleo's license:** the free package states no terms. Ask before a public release.
 - **Icon originals:** the 1024 px original and its script exist only in the worktree of the branch `icon-prototypes`, uncommitted, in `prototypes/app-icon`. Save them before deleting that worktree.
-- **Issue #1**, an own camera driver for a clean name: evaluated in [webcam-driver.md](webcam-driver.md). Not needed, unless its four checks on the PC fail.
+- **Issue #1**, an own camera driver for a clean name: decided in [webcam-driver.md](webcam-driver.md). People will choose between it and the Windows 11 camera, which stays the default.
 
 ## Checks
 

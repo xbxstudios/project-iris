@@ -157,7 +157,7 @@ To remove everything, see [Uninstall](docs/GUIDE.md#uninstall).
 | [Still to test](docs/TESTING.md) | What a person still has to try on real devices |
 | [Releasing](docs/RELEASING.md) | Versions, the signing key and publishing |
 | [Handoff](docs/HANDOFF.md) | Where the work stands and what comes next |
-| [Own webcam driver?](docs/webcam-driver.md) | Why Iris has none, and what one would take |
+| [Own webcam driver](docs/webcam-driver.md) | Which kind it is, how it is signed, and the other ways |
 | [Spike report](docs/spike-report.md) | Measurements, and the reasons behind the design |
 
 ## Credits
