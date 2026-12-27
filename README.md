@@ -20,7 +20,7 @@
 <p align="center">
   <img src="docs/images/iris.webp" alt="The Iris window: lens and framing controls on the left, the live picture on the right" width="860" />
 </p>
-<p align="center"><sub>The real interface with a simulated phone and a drawn picture.</sub></p>
+<p align="center"><sub>The interface with a simulated phone and a drawn picture.</sub></p>
 
 <p align="center">
   <a href="#install">Install</a> ·
