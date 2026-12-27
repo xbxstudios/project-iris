@@ -10,6 +10,17 @@ Automated tests use a simulated phone. These need the real devices. Tick them of
 - [ ] The webcam works in Discord, OBS, Zoom and Teams, and in two of them at once.
 - [ ] Uninstalling removes the webcam, the task "Iris webcam name" and the firewall rule.
 
+## On Linux
+
+- [ ] The package installs, and Iris starts from the menu, on Wayland and on X11.
+- [ ] The preview is smooth on a real graphics card, also at 4K, and stays in place while the window changes size.
+- [ ] A 4K recording uses the hardware encoder and stays smooth. Try Intel or AMD, and NVIDIA.
+- [ ] **Set up webcam** asks for the password. The camera works in Chrome, Firefox, Discord and OBS, also after a restart.
+- [ ] **Allow phones** asks for the password, and a phone can pair afterwards.
+- [ ] **Change** in the recording settings picks another folder, and showing a recording selects it in the file manager.
+- [ ] **Open Iris when you sign in** works.
+- [ ] `sudo apt remove iris` removes the webcam.
+
 ## Recording
 
 - [ ] A recording from the iPhone opens in the Windows player and in your video editor.

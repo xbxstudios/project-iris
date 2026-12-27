@@ -28,6 +28,10 @@ pub enum SessionEvent {
 pub struct Session(Arc<AtomicBool>);
 impl Drop for Session { fn drop(&mut self) { self.0.store(true, Relaxed) } }
 
+/// Packets waiting longer than this mean that drawing can't keep up. Then pictures are only decoded, so the delay never grows.
+const BEHIND: Duration = Duration::from_millis(80);
+/// But the picture still moves this often.
+const AT_LEAST: Duration = Duration::from_millis(250);
 const SILENCE: Duration = Duration::from_secs(6);
 type Packet = (Instant, SocketAddr, SocketAddr, Vec<u8>);
 type Notify = Box<dyn Fn(SessionEvent) + Send>;
@@ -60,7 +64,7 @@ pub fn receive(sdp: &str, ips: &[Ipv4Addr], engine: Arc<Engine>, notify: Notify)
     }
     let answer = rtc.sdp_api().accept_offer(offer)?.to_sdp_string();
     std::thread::Builder::new().name("video".into()).spawn(move || {
-        unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
+        crate::decode::thread_init();
         if let Err(e) = run(rtc, &socks, &rx, &engine, &notify, &stop) { notify(SessionEvent::Problem(format!("{e:#}"))); }
         stop.store(true, Relaxed);
         notify(SessionEvent::Ended);
@@ -75,6 +79,7 @@ fn run(mut rtc: Rtc, socks: &[(SocketAddr, Arc<UdpSocket>)], rx: &mpsc::Receiver
     let mut dec = engine.decoder()?;
     let (mut tick, start, mut asked, mut heard) = (Instant::now(), Instant::now(), Instant::now(), Instant::now());
     let (mut w, mut st, mut turned, mut shown) = (Second::default(), Stats::default(), 0, false);
+    let mut drew = Instant::now();
     while !stop.load(Relaxed) {
         let until = match rtc.poll_output()? {
             Output::Transmit(t) => {
@@ -90,22 +95,26 @@ fn run(mut rtc: Rtc, socks: &[(SocketAddr, Arc<UdpSocket>)], rx: &mpsc::Receiver
                     }
                     Event::MediaIngressStats(s) => st.loss_percent = s.loss.unwrap_or(0.0) as f64 * 100.0,
                     Event::MediaData(d) => {
-                        w.frames += 1;
+                        // `heard` is when the packet arrived that completed this picture.
+                        let skip = shown && heard.elapsed() > BEHIND && drew.elapsed() < AT_LEAST;
+                        if !skip { w.frames += 1; }
                         w.bytes += d.data.len();
                         if let Some(o) = d.ext_vals.video_orientation { turned = o as i32; }
                         let (mut bad, time) = (!d.contiguous, (d.time.as_seconds() * 1e7) as i64);
                         let drawn = dec.feed(&d.data, |f| {
                             (st.width, st.height) = (f.width, f.height);
+                            if skip { return Ok(()) }
                             engine.frame(&f, turned, time)?;
+                            drew = Instant::now();
                             if !std::mem::replace(&mut shown, true) { notify(SessionEvent::Picture); }
                             Ok(())
                         });
                         if let Err(e) = drawn {
                             // Damaged data is repaired by the next keyframe. A lost graphics device is not.
-                            if e.downcast_ref::<windows_core::Error>().is_some_and(|e| matches!(e.code().0 as u32, 0x887A0005..=0x887A0007)) { return Err(e) }
+                            if crate::decode::lost(&e) { return Err(e) }
                             bad = true;
                         }
-                        w.delay += d.network_time.elapsed().as_secs_f64() * 1e3;
+                        if !skip { w.delay += d.network_time.elapsed().as_secs_f64() * 1e3; }
                         // Asking too often makes the sender's bitrate collapse, and the first keyframe comes on its own.
                         if (bad || (!shown && start.elapsed() > Duration::from_secs(2))) && asked.elapsed() > Duration::from_millis(400) {
                             if let Some(mut x) = rtc.writer(d.mid) { let _ = x.request_keyframe(d.rid, KeyframeRequestKind::Pli); }

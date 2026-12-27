@@ -1,33 +1,12 @@
 //! Recording and snapshots of the finished picture. The engine draws each frame into an NV12 texture and a thread of its
 //! own hands it to the hardware encoder. While recording, the file is a fragmented MP4, which stays readable if the app or
 //! the PC stops. Afterwards it is repacked, without encoding again, into the plain MP4 every editor opens.
+pub use crate::recording::{bitrate, rescue, RecordEvent};
+use crate::recording::{finish, part, Clock, Notify, SECOND};
 use anyhow::{bail, ensure, Context, Result};
-use std::{os::windows::ffi::OsStrExt, path::{Path, PathBuf}, ptr::null_mut, sync::mpsc::{sync_channel, Receiver, SyncSender}};
+use std::{os::windows::ffi::OsStrExt, path::Path, ptr::null_mut, sync::mpsc::{sync_channel, Receiver, SyncSender}};
 use windows::Win32::{Foundation::GENERIC_WRITE, Graphics::{Direct3D11::*, Imaging::*}, Media::MediaFoundation::*, Storage::FileSystem::{GetDiskFreeSpaceExW, MoveFileExW, MOVEFILE_WRITE_THROUGH}, System::Com::*};
 use windows_core::{Interface, GUID, HSTRING, PCWSTR};
-
-pub(crate) const SECOND: i64 = 10_000_000;
-/// A longer silence means the camera paused. The recording leaves it out.
-const GAP: i64 = SECOND;
-const PART: &str = ".recording.mp4";
-
-#[derive(Debug)]
-pub enum RecordEvent { /** Another second is in the file. */ Seconds(u64), /** The recording is complete, or ended by a problem. */ Done(Result<PathBuf>) }
-type Notify = Box<dyn Fn(RecordEvent) + Send>;
-
-/// Bits per second. Generous, because the picture was compressed once already.
-pub fn bitrate((w, h): (u32, u32), fps: u32) -> u32 { ((w as u64 * h as u64 * fps as u64 / 5) as u32).clamp(8_000_000, 80_000_000) }
-
-/// Turns the camera's own times into recording times. They are steadier than arrival over Wi-Fi, but start anew with every
-/// connection. A long step or one backwards therefore counts as a single frame, which also leaves out pauses.
-#[derive(Default)]
-pub(crate) struct Clock { camera: Option<i64>, time: i64 }
-impl Clock {
-    pub fn at(&mut self, camera: i64, frame: i64) -> i64 {
-        if let Some(before) = self.camera.replace(camera) { let step = camera - before; self.time += if step > 0 && step <= GAP { step } else { frame }; }
-        self.time
-    }
-}
 
 thread_local! { /// Tests can pretend this PC has no hardware encoder.
     pub(crate) static SOFTWARE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
@@ -102,7 +81,7 @@ impl Recording {
     pub fn start(dev: &ID3D11Device, path: &Path, size: (u32, u32), fps: u32, notify: Notify) -> Result<Self> {
         let size = (size.0 & !1, size.1 & !1);
         ensure!(size.0 >= 64 && size.1 >= 64, "the picture is too small to record");
-        let part = part(path);
+        let half = part(path);
         unsafe {
             let (mut token, mut m) = (0, None);
             MFCreateDXGIDeviceManager(&mut token, &mut m)?;
@@ -110,7 +89,7 @@ impl Recording {
             m.ResetDevice(dev, token)?;
             let raw = video(&MFVideoFormat_NV12, size, fps)?;
             let open = |hardware: bool| -> Result<Sink> {
-                let w = writer(&part, &MFTranscodeContainerType_FMPEG4, |a| {
+                let w = writer(&half, &MFTranscodeContainerType_FMPEG4, |a| {
                     a.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, hardware as u32)?;
                     if hardware { a.SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, &m)?; }
                     Ok(())
@@ -132,7 +111,7 @@ impl Recording {
             let path = path.to_owned();
             std::thread::Builder::new().name("recording".into()).spawn(move || {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-                let r = write(sink, rx, &notify).and_then(|any| if any { finish(&path, false) } else { let _ = std::fs::remove_file(self::part(&path)); bail!("No video arrived, so nothing was recorded.") });
+                let r = write(sink, rx, &notify).and_then(|any| if any { finish(&path, false) } else { let _ = std::fs::remove_file(part(&path)); bail!("No video arrived, so nothing was recorded.") });
                 notify(RecordEvent::Done(r));
             })?;
             Ok(Self { tx, frames, size, clock: Clock::default(), frame: SECOND / fps as i64, _manager: m })
@@ -164,22 +143,9 @@ fn write(s: Sink, rx: Receiver<Job>, notify: &Notify) -> Result<bool> {
     Ok(true)
 }
 
-fn part(path: &Path) -> PathBuf { path.with_file_name(format!("{}{PART}", path.file_stem().unwrap_or_default().to_string_lossy())) }
+pub(crate) fn move_to(a: &Path, b: &Path) -> windows_core::Result<()> { unsafe { MoveFileExW(&HSTRING::from(a), &HSTRING::from(b), MOVEFILE_WRITE_THROUGH) } }
 
-/// Repacks the crash-safe file. If there is no room or it fails, the crash-safe file itself becomes the result.
-fn finish(path: &Path, damaged: bool) -> Result<PathBuf> {
-    let (part, tmp) = (part(path), path.with_extension("saving"));
-    let size = std::fs::metadata(&part).context("the recording is gone")?.len();
-    let room = path.parent().and_then(free).is_none_or(|f| f > size + (200 << 20));
-    let done = if room { repack(&part, &tmp, damaged) } else { Err(anyhow::anyhow!("no room")) };
-    if done.is_ok() && move_to(&tmp, path).is_ok() { let _ = std::fs::remove_file(&part); return Ok(path.into()) }
-    let _ = std::fs::remove_file(&tmp);
-    move_to(&part, path).context("the recording could not be renamed")?;
-    Ok(path.into())
-}
-fn move_to(a: &Path, b: &Path) -> windows_core::Result<()> { unsafe { MoveFileExW(&HSTRING::from(a), &HSTRING::from(b), MOVEFILE_WRITE_THROUGH) } }
-
-fn repack(from: &Path, to: &Path, damaged: bool) -> Result<()> {
+pub(crate) fn repack(from: &Path, to: &Path, damaged: bool) -> Result<()> {
     unsafe {
         let r = MFCreateSourceReaderFromURL(&HSTRING::from(from), None)?;
         let v = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
@@ -205,19 +171,8 @@ fn repack(from: &Path, to: &Path, damaged: bool) -> Result<()> {
     }
 }
 
-/// Completes recordings that a crash or power cut left behind. Only touches files this module named.
-pub fn rescue(folder: &Path, prefix: &str) -> Vec<PathBuf> {
-    let Ok(d) = std::fs::read_dir(folder) else { return vec![] };
-    d.flatten().filter_map(|f| {
-        let name = f.file_name().into_string().ok()?;
-        let stem = name.strip_suffix(PART).filter(|s| s.starts_with(prefix))?;
-        let path = folder.join(format!("{stem}.mp4"));
-        if path.exists() { return None }
-        // Without a single whole picture there is nothing to save. The file stays, in case somebody wants to try.
-        unsafe { MFCreateSourceReaderFromURL(&HSTRING::from(f.path().as_path()), None) }.ok()?;
-        finish(&path, true).ok()
-    }).collect()
-}
+/// Whether the file has at least its description, so something in it can be saved.
+pub(crate) fn readable(f: &Path) -> bool { unsafe { MFCreateSourceReaderFromURL(&HSTRING::from(f), None) }.is_ok() }
 
 /// Bytes this user may still write there.
 pub fn free(folder: &Path) -> Option<u64> { let mut n = 0; unsafe { GetDiskFreeSpaceExW(&HSTRING::from(folder), Some(&mut n), None, None) }.ok()?; Some(n) }
@@ -250,21 +205,4 @@ pub fn save_png(path: &Path, w: u32, h: u32, bgra: &[u8]) -> Result<()> {
         CoUninitialize();
         r
     }).join().unwrap())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn pauses_are_left_out_and_time_never_stands_still() {
-        let (mut c, f) = (Clock::default(), SECOND / 30);
-        let ms = 10_000;
-        assert_eq!([c.at(5_000 * ms, f), c.at(5_033 * ms, f), c.at(5_066 * ms, f)], [0, 33 * ms, 66 * ms]);
-        assert_eq!(c.at(25_066 * ms, f), 66 * ms + f, "20 seconds without the phone");
-        assert_eq!(c.at(25_666 * ms, f), 666 * ms + f, "a short hitch stays");
-        assert_eq!(c.at(100 * ms, f), 666 * ms + 2 * f, "a new connection counts from its own start");
-        assert_eq!(c.at(100 * ms, f), 666 * ms + 3 * f);
-    }
-    #[test]
-    fn bitrate_grows_with_the_picture() { assert_eq!([bitrate((1280, 720), 30), bitrate((1920, 1080), 30), bitrate((3840, 2160), 30), bitrate((3840, 2160), 60)], [8_000_000, 12_441_600, 49_766_400, 80_000_000]); }
 }

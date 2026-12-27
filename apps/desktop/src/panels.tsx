@@ -93,7 +93,7 @@ export function WebcamPanel({ s }: PanelProps) {
     {set ? <>
       {w.status === 'outdated' ? <Fact icon="Warning">Close apps that use the camera first.</Fact> : <Fact icon="Webcam">Use your phone in Discord, OBS and Zoom.</Fact>}
       <button className="soft main" disabled={w.status === 'working'} onClick={() => api.send({ do: 'webcamSetUp' })}>{w.status === 'outdated' ? 'Update webcam' : 'Set up webcam'}</button>
-      <Fact icon="Locked">Windows asks for permission once.</Fact>
+      <Fact icon="Locked">{s.linux ? 'Asks for your password once.' : 'Windows asks for permission once.'}</Fact>
     </> : <>
       <div className="facts"><Fact icon="Check">Choose <b>{w.name}</b> as the camera in the other app.</Fact><Fact icon="Info">One app at a time, in 1080p.</Fact></div>
       {ask ? <div className="btns"><button className="soft danger" autoFocus onClick={() => { setAsk(false); api.send({ do: 'webcamRemove' }) }}>Remove webcam</button><button className="soft" onClick={() => setAsk(false)}>Keep</button></div>

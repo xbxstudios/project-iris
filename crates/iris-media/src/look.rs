@@ -50,6 +50,43 @@ impl View {
     }
 }
 
+/// How the encoder turned colors into YUV.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Color { pub bt601: bool, pub full_range: bool }
+
+/// What the picture pass needs to know, laid out as the shaders read it.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Params { u: [f32; 4], v: [f32; 4], r: [f32; 4], g: [f32; 4], b: [f32; 4], tone: [f32; 4], taps: [f32; 4] }
+impl Params {
+    /// `coded` is the decoder's picture with its padding, `size` the visible part of it and `out` the finished picture.
+    pub fn new(size: (u32, u32), coded: (u32, u32), color: Color, v: &View, l: &Look, out: (u32, u32), taps: u32) -> Self {
+        let (sx, sy) = (size.0 as f32 / coded.0 as f32, size.1 as f32 / coded.1 as f32);
+        let [r, g, b] = color_rows(color);
+        Self {
+            u: [v.u[0] * sx, v.u[1] * sx, v.u[2] * sx, 0.0], v: [v.v[0] * sy, v.v[1] * sy, v.v[2] * sy, 0.0], r, g, b,
+            tone: [l.brightness / 100.0, l.contrast / 100.0, l.saturation / 50.0, l.temperature / 250.0],
+            taps: [taps as f32, 1.0 / (out.0 * taps) as f32, 1.0 / (out.1 * taps) as f32, 0.0],
+        }
+    }
+}
+
+impl Params {
+    /// The numbers as the graphics card takes them.
+    #[cfg(target_os = "linux")]
+    pub fn bytes(&self) -> &[u8] { unsafe { std::slice::from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) } }
+}
+
+fn color_rows(c: Color) -> [[f32; 4]; 3] {
+    let (kr, kb) = if c.bt601 { (0.299, 0.114) } else { (0.2126, 0.0722) };
+    let kg = 1.0 - kr - kb;
+    let (ys, cs, y0) = if c.full_range { (1.0, 1.0, 0.0) } else { (255.0 / 219.0, 255.0 / 224.0, 16.0 / 255.0) };
+    let mid = 128.0 / 255.0;
+    let row = |cb: f32, cr: f32| [ys, cb * cs, cr * cs, -ys * y0 - (cb + cr) * cs * mid];
+    let (rv, bu) = (2.0 * (1.0 - kr), 2.0 * (1.0 - kb));
+    [row(0.0, rv), row(-bu * kb / kg, -rv * kr / kg), row(bu, 0.0)]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

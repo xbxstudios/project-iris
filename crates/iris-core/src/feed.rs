@@ -130,7 +130,8 @@ async fn live(State(s): State<S>, u: WebSocketUpgrade) -> Response {
             };
             let message = match item {
                 Ok(Item::Picture { key, message }) => { started |= key; if !started { continue } message }
-                Ok(Item::Blank) => Bytes::new(),
+                // The encoder may still deliver a picture from before. It would stay on screen, so the next one has to be full.
+                Ok(Item::Blank) => { started = false; Bytes::new() }
                 // Pictures build on each other, so after a gap only a full one makes sense.
                 Err(RecvError::Lagged(_)) => { started = false; let _ = s.events.send(FeedEvent::Fresh); continue }
                 Err(RecvError::Closed) => break,

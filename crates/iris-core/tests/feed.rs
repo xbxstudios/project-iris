@@ -65,6 +65,9 @@ async fn viewers_start_at_a_full_picture_and_are_counted() {
     assert_eq!(next(&mut a).await.unwrap(), [&[1, 2, 1, 0, 0, 0, 0, 0, 0][..], b"full"].concat());
     assert_eq!(next(&mut a).await.unwrap(), [&[0, 4, 0, 0, 0, 0, 0, 0, 0][..], b"next"].concat());
     assert_eq!(next(&mut a).await.unwrap(), b"");
+    input.picture(false, 5, b"late, from before");
+    input.picture(true, 6, b"back");
+    assert_eq!(next(&mut a).await.unwrap()[9..], *b"back");
     let mut b = watch(&at, &path, None).await.unwrap();
     assert_eq!(event(&mut rx).await, FeedEvent::Fresh);
     drop(a);
