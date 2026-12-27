@@ -4,7 +4,7 @@
 
 Automated tests use a simulated phone. State on 27 December 2026: the newest code has never run on Windows, with a real iPhone, with any Android phone or on a Linux PC with a graphics card.
 
-**When something fails:** open **Settings**, **General**, **Log**, **Show** and keep `iris.log` with your notes. If Iris doesn't open, look in `%LOCALAPPDATA%\dev.iris.desktop\logs`, on Linux in `~/.local/share/dev.iris.desktop/logs`. What is in it: [When something goes wrong](GUIDE.md#when-something-goes-wrong).
+**When something fails:** open **Settings**, **General**, **Log**, **Show** and keep `iris.log` with your notes. If Iris doesn't open, look in `%LOCALAPPDATA%\dev.iris.desktop\logs`, on Linux in `~/.local/share/dev.iris.desktop/logs`. What is in it: [When something goes wrong](wiki/Problems.md#when-something-goes-wrong).
 
 ## First on Windows
 
